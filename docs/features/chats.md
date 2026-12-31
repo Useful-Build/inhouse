@@ -619,13 +619,17 @@ Chat: pictures the agent makes
             the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
-            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
+            busy, failed, or "Made and paid for, but couldn't be saved") and, once the answer is over, Retry, which sends "Try the image
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
             too, so it's the right one among several calls (with "a different description" for one the model refused). Where image
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
             each such picture, or just one when none of the answer's pictures could be made. The first such line
             says to write to Inhouse support, and an Admin's also links to the switch in Settings ("Open image settings"). No Edit or Retry in a task
-            from Slack. A Stop leaves only the pictures that came. A
+            from Slack. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
+            download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
+            is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
+            making a new one, and nothing more is charged or asked of a spending limit. If it doesn't come then either
+            it is given up: the agent says a new one costs again, and makes one only when asked. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
@@ -643,9 +647,14 @@ Chat: pictures the agent makes
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/owed.test.ts (a picture
+            paid for that didn't reach the task is fetched again by the same call, once, and never bought twice),
+            server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
+  Gaps:     a request that went out and never answered is booked whole and has no address to fetch from, so a new try
+            costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
+            an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
+            doesn't say when a new picture would cost again: the agent's answer does. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is

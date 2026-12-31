@@ -109,9 +109,15 @@ const FAILED: Record<ImageNotMade, string> = {
   service: "the model failed. You can try once more, or with another of the models",
   busy: 'the model has too many requests right now. Try another of the models',
   setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
-  unsaved: "it was made but couldn't be saved. You can try once more",
+  unsaved: "it was made and paid for, but couldn't be saved, and it can't be fetched again. Making it again costs again: tell the person, and make it again only if they ask",
   stopped: 'the task was stopped',
 }
+/**
+ * One that is owed (images/make.ts): the model was paid, and the same call fetches that picture again. Said only of one
+ * that couldn't be saved; a stopped or late one is fetched the same way, should the person ask for it again.
+ */
+const UNSAVED_OWED = "it was made and paid for, but couldn't be saved. Ask for it once more with nothing else changed (the same prompt, pictures and settings, and only as many as are missing): that fetches this picture again and isn't paid for twice"
+const wordsOf = (f: ImageFailure): string => (f.why === 'unsaved' && f.owed === true ? UNSAVED_OWED : FAILED[f.why])
 
 /**
  * `setup` for a model on the direct route: its key is its own (egress/gateway.ts `imageUpstream`), so the models on the
@@ -121,8 +127,8 @@ const ownKeyWords = (name: string) => `${name} isn't working on this account rig
 
 /** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
 function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string; route: ImageRoute }): string {
-  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${model.route === 'direct' ? ownKeyWords(model.name) : FAILED.setup}.`
-    : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
+  const why = [...new Set(failed.map(wordsOf))].map(w => (w === FAILED.setup ? `${model.route === 'direct' ? ownKeyWords(model.name) : FAILED.setup}.`
+    : `${failed.filter(f => wordsOf(f) === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${w}.`))
   const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
     : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
   return [...why, ...again].join(' ')
@@ -134,9 +140,12 @@ function madeWords(r: ImagesMade, model: { id: string; name: string; route: Imag
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
+  const again = r.made.filter(m => m.again === true).length
+  // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched.
+  const fetched = again === 0 ? '' : ` ${again === images.length ? (one ? 'It is the picture' : 'They are the pictures') : `${again} of them ${again === 1 ? 'is a picture' : 'are pictures'}`} an earlier call made and paid for and couldn't save: fetched now, with nothing new charged.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
-    + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`
+    + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).${fetched}`
     + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
     { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
   )

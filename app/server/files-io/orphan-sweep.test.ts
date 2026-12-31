@@ -4,7 +4,8 @@
 //  1. an orphan object (no row) is kept past the safety age, or deleted before it (an in-flight upload swept);
 //  2. a file with a row is deleted: saved, superseded, an attachment, or one in a trashed chat before its purge;
 //  3. a pending row past the window stays (its slot and object leak), or one inside it, or one whose confirm is still
-//     queued, is removed; a confirm that wins the race loses its file;
+//     queued, is removed; a confirm that wins the race loses its file; a picture still owed (paid for, to be fetched
+//     again) goes while its address still gives it, or its row stays for good;
 //  4. keys outside `files/` (sessions, photos, the audit copy) are touched;
 //  5. a pass is unbounded, or loses its place between passes, or a second pass changes anything;
 //  6. the task isn't a registered seed, or reschedules wrongly.
@@ -139,6 +140,19 @@ describe('pending rows (failure 3)', () => {
     expect(await sweepOnce({ db: racing, bucket, nowMs: OLD(), confirmQueued: noConfirm })).toMatchObject({ pendingExpired: 0, orphansDeleted: 0 })
     expect(await rows()).toEqual(['r_race'])
     expect(await keys()).toEqual(['files/c/race'])
+  })
+
+  it('a row that holds a picture still owed is kept for 20 hours from when it was made, and goes after that', async () => {
+    const c = await newChat()
+    const C = 5_000_000
+    await row({ id: 'r_owed', chat: c, key: 'files/c/owed', state: 'pending', createdAtMs: C })
+    await db.prepare("UPDATE chat_files SET ai_source = 'https://pics.provider.example/a.png', ai_ask = 'h' WHERE id = 'r_owed'").run()
+    await row({ id: 'r_plain', chat: c, key: 'files/c/plain', state: 'pending', createdAtMs: C })
+    expect(await sweep(C + AGE + 1)).toMatchObject({ pendingExpired: 1 })
+    expect(await rows()).toEqual(['r_owed'])
+    expect(await sweep(C + 20 * AGE)).toMatchObject({ pendingExpired: 0 })
+    expect(await sweep(C + 20 * AGE + 1)).toMatchObject({ pendingExpired: 1 })
+    expect(await rows()).toEqual([])
   })
 
   it('a reserved slot with no object (the PUT died before its put) expires too', async () => {

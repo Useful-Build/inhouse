@@ -13,6 +13,7 @@
 //  7. a picture is fetched from an address inside, over plain http, or with no record of it;
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
 //     carries the provider's own words.
+// A picture that was paid for and didn't reach the chat has its own file: owed.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'

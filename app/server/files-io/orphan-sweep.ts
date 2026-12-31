@@ -10,8 +10,9 @@
 // `namedSql` below first, or the sweep deletes its objects (`chatFileKey`'s callers are pinned by a test).
 // What it never touches: a row that isn't `pending` (so no saved, superseded or trashed chat's file: a chat in the trash
 // keeps its rows and objects until its purge deletes them), an object that has any row, an object or row younger than
-// `SAFETY_AGE_MS`, a pending row whose turn still has a file confirm queued in the object, and any key outside `files/`
-// (`sessions/`, `photos/`, `audit-copy/` and the rest of the bucket).
+// `SAFETY_AGE_MS`, a pending row whose turn still has a file confirm queued in the object, a pending row that holds a
+// picture still owed (`ai_source`, images/make.ts: paid for, and fetched again by the next call that asks for it) until
+// `OWED_MS` has passed, and any key outside `files/` (`sessions/`, `photos/`, `audit-copy/` and the rest of the bucket).
 // Bounded: a pass lists at most `SCAN_PAGES` pages of `SCAN_PAGE` keys and reads at most `PENDING_PAGES` pages of
 // `PENDING_PAGE` rows; the R2 listing resumes from the task's payload cursor on the next pass. Idempotent: a repeat
 // finds nothing left, and an R2 delete of a missing key is not an error. Logs counts only.
@@ -23,6 +24,7 @@ import { CHAT_FILES_PREFIX as FILES_PREFIX } from '../db/r2-keys.ts'
 import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
+import { OWED_MS } from '../images/limits.ts'
 
 export const SWEEP_TASK_ID = 'chat-file-sweep'
 /**
@@ -67,7 +69,7 @@ async function namedKeys(db: D1Database, keys: string[]): Promise<Set<string>> {
   return named
 }
 /** One keyset page of pending rows past the window (0121's `chat_files_pending`); the test reads its plan. */
-export const PENDING_SQL = `SELECT id, r2_key, preview_key, turn_id, created_at_ms FROM chat_files
+export const PENDING_SQL = `SELECT id, r2_key, preview_key, turn_id, created_at_ms, ai_source FROM chat_files
         WHERE state = 'pending' AND created_at_ms < ? AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
         ORDER BY created_at_ms, id LIMIT ?`
 
@@ -85,10 +87,12 @@ async function expirePending(d: SweepDeps): Promise<{ expired: number; more: boo
   let expired = 0
   let after = { at: -1, id: '' }
   for (let page = 0; page < PENDING_PAGES; page++) {
-    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; preview_key: string | null; turn_id: string | null; created_at_ms: number }>()).results
+    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; preview_key: string | null; turn_id: string | null; created_at_ms: number; ai_source: string | null }>()).results
     const gone: string[] = []
     for (const r of rows) {
       if (r.turn_id !== null && d.confirmQueued(r.turn_id)) continue
+      // Paid for and still fetchable: it goes only once its address no longer gives the picture.
+      if (r.ai_source !== null && r.created_at_ms >= d.nowMs - OWED_MS) continue
       // A confirm that flipped it to saved after the read leaves 0 changes: the file is kept, object and all.
       const res = await d.db.prepare("DELETE FROM chat_files WHERE id = ? AND state = 'pending'").bind(r.id).run()
       if ((res.meta.changes ?? 0) === 1) gone.push(r.r2_key, ...(r.preview_key === null ? [] : [r.preview_key]))
