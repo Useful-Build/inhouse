@@ -132,6 +132,10 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'PUT /api/photo': ['obj', 'obj', 'no', 'no', 'no'],
   'DELETE /api/photo': ['obj', 'obj', 'no', 'no', 'no'],
   'GET /api/members/:id/photo': ['ok', 'ok', 'no', 'no', 'no'],
+  // Rows 196 to 198: an Admin changes the brand's logo, the whole team sees it.
+  'PUT /api/brand/logo': ['no', 'ok', 'no', 'no', 'no'],
+  'DELETE /api/brand/logo': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/brand/logo': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/audit': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/audit/export.csv': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/client-error': ['ok', 'ok', 'no', 'no', 'no'],

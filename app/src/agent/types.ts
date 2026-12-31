@@ -378,6 +378,8 @@ export interface AgentClient {
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */
   setPhoto(memberId: string, dataUrl: string | null): Promise<void>
+  /** The brand's logo as a data URL (an Admin's to change). Null removes it, so its letter shows. */
+  setBrandLogo(dataUrl: string | null): Promise<void>
   /** The bell's notifications, newest first. Stable between changes. */
   listNotifications(): AgentNotification[]
   /** Bell notifications read: the one opened, or every listed one for Mark all as read. */

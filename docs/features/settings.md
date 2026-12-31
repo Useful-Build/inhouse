@@ -336,8 +336,14 @@ Action limits, on each tool's page
 
 Settings: General (the workspace's)
   Path:     Settings -> General
-  Selector: text field "Brand name"; dropdown "Time zone"; "Pause Inhouse" with its button
-  Expected: the brand name is the brand's `b:name` setting (the product's sidebar subtitle and Library previews read it;
+  Selector: row "Logo" with "Upload logo" ("Change logo" and "Remove logo" once there is one); text field "Brand name";
+            dropdown "Time zone"; "Pause Inhouse" with its button
+  Expected: the logo is the brand's own picture (`/api/brand/logo`, an Admin's to change): PNG, JPG or WebP up to 5 MB, sent
+            at most 256 px on its longer side, never cropped or stretched; it shows at once in the row and over the workspace's
+            part of Settings' menu (a Member's About this workspace too) and nowhere else, with "Saved" once the server took it;
+            the brand's first letter shows with no logo and when it doesn't load; a file it can't use is refused beside the
+            button and a refused save goes back to the logo there was; each change is in the change history;
+            the brand name is the brand's `b:name` setting (the product's sidebar subtitle and Library previews read it;
             the test seed sets it, a new brand starts empty); Time zone offers every IANA time zone
             `Intl.supportedValuesOf('timeZone')` knows (S-36), validates on save and keeps existing stored zones valid;
             both survive a reload and Reset demo clears them; Pause stops the agent for the whole team, and the button,
@@ -345,7 +351,9 @@ Settings: General (the workspace's)
             "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting; only an
             Admin gets the page and the button (the server refuses a Member's pause); Version reads the app's version and
             its short commit, `1.0.0 (abc1234)`, as text (also on About this workspace; the demo has no Version row)
-  Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts and e2e/state.spec.ts (Pause and its Undo),
+  Covered:  e2e/settings-logo.spec.ts, e2e/api/brand-logo.spec.ts, src/screens/settings/logo-row.test.ts and
+            server/api/brand-logo.test.ts (the logo), e2e/settings-agent-data.spec.ts,
+            e2e/settings-team-pages.spec.ts and e2e/state.spec.ts (Pause and its Undo),
             e2e/page-details.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts,
             src/agent/http/client.test.ts, src/agent/mock.asking.test.ts (Pause in a card's hold),
             src/screens/settings/product-settings.test.ts (Version, and none in the demo)

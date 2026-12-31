@@ -31,7 +31,7 @@ const titles = (tab: string, e: Env) => rows(tab, e).map(r => r.title)
 describe('what the pages hold (failure 1)', () => {
   it('Account, General and Data and privacy keep their rows, and no page has a setting that left', () => {
     expect(titles('you-general', env())).toEqual(['Photo', 'Name', 'Email', 'Role', 'Theme'])
-    expect(titles('team-general', env())).toEqual(['Brand name', 'Time zone', 'Version', 'Pause Inhouse'])
+    expect(titles('team-general', env())).toEqual(['Logo', 'Brand name', 'Time zone', 'Version', 'Pause Inhouse'])
     expect(titles('team-data', env())).toEqual(expect.arrayContaining(['Tasks', 'Activity', 'Export', 'Delete this workspace']))
     for (const tab of settingsTabs) for (const title of titles(tab, env())) expect(title, tab).not.toMatch(/Text size|Language|Max(imum)? steps|Display currency/i)
   })

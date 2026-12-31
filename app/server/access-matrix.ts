@@ -22,6 +22,10 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin'] },
+  // Rows 196 to 198: the brand's logo. An Admin changes it, the whole team sees it.
+  /* 196 */ { method: 'PUT', pattern: '/api/brand/logo', class: 'baseline', allow: ['admin'] },
+  /* 197 */ { method: 'DELETE', pattern: '/api/brand/logo', class: 'baseline', allow: ['admin'] },
+  /* 198 */ { method: 'GET', pattern: '/api/brand/logo', class: 'baseline', allow: ['member', 'admin'] },
   /* 19 */ { method: 'GET', pattern: '/api/audit', class: 'baseline', allow: ['member', 'admin'] },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', class: 'baseline', allow: ['member', 'admin'] },
   /* 21 */ { method: 'POST', pattern: '/api/client-error', class: 'report', allow: ['member', 'admin'] },

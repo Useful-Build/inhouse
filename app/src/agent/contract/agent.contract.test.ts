@@ -1264,6 +1264,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       checkWorld('after the plain writes')
     })
 
+    only('setBrandLogo')("the brand's logo: set, then removed", async () => {
+      const c = t.client
+      await c.setBrandLogo(fx.photoDataUrl)
+      expect(c.read().meta.brand.logoUrl).toEqual(fx.logoAfterSet instanceof RegExp ? expect.stringMatching(fx.logoAfterSet) : fx.logoAfterSet)
+      await c.setBrandLogo(null)
+      expect(c.read().meta.brand.logoUrl).toBeNull()
+      checkWorld('after the logo')
+    })
+
     only('markNoticesRead')('mark notifications read: only the new ones change state', async () => {
       const ids = t.client.listNotifications().map(n => n.id)
       expect(ids.length).toBeGreaterThan(0)
@@ -1440,6 +1449,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'forgetMemory', method: 'forgetMemory', run: c => c.forgetMemory(fx.memoryKey, true) },
       { label: 'setSetting', method: 'setSetting', run: c => c.setSetting(fx.settingKey, fx.settingValue) },
       { label: 'setPhoto', method: 'setPhoto', run: c => c.setPhoto(fx.personId, fx.photoDataUrl), observe: c => c.read().people.members },
+      { label: 'setBrandLogo', method: 'setBrandLogo', run: c => c.setBrandLogo(fx.photoDataUrl), observe: c => c.read().meta },
       { label: 'inviteMember', method: 'inviteMember', run: c => c.inviteMember(fx.invite), observe: c => c.read().people.members },
       { label: 'setMemberRole', method: 'setMemberRole', run: c => c.setMemberRole(fx.otherMemberId, 'admin'), observe: c => c.read().people.members },
       { label: 'removeMember', method: 'removeMember', run: c => c.removeMember(fx.otherMemberId), observe: c => c.read().people.members },

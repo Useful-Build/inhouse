@@ -317,6 +317,23 @@ export function LogoCount({ n, size, className, ...rest }: Omit<ComponentProps<'
   return <span aria-hidden="true" {...rest} className={cn(logoTileVariants({ size, round: true, tone: 'count' }), className)}>+{n}</span>
 }
 
+/**
+ * The brand's own logo, whole on a light tile (never cropped or stretched), else its first letter: with no logo, or one that
+ * didn't load. Decorative: the brand's name or the row's title is next to it. `sm` 26px (Settings' menu), `lg` 52px (its row).
+ */
+export function BrandTile({ brand: { name, logoUrl }, size = 'sm' }: { brand: { name: string; logoUrl: string | null }; size?: 'sm' | 'lg' }) {
+  // By its URL, so the next logo gets its own try.
+  const [failed, setFailed] = useState<string | null>(null)
+  const logo = logoUrl !== null && logoUrl !== failed
+  return (
+    <span aria-hidden="true" data-brand-tile={logo ? 'logo' : 'letter'} className={cn('flex flex-none items-center justify-center overflow-hidden font-semibold',
+      size === 'lg' ? 'size-13 rounded-xl text-xl' : 'size-6.5 rounded-md text-sm',
+      logo ? cn('border border-border bg-logo-tile', size === 'lg' ? 'p-1.5' : 'p-0.5') : 'bg-primary text-primary-foreground')}>
+      {logo ? <img src={logoUrl} alt="" draggable={false} onError={() => setFailed(logoUrl)} className="size-full object-contain" /> : [...name.trim()][0]?.toUpperCase()}
+    </span>
+  )
+}
+
 const cardFaceVariants = cva('bg-card text-card-foreground', {
   variants: {
     /** `today-slab`: Today's ring cards and New Task's cards, a lit top edge fading into the card colour over a deep shadow. */

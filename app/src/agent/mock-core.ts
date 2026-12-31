@@ -278,6 +278,7 @@ export class MockAgentCore {
     const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
+    const logoUrl = this.server.logo
     const checkOff = checkToolsOff(this.state.settings[CHECK_OFF_SETTING])
     const details = Object.fromEntries(Object.entries({ ...base.tools.details, ...this.addedTools })
       .filter(([k]) => !this.removedTools.includes(k))
@@ -299,7 +300,7 @@ export class MockAgentCore {
       // The demo has no next check to wait for: a tool an Admin switches off for the check shows as off on Today at once,
       // and every check that needs it leaves the receipt, as it would have had the check run without it.
       ...(off ? { todayScene: off.todayScene } : {}),
-      ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
+      ...(brandName === base.meta.brand.name && logoUrl === base.meta.brand.logoUrl ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName, logoUrl } } }),
       todayFixes: this.fixesNow(base.todayFixes),
       // When the person last opened each sample chat, as the demo's server keeps it; the tasks its fixes made come first.
       ...(Object.keys(chatsOpened).length === 0 && this.fixTasks.length === 0 ? {} : { chat: { ...base.chat, chats: [...this.fixTasks, ...base.chat.chats].map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),

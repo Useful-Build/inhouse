@@ -26,7 +26,7 @@ import { spendMeter } from './spend-meter'
 declare const __APP_VERSION__: string
 declare const __RELEASE_SHA__: string
 
-export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo'
+export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo' | 'logo'
 /** A question asked before a row does what it does. `gives`: the action gives something or takes nothing away, so it's drawn as a normal one, not in the destructive colour. */
 export interface Question { title: string; text: string; action: string; gives?: true }
 export interface Row {
@@ -486,6 +486,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ] }),
     'team-general': () => ({ title: 'General', sections: [
       { label: '', rows: [
+        R('Logo', 'PNG, JPG or WebP, up to 5 MB.', 'logo', '', { can: 'editBrandSettings', keywords: 'brand company workspace' }),
         txt('Brand name', 'Shown at the top of the sidebar.', 'b:name', meta.brand.name, 'text', { keywords: 'company workspace' }),
         sel('Time zone', 'For routines, daily limits and every date your team sees.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz']), { labels: TIME_ZONES, keywords: 'clock region dates' }),
         ...versionRows(),

@@ -152,6 +152,7 @@ Use the component before building a look by hand. On screens, use the `src/ui` p
 - `Kbd` (`src/ui/chrome.tsx`): one key as a small card-coloured chip with a hairline (`text-2xs`, `text-foreground-2`). A combination is one chip per key (⇧ ⌘ O).
 - `Badge` (the base's): `secondary` on a card, `muted` straight on the page, `warning` and `status` for status (`brand` and `destructive` exist in the base but the app doesn't use them). `Separator` draws the in-card divider color; on the page give it `bg-border`.
 - Every logo sits on a logo tile: `LogoTile` from `src/ui`, by `size`: `xs` 18px (in a line of text), `sm` 22px (a menu row, a card's label line; `round` for the composer's stack, whose glyph is 2px smaller so it clears the circle), `md` 32px (a setup row), `lg` 46px (a tool row, the default), `xl` 64px (a tool's page). `LogoCount` is the "+N" after a round stack, on a tile of the same `size`. The logo itself isn't exported, since some marks vanish on a dark card.
+- `BrandTile` (`src/ui`): the brand's own logo, whole on the same light tile, else its first letter on ink (no logo, or one that didn't load): `sm` 26px (Settings' menu), `lg` 52px (its row on General).
 - `ChoiceChips` (`src/ui`): wrapping pill choices with one pick, for a short set that may wrap onto two lines. Use `Segmented` when the options fit one track.
 - One icon system: `Icon` (Material Symbols Rounded) from `src/ui`, which re-exports `src/components/ui/icon.tsx`.
 

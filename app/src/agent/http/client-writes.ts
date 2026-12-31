@@ -19,7 +19,7 @@ import type { QuestionReply } from '../../../shared/question-answers'
 import type { Job } from '../../../shared/contract/jobs'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { guard, decode, replaceById, UNAVAILABLE, rejected, byNewest } from './client-shared'
+import { BRAND_LOGO, guard, decode, replaceById, UNAVAILABLE, rejected, byNewest } from './client-shared'
 import type { Slices, SettingValue } from './client-shared'
 import { HttpAgentReads } from './client-reads'
 import { HttpAgentBase as HttpAgent } from './client-shared'
@@ -28,6 +28,14 @@ import { HttpAgentBase as HttpAgent } from './client-shared'
 export async function held<T>(run: () => Promise<T>): Promise<T> {
   const releaseReload = holdReload()
   try { return await run() } finally { releaseReload() }
+}
+
+const NOT_A_PICTURE = 'Use a PNG, JPEG or WebP picture.'
+/** A picture's bytes and type from its data URL, or null when it isn't one the server takes. */
+function pictureOf(dataUrl: string): { data: Uint8Array; type: string } | null {
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl)
+  const data = m && m[2].length > 0 && m[2].length % 4 === 0 ? decode(m[2]) : null
+  return m && data ? { data, type: m[1] } : null
 }
 
 export class HttpAgentWrites extends HttpAgentReads {
@@ -198,10 +206,9 @@ export class HttpAgentWrites extends HttpAgentReads {
     }
     let bytes: { data: Uint8Array; type: string } | undefined
     if (dataUrl !== null) {
-      const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl)
-      const data = m && m[2].length > 0 && m[2].length % 4 === 0 ? decode(m[2]) : null
-      if (!m || !data) return this.refuseLocal('invalid', 'Use a PNG, JPEG or WebP picture.', REASON.badType)
-      bytes = { data, type: m[1] }
+      const picture = pictureOf(dataUrl)
+      if (!picture) return this.refuseLocal('invalid', NOT_A_PICTURE, REASON.badType)
+      bytes = picture
     }
     const photoAs = (s: Slices, photo: string | null): Slices => ({
       ...s, me: s.me && { ...s.me, photoUrl: photo }, members: s.members.map(x => (x.id === memberId ? { ...x, photo } : x)),
@@ -225,6 +232,25 @@ export class HttpAgentWrites extends HttpAgentReads {
         return typeof current.rev === 'number' ? this.bumpRev(next, memberId, current.rev) : next
       },
       after: () => this.refreshMembers(),
+    })
+  })
+  setBrandLogo = this.needs((k, dataUrl: string | null): Promise<void> => {
+    const bytes = dataUrl === null ? undefined : pictureOf(dataUrl)
+    if (bytes === null) return this.refuseLocal('invalid', NOT_A_PICTURE, REASON.badType)
+    const said = (s: Slices, logoUrl: string | null, others: boolean): Slices => {
+      this.confirmed.set(BRAND_LOGO, logoUrl)
+      return others ? s : { ...s, logoUrl }
+    }
+    return this.write({
+      lane: BRAND_LOGO,
+      apply: s => ({ ...s, logoUrl: dataUrl }),
+      send: () => this.http.call({ method: bytes ? 'PUT' : 'DELETE', path: '/api/brand/logo', schema: 'brandLogo', ...(bytes ? { bytes } : {}) }),
+      done: (s, r, others) => said(s, r.logoUrl, others),
+      undo: (s, _before, others) => (others ? s : { ...s, logoUrl: this.confirmed.get(BRAND_LOGO) as string | null }),
+      onConflict: (s, current, others) => {
+        const now = k.ANSWERS.brandLogo.safeParse(current)
+        return now.success ? said(s, now.data.logoUrl, others) : s
+      },
     })
   })
   /** The photo of a member's confirmed row (a photo answer says what the server now holds, before any team read does). */

@@ -116,6 +116,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     },
   },
   'photos/': { kind: 'own_objects', why: "the caller's own photo only" },
+  'brand-logo/': { kind: 'whole', why: 'route 198: the brand\'s logo, which everyone sees' },
   chats: {
     kind: 'rows',
     why: "routes 22 and 24 (personal): the caller's own chats",

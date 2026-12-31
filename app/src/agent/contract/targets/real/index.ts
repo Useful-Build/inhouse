@@ -29,7 +29,7 @@ const LIBRARY_FILES = 2
 /** The members and settings methods, the Watch methods and the connector methods: what this target's client serves over HTTP. */
 const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
   'me', 'inviteMember', 'setMemberRole', 'removeMember', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
-  'setSetting', 'setToggle', 'setPhoto',
+  'setSetting', 'setToggle', 'setPhoto', 'setBrandLogo',
   // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
   'showLibrary', 'listFiles', 'uploadFiles', 'fileDownloadUrl',
@@ -49,7 +49,7 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
 
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
   'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
-  'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
+  'forgetMemory', 'setSetting', 'setPhoto', 'setBrandLogo', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
   'restoreRoutine', 'purgeRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember',
   'saveNotifyChannels',
 ])
@@ -63,6 +63,7 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
       return row ? { verbs: ['PUT'], path: `/api/settings/${row.scope}/${enc(args[0])}` } : watchRoute(method, args)
     }
     case 'setPhoto': return { verbs: ['PUT', 'DELETE'], path: '/api/photo' }
+    case 'setBrandLogo': return { verbs: ['PUT', 'DELETE'], path: '/api/brand/logo' }
     case 'inviteMember': return { verbs: ['POST'], path: '/api/members/invites' }
     case 'setMemberRole': return { verbs: ['PUT'], path: `/api/members/${enc(args[0])}/role` }
     case 'removeMember': return { verbs: ['DELETE'], path: `/api/members/${enc(args[0])}` }
@@ -197,6 +198,7 @@ function realTarget(origin: string): ContractTarget {
       photoDataUrl: PNG_1X1,
       // Filled in by `reset()` with the Admin's photo URL.
       photoAfterSet: '',
+      logoAfterSet: /^\/api\/brand\/logo\?v=[0-9a-f]{32}$/,
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       paddedTitle: '  Padded   title  ',
       paddedTitleTrimmed: 'Padded title',

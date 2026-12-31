@@ -87,6 +87,10 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin'] },
+  // The brand's logo (rows 196 to 198): an Admin changes it, the whole team sees it.
+  { method: 'PUT', pattern: '/api/brand/logo', class: 'baseline', allow: ['admin'] },
+  { method: 'DELETE', pattern: '/api/brand/logo', class: 'baseline', allow: ['admin'] },
+  { method: 'GET', pattern: '/api/brand/logo', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/audit', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/audit/export.csv', class: 'baseline', allow: ['member', 'admin'] },
   // Its own class: the reporter posts with no stores.

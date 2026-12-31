@@ -9,7 +9,7 @@ import { agent } from '../../agent'
 import { keepUnitsTogether } from '../../agent/clock'
 import { useUi } from '../../state/store'
 import { Avatar, Button, Icon, IconButton, LogoTile, MenuContent, MenuItem, Switch } from '../../ui'
-import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../../ui/photo'
+import { NOT_READABLE, PHOTO_TYPES, PhotoDecodeError, pictureRefusal, squarePhoto } from '../../ui/photo'
 import { Select } from '../../ui/select-field'
 import { TypedField } from './TypedField'
 import type { Question, Row } from './content'
@@ -90,11 +90,11 @@ function PhotoControl({ personId }: { personId: string }) {
   const has = !!(agent.read().people.members.find(m => m.id === personId)?.photo ?? agent.me()?.photoUrl)
   const pick = async (file: File | undefined) => {
     if (!file) return
-    if (!PHOTO_TYPES.includes(file.type)) return showToast('Use a PNG, JPG or WebP image.', { icon: 'info', tier: 'error' })
-    if (file.size > PHOTO_MAX_BYTES) return showToast('That image is over 5 MB. Choose a smaller one.', { icon: 'info', tier: 'error' })
+    const refused = pictureRefusal(file)
+    if (refused) return showToast(refused, { icon: 'info', tier: 'error' })
     try { tell(agent.setPhoto(personId, await squarePhoto(file))) }
     catch (e) {
-      if (e instanceof PhotoDecodeError) return showToast("That file isn't a readable image.", { icon: 'info', tier: 'error' })
+      if (e instanceof PhotoDecodeError) return showToast(NOT_READABLE, { icon: 'info', tier: 'error' })
       console.error('Inhouse: could not add the photo.', e)
       showToast("Couldn't add the photo.", { icon: 'info', tier: 'error' })
     }
@@ -138,8 +138,8 @@ function Control({ row, on, onAsk }: { row: Row; on: boolean; onAsk: (a: Ask) =>
     case 'button': return <RowButton row={row} onAsk={onAsk} />
     case 'toggle': return <RowSwitch row={row} on={on} />
     case 'photo': return <PhotoControl personId={row.avatar!.who} />
-    // A model's switch and thinking level are a table's (Models.tsx); on a phone they are read as text.
-    case 'mode': return null
+    // A model's switch and thinking level are a table's (Models.tsx); on a phone they are read as text. The logo's row is its own (LogoRow.tsx).
+    case 'mode': case 'logo': return null
   }
 }
 

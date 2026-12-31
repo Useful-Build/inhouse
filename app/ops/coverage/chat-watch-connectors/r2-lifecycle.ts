@@ -20,6 +20,7 @@ export type LifecycleDecision =
  */
 export const R2_LIFECYCLE_PROPOSAL: readonly LifecycleDecision[] = [
   { prefix: 'photos/', expireDays: null, why: 'a member photo lives while its member row points at it; replaced and deleted objects go with the photo route and person deletion' },
+  { prefix: 'brand-logo/', expireDays: null, why: 'the logo lives while the brand shows it; the logo route deletes a replaced or removed one' },
   { prefix: 'sessions/', expireDays: null, why: 'a transcript goes with its chat (retention and person deletion); a chat\'s age isn\'t its objects\' age' },
   { prefix: 'files/', expireDays: null, why: 'a chat file goes with its chat or its trashed row, and the orphan sweep removes leftovers; never by object age' },
   { prefix: 'audit-copy/', expireDays: null, why: 'the audit log\'s copy is never shortened (decision Q3)' },
