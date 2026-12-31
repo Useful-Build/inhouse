@@ -325,7 +325,10 @@ Roles: the **operator** is an active Admin in the restored database who runs the
    night's run has finished and reach the switch (step 6) before the next, or step 5 refuses. Run no person deletion in between.
 3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. The
    confirm in step 4 names that Admin as `approvedBy`, so the approval must exist before it runs.
-4. Pick the backup id and write down why.
+4. Pick the backup id and write down why. **Pick one made after the newest release that added a table retention ages** (a
+   new store in `app/ops/retention/rules.ts`). An older backup can't be restored today
+   ([#594](https://github.com/Useful-Build/inhouse/issues/594)): newer code refuses it (step 5), and the backup's own code
+   stops at the replay (`replay_unknown_store`, under "Paths you may hit") once the nightly retention has run on that release.
 5. Find the commit the deployment ran when that backup was made: the ops repo's last release before it names it.
    **Restore with that commit's own code** (`app/ops/` and `app/server/migrations/`), never newer code on an older backup.
    Newer code looks for tables the backup doesn't have and refuses, for example
@@ -333,14 +336,14 @@ Roles: the **operator** is an active Admin in the restored database who runs the
 
 **On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` (`backup_id`,
 `operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has
-none). Check its inputs first: if it takes the app's commit, give it the one from step 1. If it doesn't, it runs app
-main's code, so it refuses any backup from before the newest migration that added a table: pick a newer backup. It
-also still picks migrations by the backup's last one, not by its full list
+none). Check its inputs first: if it takes the app's commit, give it the one from step 1. The limit on older backups
+there still holds. If it doesn't, it runs app main's code, so it refuses any backup from before the newest migration
+that added a table: pick a newer backup. It also still picks migrations by the backup's last one, not by its full list
 ([#594](https://github.com/Useful-Build/inhouse/issues/594)). It runs steps 2 to 5 into a new D1
 `inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
-rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop
-names the key, which may already be gone from the bucket: check; those deletions belong to the switch), and stops
-after `checkBeforeSwitch`; its summary says what the switch would do. It refuses to start while an earlier
+rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
+the key, which may already be gone from the bucket: check; those deletions belong to the switch), and stops after
+`checkBeforeSwitch`; its summary says what the switch would do. It refuses to start while an earlier
 `inhouse-house-restore-*` copy exists: delete that copy by hand first (it holds brand data that later deletions don't
 reach). The switch is a separate, separately approved change.
 
@@ -417,6 +420,11 @@ run wrote the record: stop the other run, then run the reconcile again.
   switch is done.
 - **Replay stopped** (`replay_stopped`: a store is `busy`, or `last_admin` above). Fix the cause, then run the
   reconcile again. Each step is idempotent.
+- **Replay refused for a store it doesn't know** (`replay_unknown_store`). A release after the backup added a table that
+  retention ages. The nightly run has logged that table since, even with nothing to remove, and the backup's own code
+  doesn't know it. The replay is planned before it writes anything. Running it again doesn't help, and newer code refuses
+  the backup earlier (`target_schema`). Start again with a backup made after that release
+  ([#594](https://github.com/Useful-Build/inhouse/issues/594)).
 - **Replay refused for a custom store with no runner** (`replay_custom_unrun`). The replay is planned before anything is
   written, so nothing was written. Don't skip it: the store's runner has to exist first. Stop and ask the orchestrator.
 
@@ -437,9 +445,15 @@ leaked. Start again from a new snapshot.
 
 ### 6. Switch
 **Erase again first.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
-about them. For every erasure finished after the backup, repeat steps 3 and 4 of "Erase a customer's details" (below) on the
-restored database after step 5 and before the switch, with the task ids from the private ops record. The next retention run
-after the switch removes the tasks. Then do steps 6 and 7.
+about them. For every erasure finished after the backup, take its private ops record and repeat this part of "Erase a
+customer's details" (below) on the restored database, after step 5 and before the switch:
+1. Steps 3 and 4, with the recorded task ids and order ids.
+2. Step 7, with the recorded tables and row ids. Then check those stores for anything else that came back.
+3. Write down every approval card and question of those tasks that step 4 left because it's still open. The restore holds
+   some cards as "Needs a check", and those have no end time yet.
+
+After the switch, have an Admin say on each of those cards whether it went out, and wait until each question is answered,
+skipped or expired. Then run step 4's two deletes again. The next retention run removes the tasks. Do step 6 after it.
 
 **Not automated yet.** The last step points the deployment's D1 binding at the restored database: a new Worker version with
 the new database id, through the ops repo's deploy. No workflow can do that today, because the house release refuses any
@@ -540,17 +554,20 @@ Never delete a task's rows by hand. Its transcript in R2 and its rows in the Bra
 so with that row gone nothing removes them. Let retention remove the whole task instead. Do this before closing the request,
 and leave at least two nights before its due date.
 
-1. **List the tasks** with the query above, and write their ids and the request's internal ID in the private ops record. A
-   restore needs them again (Restore, step 6). Tell each task's owner that it's going: the whole task goes, not only the
-   customer's details.
+1. **List the tasks** with the query above. In the private ops record, write the request's internal ID, the task ids and
+   the request's order IDs. Add every other row you clean in steps 4 and 7 as you go: its table and id, never a name or
+   an email. A restore needs all of it again (Restore, step 6), and closing the request deletes the order IDs. Tell each
+   task's owner that it's going: the whole task goes, not only the customer's details.
 2. **Finish what's open.** Retention skips a task that is running or waiting for an answer. Its owner stops it, or answers or
    skips its question. Deny any approval that still waits (Approvals).
 3. **Mark the tasks as deleted 31 days ago:**
    `UPDATE chats SET deleted_at_ms = (unixepoch() - 31 * 86400) * 1000 WHERE id IN (<task ids>)`.
    The next run (03:30 UTC) removes their messages, tool calls, files, transcripts and BrandAgent rows together and writes it
    in the deletion log.
-4. **Delete what outlives a task.** The approval cards hold the agent's words and the customer's name, and the questions hold
-   what was asked and answered. Check first that none is still open:
+4. **Clear and delete what outlives a task.** Clear `detail_json` on every card that names one of the order IDs, as
+   above. Those cards can sit in tasks that never looked the customer up, so they aren't in the list from step 1. Then,
+   for the listed tasks: the approval cards hold the agent's words and the customer's name, and the questions hold what
+   was asked and answered. Check first that none is still open:
    `SELECT id, state, final_at_ms FROM outbox_actions WHERE chat_id = ?` and
    `SELECT id, state, ended_at_ms FROM questions WHERE chat_id = ?`. Every row needs its end time set. Then:
    `DELETE FROM outbox_actions WHERE chat_id = ? AND final_at_ms IS NOT NULL` (a batch's items go with it) and
@@ -560,6 +577,7 @@ and leave at least two nights before its due date.
 6. **Check the next day.** `SELECT id FROM chats WHERE id IN (<task ids>)` returns nothing, and the bucket has no object under
    `files/<task id>/` or `sessions/<task id>/`. If a task is still there, it was busy: go back to step 2.
 7. **Check the other stores** in the data map for the customer's name or email, such as Library files, memories and Today.
+   Clean what you find and record each row (step 1).
 
 Backups made before the erasure keep the details until they expire, 30 days after each was made. That needs the bucket's
 expiry rule (onboarding checklist, section 3): check that it's set. Record in the private ops record when the last one goes.
