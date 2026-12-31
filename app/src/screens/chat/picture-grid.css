@@ -31,7 +31,7 @@
 }
 @container (width < 335px) {
   .picture-edit { width: 32px; padding: 0; }
-  .picture-edit span { display: none; }
+  .picture-edit [data-word] { display: none; }
 }
 
 .silk { position: absolute; inset: 0 0 -15%; z-index: 2; overflow: hidden; border-radius: 0 0 87% 45% / 0 0 12% 9%; background: var(--app-silk-ground); pointer-events: none; }
