@@ -195,7 +195,7 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
       <DropdownMenuSeparator className="mx-1.5" />
       {/* The same permission as the Members page's own button; hidden until who is signed in is known. */}
       {me?.can.invite && <AccountItem icon="group" label="Invite a member" onSelect={invite} />}
-      <MenuChoices label="Theme" icon="wb_twilight" value={theme} options={THEMES} onChange={setTheme} />
+      <MenuChoices label="Theme" icon="visibility" value={theme} options={THEMES} onChange={setTheme} />
       <DropdownMenuSeparator className="mx-1.5" />
       {/* The demo alone has guides. */}
       {demo !== null && <AccountItem icon="menu_book" label="Help and guides" onSelect={() => { focusTrigger(); openPop('help') }} />}
