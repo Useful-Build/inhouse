@@ -9,7 +9,7 @@ async function start(page: Page, fx: Fx, hash: string) {
 }
 
 
-test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, share and tasks shown', async ({ fx, page }) => {
+test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, share and conversations shown', async ({ fx, page }) => {
   await start(page, fx, '#/usage')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Usage')
   for (const tab of ['Person', 'Job', 'Model', 'Tool']) {
