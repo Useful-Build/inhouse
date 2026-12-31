@@ -64,8 +64,15 @@ export type HubErrorCode =
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
 /** Every step a failed lookup may name: `lookup`, then the hub's own words or GraphQL error codes. */
 export const LOOKUP_STEP = /^lookup(?: [A-Za-z_]{1,64}(?:,[A-Za-z_]{1,64}){0,10})?$/
-/** `step`: where the lookup before a write failed, for the hub's log (errors.ts `lookupError`, its only maker). The product doesn't read it. */
-export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number; step?: string }
+/** A read permission's name as `HubError.missingScope` may carry it: `read_` and plain letters, nothing a sentence could ride in on. */
+export const MISSING_SCOPE = /^read_[a-z_]{1,64}$/
+/**
+ * `step`: where the lookup before a write failed, for the hub's log (errors.ts `lookupError`, its only maker). The product doesn't read it.
+ * `missingScope`: the one read permission the account's grant lacks, when that is why a read was refused (errors.ts
+ * `scopeMissing`, its only maker): a scope from the connector's own list, never upstream text. The product words its
+ * answer from this field, so it never has to read `message` for it.
+ */
+export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number; step?: string; missingScope?: string }
 
 export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError }
 

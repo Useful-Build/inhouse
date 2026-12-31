@@ -445,6 +445,22 @@ export class SignIn extends DurableObject<Env> {
       return this.#core.warm(req.accountId)
     })
   }
+  /**
+   * The scopes the account's grant holds, for a read that needs `scope` (core.ts `grantedFor`): the token endpoint only.
+   * `testShop`: the same guard and held-shop rule as `query`'s.
+   */
+  grantedFor(req: { accountId: string; scope: string; testShop?: string }) {
+    return this.#guard(() => {
+      const { accountId, scope, testShop } = req
+      if (testShop !== undefined) {
+        if (!(__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1')) return err('invalid_args', 'testShopHost')
+        const held = this.ctx.storage.kv.get(TEST_SHOP_KEY)
+        if (held !== undefined && held !== testShop) return err('invalid_args', 'testShopHost')
+        if (held === undefined) this.ctx.storage.kv.put(TEST_SHOP_KEY, testShop)
+      }
+      return this.#core.grantedFor(accountId, scope)
+    })
+  }
   /** H0's fields plus P5's (paused, kind, connectedBy, connectedAt, revokeFailedAt, needsReconnect). */
   status(accountId: string, as?: string) {
     return this.#guard(() => this.#core.accountStatus(accountId, as))

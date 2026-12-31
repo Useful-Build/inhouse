@@ -1,6 +1,7 @@
 // What the model reads when the hub refused a call or its app failed it (egress/hub.ts): the error, what to do next, and
 // for refused arguments the tool's own input fields.
 import type { HubErrorCode } from '../../hub/index/contract.ts'
+import { missingReadScopeOf } from '../../shared/missing-scope.ts'
 import { inputFields } from '../mcp/input-fields.ts'
 
 /** The most of the hub's message the model reads (defence in depth: the hub's is already a fixed text). */
@@ -25,13 +26,21 @@ export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
   invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
 }
 
+/**
+ * What to do when a Shopify read's permission is missing, by the permission's name: which one, and who adds it. The
+ * general `scope_mismatch` hint names neither, and an agent left to guess won't say a permission is the reason.
+ */
+export const missingPermissionHint = (scope: string): string =>
+  `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`
+
 /** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
-export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
+export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number; missingScope?: string }): string {
   const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
   // One line: a line break in the app's message could start a line that reads like Inhouse's own hint below it.
   const flat = e.message.replace(/[\r\n\u2028\u2029]+/g, ' ')
   const message = flat.length > HUB_MESSAGE_MAX_CHARS ? `${flat.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : flat
-  const hint = HUB_ERROR_HINTS[e.code]
+  const missing = missingReadScopeOf(e)
+  const hint = missing !== null ? missingPermissionHint(missing) : HUB_ERROR_HINTS[e.code]
   return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
 }
 

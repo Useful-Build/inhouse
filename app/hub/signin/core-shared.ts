@@ -134,6 +134,13 @@ export const MAX_COUNTER_TTL_MS = 24 * 60 * 60_000
  * the provider's token endpoint at most one call a minute instead of one per read.
  */
 export const REJECTED_COOLDOWN_MS = 60_000
+/**
+ * How long a grant that lacks a scope a read needs is believed before the store is asked again: an Admin may have added
+ * the permission in Shopify since, which nothing tells the hub. One minute, as above: a read refused over and over costs
+ * the token endpoint at most one call a minute, whether that call gave a grant or failed, and a permission added just
+ * now counts within a minute.
+ */
+export const SCOPE_ASK_AGAIN_MS = 60_000
 
 export const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 

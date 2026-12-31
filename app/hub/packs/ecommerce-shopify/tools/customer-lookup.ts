@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { err } from '../../../index/errors'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, ORDER_HISTORY_SCOPE } from '../documents'
-import { CUSTOMERS_SCOPE, PROTECTED_CAPS, PROTECTED_LIMITS } from '../protected-documents'
+import { CUSTOMERS_SCOPE, permissionMissing, PROTECTED_CAPS, PROTECTED_LIMITS } from '../protected-documents'
 import { CUSTOMER_EMAIL, ORDER_NAME } from '../scope/protected-reads'
 import { cap, capNullable, enumValue, fail, instant, money, nullableEnum, runProtected, within, zCount, zHasNext, zId, zMoneyBag, type Cut } from '../shape'
 
@@ -99,7 +99,10 @@ export const customerLookup: ToolDef<Input> = {
   name: 'customer_lookup',
   description: describe("Only orders from the last 60 days can be read: an older order is not found and is left out of the latest orders, so never say it doesn't exist. "),
   withScope: { scope: ORDER_HISTORY_SCOPE, description: describe('') },
-  needsScope: CUSTOMERS_SCOPE,
+  needsScope: {
+    scope: CUSTOMERS_SCOPE,
+    description: `Look up one customer, by their email or by the name of an order they placed: their name, email, how many orders, what they spent and their latest orders. ${permissionMissing(CUSTOMERS_SCOPE)}`,
+  },
   customerDetails: true,
   mode: 'read',
   input,

@@ -17,7 +17,8 @@ import { codeModeConnector, utcDay } from './route'
 import { DAY_CAP, DAY_CAP_MESSAGE, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import type { CodeMode, CodeModeOutcome } from './types'
 
-const STORE_TOOLS = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'product_get', 'collections_search', 'collection_get', 'discounts_search']
+// The last two wait on a permission this store hasn't given: listed all the same, each saying which one it needs.
+const STORE_TOOLS = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'product_get', 'collections_search', 'collection_get', 'discounts_search', 'disputes_search', 'analytics_query']
 const runScope = (runId: string): CallerScope => ({ kind: 'run', runId, principalId: 'p-1', requestId: 'r-1' })
 const serverScope: CallerScope = { kind: 'server', job: 'morning-check', requestId: 'r-1' }
 const CODE = 'const r = await shop.graphql("{ shop { currencyCode } }"); return r.data'

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { err } from '../../../index/errors'
+import { scopeMissing } from '../../../index/errors'
 import type { ToolContext, ToolDef } from '../../../registry/registry'
 import { CAPS, DISCOUNT_BY_CODE, DISCOUNTS_SCOPE, DISCOUNTS_SEARCH, LIMITS, type Clause } from '../documents'
 import { buildQuery } from '../search'
@@ -97,7 +97,7 @@ export const discountsSearch: ToolDef<Input> = {
   run: async (ctx, i) => {
     const r = await (i.code === undefined ? list(ctx, i) : one(ctx, i.code, i.status))
     // Shopify's refusal, by the permission it is for: the plain rejection would read as a bad request.
-    return !r.ok && r.error.code === 'upstream_rejected' && r.error.message.includes('ACCESS_DENIED') ? err('scope_mismatch', `missing ${DISCOUNTS_SCOPE}`) : r
+    return !r.ok && r.error.code === 'upstream_rejected' && r.error.message.includes('ACCESS_DENIED') ? scopeMissing(DISCOUNTS_SCOPE) : r
   },
 }
 

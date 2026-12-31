@@ -23,6 +23,8 @@ describe('the default export', () => {
 })
 
 const HOST = 'example-fixture.myshopify.com'
+/** The five scopes the Shopify connector requires, as a store's grant lists them. */
+const REQUIRED = 'read_orders,read_products,read_inventory,read_locations,read_returns'
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'principal-1', requestId: 'req-1' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-2' }
 let shop: FakeShop
@@ -41,9 +43,48 @@ describe('ReadGateway through the Worker exports', () => {
     // RPC result types intersect with Disposable, which defeats narrowing: cast to the contract type.
     const r = (await exports.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
     if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
+    // Chargebacks and analytics each wait on a permission of their own: listed whatever the store gave.
     expect(r.value.map(t => t.name).sort()).toEqual(
-      ['code_describe', 'code_run', 'collection_get', 'collections_search', 'discounts_search', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'order_tracking_get', 'orders_search', 'product_get', 'products_search', 'refunds_search', 'returns_search'],
+      ['analytics_query', 'code_describe', 'code_run', 'collection_get', 'collections_search', 'discounts_search', 'disputes_search', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'order_tracking_get', 'orders_search', 'product_get', 'products_search', 'refunds_search', 'returns_search'],
     )
+  })
+
+  // A read that waits on a Shopify permission of its own, through the Worker's own wiring (index.ts `gatewayDeps`).
+  const MISSING = "The store hasn't given Inhouse the read_shopify_payments_disputes permission yet"
+  const describedAs = async (): Promise<string[]> => {
+    const r = (await exports.ReadGateway.listTools(run, { name: 'disputes_search' })) as HubResult<ToolInfo[]>
+    if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
+    return r.value.map(t => t.description)
+  }
+
+  it("a store that hasn't given the permission: nothing says so before a grant, a call makes the grant and names it, and then the list says so", async () => {
+    shop.scope = REQUIRED
+    expect(await describedAs()).toEqual([expect.not.stringContaining(MISSING)])
+    expect(shop.grants).toBe(0)
+    expect(await exports.ReadGateway.callTool(run, 'disputes_search', {})).toEqual({
+      ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_shopify_payments_disputes', missingScope: 'read_shopify_payments_disputes' },
+    })
+    // The token endpoint only: no read was sent.
+    expect([shop.grants, shop.reads.length]).toEqual([1, 0])
+    expect(await describedAs()).toEqual([expect.stringContaining(MISSING)])
+  })
+
+  it('a store that gave it is read on its first call, with no other read before it to make the grant', async () => {
+    shop.scope = `${REQUIRED},read_shopify_payments_disputes`
+    const r = await exports.ReadGateway.callTool(run, 'disputes_search', {})
+    // This shop answers every read with its name, which is no list of chargebacks: what counts is that the read was sent.
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect([shop.grants, shop.reads.length]).toEqual([1, 1])
+    expect(await describedAs()).toEqual([expect.not.stringContaining(MISSING)])
+  })
+
+  it('a rejected sign-in stays that for such a read, and the list claims nothing of its permission', async () => {
+    shop.grantMode = { kind: 'status', status: 401 }
+    expect(await exports.ReadGateway.callTool(run, 'disputes_search', {})).toEqual({
+      ok: false, error: { code: 'credentials_rejected', message: 'credentials rejected by the provider: disputes_search' },
+    })
+    expect(shop.reads).toEqual([])
+    expect(await describedAs()).toEqual([expect.not.stringContaining(MISSING)])
   })
 
   it('runs a read tool through SignIn', async () => {
@@ -98,6 +139,16 @@ describe('ReadGateway: the test shop override (test build)', () => {
     // The override's object keeps its own token: a second call grants nothing new.
     expect(await exports.ReadGateway.callTool(run, 'fixture_read', {}, { testShopHost: OTHER })).toMatchObject({ ok: true })
     expect(other.grants).toBe(1)
+  })
+
+  it("a read that waits on a permission asks the test shop's own grant, never the configured shop's", async () => {
+    other.scope = REQUIRED
+    expect(await exports.ReadGateway.callTool(run, 'disputes_search', {}, { testShopHost: OTHER })).toMatchObject({
+      ok: false, error: { code: 'scope_mismatch', missingScope: 'read_shopify_payments_disputes' },
+    })
+    expect([other.grants, other.reads.length]).toEqual([1, 0])
+    expect([...other.hosts]).toEqual([OTHER])
+    expect(shop.grants + shop.reads.length).toBe(0)
   })
 
   it('an unregistered or malformed host is invalid_args, and no upstream is reached', async () => {

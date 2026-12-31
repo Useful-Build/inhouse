@@ -39,9 +39,9 @@ import { boundNotice, composeSlack, isAppOrigin } from '../../shared/notify/boun
 import { linkPath } from '../../shared/notify/links'
 import { connectTimeOf, isStoredConnection, type ConnectionRecord } from '../connections/record'
 import { stateAccount } from '../oauth/protocol'
-import { normalize, isConnectionAccount, RECORD, instant, usable, refreshDueAt, type SignInRecord, type CoreStatus, type ProtectedReadRequest, type QueryRequest } from './core-shared'
+import { normalize, isConnectionAccount, RECORD, SCOPE_ASK_AGAIN_MS, instant, usable, refreshDueAt, type SignInRecord, type CoreStatus, type ProtectedReadRequest, type QueryRequest } from './core-shared'
 import { sha256Hex } from '../connections/hash'
-export { normalize, isConnectionAccount, EXPIRY_MARGIN_MS, BACKOFF_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor } from './core-shared'
+export { normalize, isConnectionAccount, EXPIRY_MARGIN_MS, BACKOFF_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, SCOPE_ASK_AGAIN_MS, usable, refreshDueAt, backoffFor } from './core-shared'
 export type { SignInRecord, SignInRecordV2, SyncStore, AlarmControl, ConnectorScopes, SignInDeps, CoreStatus, ProtectedReadRequest, QueryRequest, GrantOutcome } from './core-shared'
 import { SignInCoreConnections } from './core-connections'
 
@@ -163,6 +163,29 @@ export class SignInCore extends SignInCoreConnections {
     const got = await this.acquire(accountId, ring.ring, true)
     if (!got.ok) return err(got.code, got.detail)
     return ok({ state: this.recordFor(accountId)!.state })
+  }
+
+  /**
+   * The scopes the account's grant holds, for a read that needs `scope`. With no usable token one is granted first (`warm`),
+   * and its failure is the answer: a rejected sign-in stays that, and never reads as a permission the store hasn't given.
+   * A grant that lacks `scope` and is `SCOPE_ASK_AGAIN_MS` old is asked again, once: an Admin may have added the
+   * permission since, and the next refresh is hours away. A try that failed counts toward that time as a grant does, so
+   * a token endpoint that is down or throttling is asked once in it, and its failure is the answer until then. The token
+   * endpoint only, no read.
+   */
+  async grantedFor(accountId: string, scope: string): Promise<HubResult<{ scopes: string[] }>> {
+    if (typeof scope !== 'string') return err('invalid_args', 'scope')
+    const warmed = await this.warm(accountId)
+    if (!warmed.ok) return warmed
+    const held = this.recordFor(accountId)
+    if (!held) return err('internal')
+    if (!held.scopes.includes(scope) && this.d.now() - (held.obtainedAtMs ?? 0) >= SCOPE_ASK_AGAIN_MS) {
+      if (held.lastError && this.d.now() - held.lastError.atMs < SCOPE_ASK_AGAIN_MS) return err(held.lastError.code)
+      const g = await this.grant(accountId)
+      if (!g.ok) return err(g.code, g.detail)
+    }
+    const r = this.recordFor(accountId)
+    return r ? ok({ scopes: [...r.scopes] }) : err('internal')
   }
 
   status(accountId: string): HubResult<CoreStatus> {

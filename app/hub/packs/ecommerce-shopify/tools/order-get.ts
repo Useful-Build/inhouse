@@ -128,7 +128,7 @@ const describe = (missing: string): string =>
   `unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
   `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
   'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +
-  `${missing} Customer names, emails, phones and addresses are never available.`
+  `${missing} Customer names and emails: customer_lookup only. Phones and addresses: never available.`
 
 export const orderGet: ToolDef<Input> = {
   name: 'order_get',
