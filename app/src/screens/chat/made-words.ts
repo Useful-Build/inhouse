@@ -9,12 +9,14 @@ export const NOT_MADE_TEXT: Readonly<Record<Exclude<ImageNotMade, 'stopped'>, st
   service: "This one didn't come through",
   busy: 'The model was too busy',
   setup: "Image making isn't set up yet",
+  // Muse is the one model with a key of its own.
+  key: "Muse's key was refused, so an Admin needs to check it or switch Muse off in Settings > Models",
   unsaved: "This one couldn't be saved",
 }
 
 /** What Retry sends as the person's message, by the picture's own name; null when asking again can't help. */
 export function retryWords(name: string, why: Exclude<ImageNotMade, 'stopped'>): string | null {
-  if (why === 'setup') return null
+  if (why === 'setup' || why === 'key') return null
   return why === 'policy' || why === 'rejected' ? `Try the image "${name}" again with a different description.` : `Try the image "${name}" again.`
 }
 

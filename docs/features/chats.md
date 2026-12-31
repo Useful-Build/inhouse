@@ -655,7 +655,8 @@ Chat: pictures the agent makes
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
             another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
-            is told Muse isn't working right now and to use another model, and Settings keeps nothing of it, as a Muse
+            is told Muse isn't working right now and to use another model, the chat line says Muse's key was refused and an Admin
+            should check it or switch Muse off in Settings > Models, and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
@@ -681,9 +682,7 @@ Chat: pictures the agent makes
             your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
-            is still in the tool's list, so a try with it is refused first. When Muse's own key is
-            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings.
-            Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
+            is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
             a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
             through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
             answer ends, not until its call does; none was seen on house

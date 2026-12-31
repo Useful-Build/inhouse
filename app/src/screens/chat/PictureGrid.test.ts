@@ -97,7 +97,7 @@ test('a tile that failed says why, and Retry asks for that one, only where the p
 })
 
 const lines = () => [...host.querySelectorAll<HTMLElement>('ul[aria-label="Images not made"] > li')]
-const miss = (n: number, why: 'setup' | 'late') => ({ n, name: `riviera-prints-7c1e41-${n}`, why })
+const miss = (n: number, why: 'setup' | 'key' | 'late') => ({ n, name: `riviera-prints-7c1e41-${n}`, why })
 
 test("pictures that can't be made are one short line with no shape or Retry, not tiles", async () => {
   await render([], [call(2)])
@@ -107,6 +107,12 @@ test("pictures that can't be made are one short line with no shape or Retry, not
   expect(lines().map(l => l.textContent)).toEqual([`!Image making isn't set up yet${SUPPORT_LINE}Open image settings`])
   expect(lines()[0]!.style.aspectRatio).toBe('')
   expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Open image settings'])
+})
+
+test("a refused key says so, has no Retry and still leads to the model settings", async () => {
+  await render([], [call(2, { notMade: [miss(1, 'key'), miss(2, 'key')] })])
+  expect(host.querySelector('ol')).toBeNull()
+  expect(lines().map(l => l.textContent)).toEqual([`!Muse's key was refused, so an Admin needs to check it or switch Muse off in Settings > Models${SUPPORT_LINE}Open image settings`])
 })
 
 test("where image making isn't set up, the line says who to write to, and only an Admin's opens the setting", async () => {
