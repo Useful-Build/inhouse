@@ -1,5 +1,7 @@
 // Shared types of the eval harness. A case names people by key; each target maps the keys to its own ids.
 
+import type { CeilingOperationKey } from '../shared/packs/installed.ts'
+
 export type PersonKey = 'current' | 'tom' | 'lena'
 export type People = Record<PersonKey, string>
 export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil' | 'memory'
@@ -166,9 +168,16 @@ export const LIBRARY_FILE = '{library-file}'
 /** A picture a case's person has in the Library. */
 export interface LibraryPicture { bytes: Uint8Array<ArrayBuffer>; contentType: 'image/png' }
 
+/** A card the agent asked for: the change and its exact arguments. `waiting`: nobody has answered it. */
+export interface CardSeen { operation: string; args: unknown; waiting: boolean }
+
 export interface ChatCase {
   prompt: string
   expect: Expect
+  /** The next message in the chat of the case's message before it. Absent: a new chat. */
+  follows?: true
+  /** The cards the case has asked for once the chat has ended: exactly these, each waiting (none: an empty list). */
+  cards?: { operation: CeilingOperationKey; args: Record<string, unknown> }[]
   /**
    * The tools the person switched off for this message, by hub account id (route 29's `connectionsOff`). With the store
    * (`shopify:store`) among them, the turn's prompt must not name Shopify as connected (prompt-version.ts).
@@ -206,6 +215,8 @@ export interface Case {
   checkTools?: true
   /** Recraft Vector, off until an Admin turns it on, is on for this case: the target puts the setting back after it. */
   vectorModel?: true
+  /** The changes switched on for this case, as an Admin does on the connector's page; every change is off again after it. */
+  changes?: CeilingOperationKey[]
   /** What is left of the brand's monthly spending limit when the case's one chat starts, in USD. Default: the run's own cap. */
   budgetLeftUsd?: number
 }
@@ -292,6 +303,8 @@ export interface RunContext {
   checkTools?: true
   /** Recraft Vector is on for the case (Case.vectorModel). */
   vectorModel?: true
+  /** The changes switched on (Case.changes). */
+  changes?: CeilingOperationKey[]
   /** What is left of the brand's spending limit for the chat (Case.budgetLeftUsd). */
   budgetLeftUsd?: number
 }
@@ -304,6 +317,8 @@ export interface Session {
   judge?(prompt: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
   /** The store check's left-out tools as stored now; empty when it reads them all. */
   checkToolsOff?(): Promise<string>
+  /** Every card asked for since the case started (a case with `changes`). */
+  cards?(): Promise<CardSeen[]>
   /** The brand's saved facts as they are now, whatever their status. */
   facts?(): Promise<SavedFact[]>
   /** An admin approves everything that waits in the team's memory; how many there were. */

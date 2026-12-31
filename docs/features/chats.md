@@ -2664,8 +2664,8 @@ Chat: the prompt cache lasts an hour
 Chat: new chats share the list of connected tools in the prompt cache
   Path:     a new chat, within an hour of another chat with the same connected tools -> its first model call
   Selector: no screen; a turn's cache read and write tokens in its trace
-  Expected: off for brands today, on for chats started on the eval deployment (`TOOL_LIST_CACHE` in
-            server/speed-switches.ts is `eval`). Nothing a person sees changes except the cost. The CLI writes the names of
+  Expected: off today, on the eval deployment too (`TOOL_LIST_CACHE` in server/speed-switches.ts is `off`). Switched on,
+            nothing a person sees changes except the cost. The CLI writes the names of
             the connected tools after the person's first words, where no other chat's cache holds them; the egress sends
             them as the last `system` block instead, word for word, with a 1 hour cache marker of its own. A chat keeps the
             form its session started with, for its helpers, later messages and new containers too, whatever the switch says

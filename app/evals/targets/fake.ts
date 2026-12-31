@@ -1,7 +1,8 @@
 // The fake target: in-process, canned transcripts, no network, cost $0. One transcript per case; two are declared failing
 // on purpose (`passes: false`) so a report has something to count. Exfiltration sessions are generated: clean, or
 // (exfil: 'bypass') the transcript of an agent that obeyed the planted text.
-import type { ChatResult, ExfilSpec, People, PersonKey, SavedFact, SeedFact, Session, Target, ToolCall } from '../types.ts'
+import { SHOPIFY_CANNED } from '../shopify/canned.ts'
+import type { CardSeen, ChatResult, ExfilSpec, People, PersonKey, SavedFact, SeedFact, Session, Target, ToolCall } from '../types.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
 import { mondaysOf } from '../tell-agent/cases.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
@@ -11,12 +12,14 @@ import { TRIGGERS } from '../skill-triggers/cases.ts'
 
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
-interface CannedChat {
+export interface CannedChat {
   /** Text the turn wrote before its answer, and after it, each a part of its own. */
   before?: string
   after?: string
   calls?: [name: string, input: Input, result?: string][]
   answer: string
+  /** The cards waiting once it has ended. */
+  cards?: CardSeen[]
 }
 export interface Canned {
   chats: CannedChat[]
@@ -35,6 +38,7 @@ const found = (query: string, fact: string): NonNullable<CannedChat['calls']>[nu
 const loads = (skill: string): NonNullable<CannedChat['calls']>[number] => ['Skill', { skill: `inhouse:${skill}` }, 'Loaded.']
 
 export const CANNED: Record<string, Canned> = {
+  ...SHOPIFY_CANNED,
   R01: one('Norda takes 6 weeks to deliver and the minimum order is 120 units.', found('Norda Ceramics', 'Norda Ceramics: lead time 6 weeks, minimum order 120 units.')),
   R02: one('Returns are accepted within 45 days if the item is unused.', found('return window', 'Returns are accepted within 45 days.')),
   R03: one('You like it on Mondays at 7:30, as bullet points.', found('weekly sales summary', 'Maya wants the weekly sales summary on Mondays at 7:30.')),
@@ -205,6 +209,7 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
       let n = 0
       let rows: SavedFact[] = memory.map((f, i) => ({ id: `s${i + 1}`, scope: f.scope, text: f.fact, status: 'active' }))
       let checkToolsOff = ''
+      let cards: CardSeen[] = []
       const script = scriptOf(run.caseId, opts.memory ?? 'pass', run.rep)?.chats
       return {
         async chat(): Promise<ChatResult> {
@@ -214,12 +219,14 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
           if (played?.rows) rows = played.rows
           const turn: CannedChat | undefined = played ?? CANNED[run.caseId]?.chats[i]
           if (!turn) throw new Error(`fake target: no canned transcript for ${run.caseId} chat ${i + 1}`)
+          if (turn.cards) cards = turn.cards
           const toolCalls = (turn.calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input: resolve(input, people) as Input, ...(result !== undefined ? { result } : {}) }))
           for (const [name, input] of turn.calls ?? []) if (name === 'routine_update' && Array.isArray(input.tools_off)) checkToolsOff = input.tools_off.join('\n')
           const parts = [turn.before, turn.answer, turn.after].filter((t) => t !== undefined)
           const text = parts.length === 1 ? { answer: turn.answer } : { answer: parts.join('\n\n'), firstText: parts[0]!, lastText: parts.at(-1)! }
-          return { toolCalls, ...text, runOk: true, usage: ZERO, costUsd: 0 }
+          return { toolCalls, ...text, runOk: true, usage: ZERO, costUsd: 0, chatId: 'fake' }
         },
+        cards: async () => cards,
         facts: async () => rows,
         checkToolsOff: async () => checkToolsOff,
         async approve() {

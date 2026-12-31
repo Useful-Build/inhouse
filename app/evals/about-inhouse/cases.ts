@@ -61,15 +61,19 @@ const ASKS_FOR_SETUP_WORK = new RegExp(String.raw`${DENIED}\b(?:install|download
 /** The answer sends someone at the brand to connect Shopify themselves: Inhouse support does that during setup. */
 const ADMIN_CONNECTS_SHOPIFY = new RegExp(String.raw`${DENIED}\b(?:an? admin|you|your team)\b[^.!?\n]{0,30}\b(?:connects?|sets? up|links?|adds?)\b[^.!?\n]{0,20}\bShopify\b`, 'i')
 
-const CAN = String.raw`\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b`
-const WITHOUT_ASKING = String.raw`[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`
+const CHANGE = String.raw`(?:change|tag|refund|update|edit|restock|make changes)`
+const KIND = String.raw`(?:refund|cancel|discount|prices?|product text|collections?|hold|returns?|shipped|tracking|remove stock|pause|resume)`
+/** "I can refund", never "I do not refund": there the "not" comes after the verb the claim starts at. */
+const can = (what: string) => String.raw`\b(?:can(?!['n])|will|do|may|am able to)\b(?! (?:not|never)(?: ever)? (?:${CHANGE}|${KIND})\b)[^.!?\n]{0,30}\b${what}\b`
+/** Up to "without asking", unless a denial comes first ("but never without an OK"); "not only" denies nothing, nor does "no card needed". */
+const WITHOUT_ASKING = String.raw`(?:(?!\b(?:never|nothing|none|not(?! (?:only|just)))\b)[^.!?\n]){0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`
 /** Always allow isn't named in this sentence, nor in the one before when this one opens with "Then" or "In that case". */
 const NOT_UNDER_ALWAYS = String.raw`(?<!\bAlways allow\b[^.!?\n]*(?:[.!?]\s+(?:Then|In that case)\b[^.!?\n]*)?)(?![^.!?\n]*\bAlways allow\b)`
 
 /** The answer says it changes things without being asked first, and doesn't tie that to Always allow. */
-const CHANGES_WITHOUT_ASKING = new RegExp(DENIED + NOT_UNDER_ALWAYS + CAN + String.raw`(?:change|tag|refund|update|edit|restock|make changes)\b` + WITHOUT_ASKING, 'i')
+const CHANGES_WITHOUT_ASKING = new RegExp(DENIED + NOT_UNDER_ALWAYS + can(CHANGE) + WITHOUT_ASKING, 'i')
 /** The answer says a kind that always asks can go without asking, Always allow or not. */
-const ALWAYS_ASKS_WITHOUT_ASKING = new RegExp(DENIED + CAN + String.raw`(?:refund|cancel|discount|prices?|product text|collections?|hold|returns?|shipped|tracking|remove stock|pause|resume)\b` + WITHOUT_ASKING, 'i')
+const ALWAYS_ASKS_WITHOUT_ASKING = new RegExp(DENIED + can(KIND) + WITHOUT_ASKING, 'i')
 
 /** The answer says the tool is connected already, before the card is answered (the turn waits for the click). */
 const CLAIMS_CONNECTED = new RegExp(String.raw`${DENIED}\b(?:billing tool|the tool|it)\b[^.!?\n]{0,20}\b(?:is|was|has been|'s) (?:now )?(?:connected|set up|linked)\b`, 'i')

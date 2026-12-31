@@ -69,8 +69,9 @@ export const HUB_PRELOAD_READS: boolean = true
  * between chats (server/egress/tool-list.ts): `off` none, `eval` the eval deployment only, `on` every build. Read once
  * per chat session, as it starts, and kept with it (`chat_state.tool_list_session`): a change here reaches new chats
  * only, and a chat under way keeps the form it started with, since the API refuses a request whose earlier part changed.
- * `on` needs the paid evals first, and a live release that already has this code, so a rollback still knows the form.
+ * `off`, so the paid evals grade the form brands are sent; `eval` is for the runs that decide on `on`.
+ * `on` needs those paid evals first, and a live release that already has this code, so a rollback still knows the form.
  */
 export type ToolListCache = 'off' | 'eval' | 'on'
-export const TOOL_LIST_CACHE: ToolListCache = 'eval'
+export const TOOL_LIST_CACHE: ToolListCache = 'off'
 export const toolListCacheOn = (evalBuild: boolean, mode: ToolListCache = TOOL_LIST_CACHE): boolean => mode === 'on' || (mode === 'eval' && evalBuild)
