@@ -68,7 +68,7 @@ export interface MockActionsHost {
   shown(): boolean
   /** Whether the brand has this tool: a brand with no Slack (the demo's brand override) has no Slack card or permission. */
   hasTool(tool: ToolKey): boolean
-  /** The Slack channels the brand lists now (Settings > Slack notices, mock-notify.ts), by name. */
+  /** The Slack channels the brand lists now (Settings > Notifications, mock-notify.ts), by name. */
   listedChannels(): readonly string[]
   /** The signed-in person's member id and name, and a member id for a sample person. */
   meId: string

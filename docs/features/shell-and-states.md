@@ -269,8 +269,8 @@ Backend core: Members page, invite and remove (P2, test build)
   Covered:  e2e/ship/backend-core.spec.ts (S5, S8, S9), e2e/api/members.spec.ts
 
 Backend core: Settings, typed and with conflicts (P2, test build)
-  Path:     Settings -> General (Time zone), Spending limits
-  Selector: dropdown "Time zone", field "Monthly spending limit", toast "Someone changed this"
+  Path:     Settings -> General (Time zone), Spending
+  Selector: dropdown "Time zone", field "Monthly limit", toast "Someone changed this"
   Expected: a setting saves on the Worker and survives a reload; two tabs on one setting: the second save is refused and
             shows what the setting is now; a Member sees team settings as text
   Covered:  e2e/ship/backend-core.spec.ts (S2, S5, S6), e2e/api/revisions-paging.spec.ts
@@ -458,7 +458,7 @@ Account menu
   Selector: menu "Account" (name with the role badge, the email under it), items Your settings, Team settings, Usage |
             Help and guides (demo only) | Sign out | the support line (`[data-support-line]`)
   Expected: the role (Admin or Member) is a badge beside the name, the email on its own line, both cut with an ellipsis
-            when long; Your settings opens General and Team settings Inhouse agent (Stage 1 M2-I; the demo since
+            when long; Your settings opens Account and Team settings General (Stage 1 M2-I; the demo since
             decision A13, which took its Stage and plan) (on a phone the settings menu first); Usage opens the Usage
             page; there is no team entry; the support line reads "Inhouse support · the support address
             (`shared/support-contact.ts`)" as plain text, not a link or an item; Help and guides is hidden in the
@@ -686,8 +686,8 @@ Toasts
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel
-  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> Spending limits -> "Pause
-            Inhouse agent"
+  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> General -> "Pause
+            Inhouse"
   Expected: no stage word ("Watch", "Act", "Run", "stage"), stage tag or Stage and plan entry anywhere, whatever the
             stored technical `stage` setting says (kept, unread), and the same in the demo since decision A13 (option B:
             no Stage switch, the demo's view is the product's, `useCtx`; its sample words name no stage, and only
