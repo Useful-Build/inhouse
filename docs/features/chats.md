@@ -669,7 +669,7 @@ Chat: pictures the agent makes
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
             reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came, a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the

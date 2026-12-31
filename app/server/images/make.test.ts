@@ -21,7 +21,7 @@ import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
 import type { ImageUpstream } from '../egress/gateway.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
-import { concat, JPEG, png, pngChunk, tEXt, webp, zlib } from '../files-io/testing/images.ts'
+import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
@@ -137,21 +137,6 @@ describe('a call that works (failures 1 and 5)', () => {
       expect(w.rpc.callsOf('emitTurnFile').some(c => c.args[1] === x.path && c.args[2] === x.sha256)).toBe(true)
       // What the runner's copy is asked by.
       expect((await files.currentAt(chatId, x.path as string))?.id).toBe(x.id)
-    }
-  })
-  it.each([['WebP', webp(), 'image/webp', 'webp'], ['JPEG', JPEG, 'image/jpeg', 'jpg']] as const)('%s bytes are named by their own type, whatever was asked for, in the chat, the row and the tool\'s answer', async (_type, body, contentType, ending) => {
-    await lent('outputs/photo.png', await picture())
-    for (const make of [
-      // Asked for JPEG, for PNG, and for no type at all.
-      (d: ImageDeps) => makeImages(run(), ask({ model: FLUX }), d), (d: ImageDeps) => makeImages(run(), ask({ model: GPT }), d),
-      (d: ImageDeps) => makeImages(run(), ask({ model: NANO }), d), (d: ImageDeps) => removeBackgrounds(run(), ['outputs/photo.png'], d),
-    ]) {
-      const w = world(async () => answered([body]))
-      const [m] = madeOf(await make(w.d)).made
-      expect(m).toMatchObject({ name: expect.stringMatching(new RegExp(`^[a-z0-9-]+-1\\.${ending}$`)) as string, contentType })
-      // The path the runner asks for the agent's copy by.
-      expect(await files.currentAt(chatId, `outputs/${m!.name}`)).toMatchObject({ id: m!.fileId, name: m!.name, contentType })
-      expect(w.rpc.callsOf('emitTurnFile').map(c => c.args[1])).toEqual([`outputs/${m!.name}`])
     }
   })
   it('a large picture sent inline is kept byte for byte', async () => {
