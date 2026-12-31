@@ -2,6 +2,7 @@
 // builds the operation table from these and its own core entries (operationTableOf) and throws when a key has no entry.
 // A new pack adds its operation files here and its keys to its data in shared/packs.
 import type { OperationEntry } from '../outbox/operations/types.ts'
+import { shopifyDiscountCreate, shopifyDiscountEnd } from './ecommerce-shopify/operations/shopify-discount.ts'
 import { shopifyDraftOrderCreate } from './ecommerce-shopify/operations/shopify-draft-order-create.ts'
 import { shopifyInventoryReduce } from './ecommerce-shopify/operations/shopify-inventory-reduce.ts'
 import { shopifyInventoryRestock } from './ecommerce-shopify/operations/shopify-inventory-restock.ts'
@@ -24,4 +25,6 @@ export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyResumeSelling,
   shopifyOrderHold,
   shopifyOrderReleaseHold,
+  shopifyDiscountCreate,
+  shopifyDiscountEnd,
 ]

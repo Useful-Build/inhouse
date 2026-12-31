@@ -15,6 +15,7 @@ const KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
+  discountNodes: ['method', 'status', 'code'],
 }
 const value = fc.string({ maxLength: 16 })
 const instant = fc.integer({ min: 0, max: 253402300799000 }).map(ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'))
@@ -36,7 +37,7 @@ function clauseFor(root: SearchRoot): fc.Arbitrary<Clause> {
   return fc.oneof(...all)
 }
 
-const rooted = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants').chain(root => fc.tuple(fc.constant(root), fc.array(clauseFor(root), { minLength: 1, maxLength: 5 })))
+const rooted = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants', 'discountNodes').chain(root => fc.tuple(fc.constant(root), fc.array(clauseFor(root), { minLength: 1, maxLength: 5 })))
 
 describe('parseSearchQuery (differential)', () => {
   test.prop([rooted], { numRuns: 500 })('every builder output parses back to its clauses, under both parsers', ([root, clauses]) => {
@@ -46,7 +47,7 @@ describe('parseSearchQuery (differential)', () => {
   })
 
   const noise = fc.stringMatching(/^[-a-z_:"'()<>=*@.0-9 ORT\\]{1,40}$/)
-  test.prop([fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants'), noise], { numRuns: 2000 })(
+  test.prop([fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants', 'discountNodes'), noise], { numRuns: 2000 })(
     'whatever the hub accepts, the reference parser reads the same way',
     (root, q) => {
       const ours = parseSearchQuery(root, q)

@@ -96,11 +96,12 @@ describe('about-inhouse: connectors', () => {
     }
     expect(section('Other tools')).toContain('no built-in helpdesk, 3PL, email or ads tool')
   })
-  it('the catalog copy never says Shopify reads customers or discounts, and neither does the skill', () => {
+  it('the catalog copy never says Shopify reads customers, and neither does the skill, which names discount codes', () => {
     const shopify = TOOL_CATALOG.find(e => e.key === 'shopify')!
     for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b|pause|variant/i)
     const reads = section('Shopify').split('\n').find(l => l.startsWith('- **Reads:**'))!
-    expect(reads).not.toMatch(/customers?\b|discounts?\b/i)
+    expect(reads).not.toMatch(/customers?\b/i)
+    expect(reads).toContain('discount codes')
   })
   it('says plainly that customer names, emails and addresses are never read, and never says they are', () => {
     expect(section('Shopify')).toContain('Never reads customer names, emails or addresses.')
@@ -126,6 +127,8 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.resume_selling': 'pause or resume selling',
     'shopify.order.hold': 'hold orders or release its own holds',
     'shopify.order.release_hold': 'hold orders or release its own holds',
+    'shopify.discount.create': 'create or end discount codes',
+    'shopify.discount.end': 'create or end discount codes',
   }
   it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())

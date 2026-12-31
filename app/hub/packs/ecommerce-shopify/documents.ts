@@ -13,12 +13,15 @@ export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_invent
 /** Optional: with it, `read_orders` reaches every order; without it, those of the last 60 days. A grant passes either way. */
 export const ORDER_HISTORY_SCOPE = 'read_all_orders'
 
+/** Optional: discount codes are read only with it. */
+export const DISCOUNTS_SCOPE = 'read_discounts'
+
 /**
  * Read scopes the grant may hold, never must. One a brand adds in Shopify that isn't on a list here fails the grant and
  * ends the connection, so a scope goes here in a release before any store is given it. Holding one opens nothing on its
  * own: a read still asks only for the fields on the allowlist (fields.ts).
  */
-export const SHOPIFY_READ_OPTIONAL_SCOPES = [ORDER_HISTORY_SCOPE, 'read_customers', 'read_discounts', 'read_reports', 'read_shopify_payments_disputes'] as const
+export const SHOPIFY_READ_OPTIONAL_SCOPES = [ORDER_HISTORY_SCOPE, 'read_customers', DISCOUNTS_SCOPE, 'read_reports', 'read_shopify_payments_disputes'] as const
 
 /**
  * Said by every tool that reads orders, unless the connection holds ORDER_HISTORY_SCOPE. Without it Shopify leaves out orders older than 60 days with no
@@ -44,6 +47,7 @@ export const LIMITS = {
   // oneProduct: the variants a page holds when one product is asked for by id.
   productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3, oneProduct: 50 },
   inventoryLevelsGet: { first: 3, levels: 10 },
+  discountsSearch: { maxFirst: 20, defaultFirst: 10 },
   // Shipments read per order to find the first one that went out.
   fulfillments: 10,
   // The server-only figure reads: sums only, so no string and no nested list reaches a result. `first`
@@ -68,6 +72,7 @@ export const CAPS = {
   location: 60,
   sku: 64,
   vendor: 60,
+  discountCode: 120,
 } as const
 
 /** The recorder's nested limits and page sizes (smaller than the tools' where the fixture is small; see record docs). */
@@ -241,6 +246,25 @@ export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: Strin
   }
 }`
 
+// Discount codes only (`method:code`), newest first. A discount is one of four types and each answers these fields under
+// its own name. Who may use it (`context`) and its name (`title`) are never selected: either can name a customer. Docs read 2026-12-31:
+// discountNodes, DiscountCodeBasic, DiscountCodeBxgy, DiscountCodeFreeShipping, DiscountCodeApp.
+const DISCOUNT = 'status startsAt endsAt usageLimit appliesOncePerCustomer asyncUsageCount codesCount { count } codes(first: 1) { nodes { code } }'
+export const DISCOUNTS_SEARCH = `query DiscountsSearch($first: Int!, $after: String, $query: String!) {
+  discountNodes(first: $first, after: $after, query: $query, sortKey: CREATED_AT, reverse: true) {
+    nodes {
+      discount {
+        __typename
+        ... on DiscountCodeBasic { ${DISCOUNT} customerGets { value { ... on DiscountPercentage { percentage } ... on DiscountAmount { amount { amount currencyCode } } } } }
+        ... on DiscountCodeBxgy { ${DISCOUNT} }
+        ... on DiscountCodeFreeShipping { ${DISCOUNT} }
+        ... on DiscountCodeApp { ${DISCOUNT} }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
 export const INVENTORY_LEVELS_GET = `query InventoryLevelsGet($query: String!) {
   productVariants(first: ${L.inventoryLevelsGet.first}, query: $query) {
     nodes {
@@ -335,6 +359,7 @@ export const TOOL_OPERATIONS = {
   ReturnsSearch: RETURNS_SEARCH,
   ProductsSearch: PRODUCTS_SEARCH,
   InventoryLevelsGet: INVENTORY_LEVELS_GET,
+  DiscountsSearch: DISCOUNTS_SEARCH,
   FiguresSalesPage: FIGURES_SALES_PAGE,
   FiguresRefundsPage: FIGURES_REFUNDS_PAGE,
   FiguresWaitingPage: FIGURES_WAITING_PAGE,
@@ -377,7 +402,7 @@ export function currentDocumentHashes(): Record<string, string> {
 }
 
 // The search-query clauses search.ts builds and the recorded upstream's query.ts parses back. Types only.
-export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status' | 'id'
+export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status' | 'id' | 'method' | 'code'
 export type EqClause = { kind: 'eq'; field: EqField; value: string; negate?: true }
 export type Clause =
   | EqClause

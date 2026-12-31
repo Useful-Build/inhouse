@@ -36,9 +36,9 @@ beforeEach(async () => {
 })
 
 describe('what it lists (failure 2)', () => {
-  it("Shopify's six reads, then its six writes off with their limits, and none of Slack's", async () => {
+  it("Shopify's reads, then its writes off with their limits, and none of Slack's", async () => {
     const l = await list(admin)
-    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
+    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'discounts_search', 'refunds_search', 'returns_search'])
     expect(l.reads).toEqual(ECOMMERCE_SHOPIFY.reads.map(({ key, title, text }) => ({ key, title, text })))
     expect(l.writes.map(w => w.operation)).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key))
     for (const w of l.writes) expect(w, w.operation).toMatchObject({ tool: 'Shopify', enabled: false, rev: null })

@@ -21,6 +21,7 @@ const ARRAY_CAPS: Record<string, Record<string, number>> = {
   returns_search: { items: LIMITS.returnsSearch.maxItems, 'items.lines': LIMITS.returnsSearch.returnLines },
   products_search: { items: LIMITS.productsSearch.maxFirst, 'items.variants': LIMITS.productsSearch.variants },
   inventory_levels_get: { matches: LIMITS.inventoryLevelsGet.first, 'matches.levels': LIMITS.inventoryLevelsGet.levels },
+  discounts_search: { items: LIMITS.discountsSearch.maxFirst },
   // A figure read's lists are its days, at most the longest range.
   figures_sales_page: { days: MAX_RANGE_DAYS },
   figures_refunds_page: { days: MAX_RANGE_DAYS },
@@ -86,7 +87,7 @@ function vary(v: unknown, rnd: () => number, key = ''): unknown {
   if (typeof v === 'boolean') return rnd() < 0.5
   if (typeof v === 'string') {
     // Strings the parser checks by pattern keep their shape; free text gets random code points.
-    if (/^(id|processedAt|cancelledAt|createdAt|amount|currencyCode|price|endCursor|display\w+|returnStatus|status|restockType|inventoryPolicy|name)$/.test(key) && key !== 'name') return v
+    if (/^(id|__typename|startsAt|endsAt|processedAt|cancelledAt|createdAt|amount|currencyCode|price|endCursor|display\w+|returnStatus|status|restockType|inventoryPolicy|name)$/.test(key) && key !== 'name') return v
     const n = Math.floor(rnd() * 4000)
     let s = ''
     for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(rnd() * ALPHABET.length)]
@@ -125,6 +126,8 @@ describe('bounds over arbitrary data at every cap', () => {
       // Keep the key the tool matches on, so order_get and inventory_levels_get return data under the property.
       if (name === 'order_get' && varied.orders.nodes[0]) varied.orders.nodes[0].name = (input as { name: string }).name
       if (name === 'inventory_levels_get') for (const n of varied.productVariants.nodes) n.sku = (input as { sku: string }).sku
+      // Every discount code has its code, so only the text varies.
+      if (name === 'discounts_search') for (const n of varied.discountNodes.nodes) if (n.discount.codes.nodes.length === 0) n.discount.codes.nodes = [{ code: 'A' }]
       // Shopify answers one node for each id asked: a missing one is null.
       if (name === 'stock_levels_page') varied.nodes = (input as { ids: string[] }).ids.map((_, i) => varied.nodes[i] ?? null)
       const r = await call(name, input, dataClient(varied))

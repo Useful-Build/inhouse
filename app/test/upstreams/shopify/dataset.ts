@@ -68,6 +68,26 @@ export type ProductNode = {
   vendor?: string
   variants: { nodes: VariantNode[] }
 }
+/**
+ * A discount with a code, as `discountNodes` answers it: `status` is stored (no clock here), and a discount of one type has
+ * only that type's fields.
+ */
+export type DiscountNode = {
+  id: string
+  createdAt: string
+  discount: {
+    __typename: 'DiscountCodeBasic' | 'DiscountCodeBxgy' | 'DiscountCodeFreeShipping' | 'DiscountCodeApp'
+    status: 'ACTIVE' | 'SCHEDULED' | 'EXPIRED'
+    startsAt: string
+    endsAt: string | null
+    usageLimit: number | null
+    appliesOncePerCustomer: boolean
+    asyncUsageCount: number
+    codesCount: { count: number } | null
+    codes: { nodes: { code: string }[] }
+    customerGets?: { value: { __typename: 'DiscountPercentage'; percentage: number } | { __typename: 'DiscountAmount'; amount: { amount: string; currencyCode: string } } }
+  }
+}
 export type Dataset = {
   v: 1
   apiVersion: string
@@ -76,6 +96,8 @@ export type Dataset = {
   currency: string
   orders: OrderNode[]
   products: ProductNode[]
+  /** Optional: the live recording predates it, and a store without it has no discount codes. */
+  discounts?: DiscountNode[]
 }
 
 // The checker. Each function throws with the path of the first bad value.
@@ -89,6 +111,9 @@ const str: Check = (v, p) => {
 }
 const int: Check = (v, p) => {
   if (typeof v !== 'number' || !Number.isSafeInteger(v)) bad(p, 'must be an integer')
+}
+const num: Check = (v, p) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) bad(p, 'must be a number')
 }
 const bool: Check = (v, p) => {
   if (typeof v !== 'boolean') bad(p, 'must be a boolean')
@@ -194,6 +219,22 @@ const product = obj({
     }, ['inventoryQuantity', 'inventoryPolicy', 'createdAt']),
   ),
 }, ['vendor'])
+const discount = obj({
+  id: gid,
+  createdAt: instant,
+  discount: obj({
+    __typename: str,
+    status: str,
+    startsAt: instant,
+    endsAt: nullable(instant),
+    usageLimit: nullable(int),
+    appliesOncePerCustomer: bool,
+    asyncUsageCount: int,
+    codesCount: nullable(obj({ count: int })),
+    codes: nodes(obj({ code: str })),
+    customerGets: obj({ value: obj({ __typename: str, percentage: num, amount: obj({ amount: str, currencyCode: str }) }, ['percentage', 'amount']) }),
+  }, ['customerGets']),
+})
 const hashes: Check = (v, p) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
   for (const [k, h] of Object.entries(v as object)) if (typeof h !== 'string' || !/^[0-9a-f]{8}$/.test(h)) bad(`${p}.${k}`, 'must be a hash')
@@ -214,14 +255,15 @@ const dataset = obj({
   },
   orders: list(order),
   products: list(product),
-})
+  discounts: list(discount),
+}, ['discounts'])
 
 /** Throws (loud) unless `value` is a well-formed dataset with unique ids. */
 export function checkDataset(value: unknown): Dataset {
   dataset(value, 'dataset')
   const d = value as Dataset
   const ids = new Set<string>()
-  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id))]) {
+  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id)), ...(d.discounts ?? []).map(x => x.id)]) {
     if (ids.has(id)) bad('dataset', `has a duplicate id ${id}`)
     ids.add(id)
   }

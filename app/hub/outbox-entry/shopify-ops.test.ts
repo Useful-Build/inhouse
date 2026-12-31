@@ -47,12 +47,14 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.product.resume_selling': { productId: PRODUCT(5003), status: 'ACTIVE' },
   'shopify.order.hold': { orderId: ORDER(9001), reason: 'bad_batch' },
   'shopify.order.release_hold': { orderId: ORDER(9005) },
+  'shopify.discount.create': { code: 'WINTER20', percentOff: 20, endsAt: '2027-01-31T22:59:00Z', usageLimit: 500 },
+  'shopify.discount.end': { code: 'WELCOME10' },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
-/** A refund, a product setting and an order's hold send their lookup query first, so each makes two GraphQL requests (one write). */
+/** A refund, a product setting, an order's hold and a discount code send their lookup query first, so each makes two GraphQL requests (one write). */
 const REQUESTS: Partial<Record<ShopifyKey, number>> = {
   'shopify.refund.create': 2, 'shopify.product.stop_overselling': 2, 'shopify.product.allow_overselling': 2, 'shopify.product.pause_selling': 2, 'shopify.product.resume_selling': 2,
-  'shopify.order.hold': 2, 'shopify.order.release_hold': 2,
+  'shopify.order.hold': 2, 'shopify.order.release_hold': 2, 'shopify.discount.create': 2, 'shopify.discount.end': 2,
 }
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({

@@ -9,6 +9,8 @@ import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
 import { NUDGE_WINDOW_MS, OWN_ACCOUNT } from '../permissions/policy.ts'
 import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
+import { DISCOUNT_DAYS_SETTING, DISCOUNT_USES_SETTING, discountLimits } from '../../shared/contract/settings-table.ts'
+import type { DiscountLimits } from '../../shared/contract/settings-table.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
@@ -84,6 +86,12 @@ export async function brandTimeZone(db: D1Database): Promise<string> {
   return v
 }
 
+/** The brand's limits on a new discount code. */
+async function newDiscountLimits(db: D1Database): Promise<DiscountLimits> {
+  const rows = await all<{ key: string; value_json: string }>(db, stmt("SELECT key, value_json FROM settings WHERE owner = 'brand' AND key IN (?, ?)", DISCOUNT_USES_SETTING, DISCOUNT_DAYS_SETTING))
+  return discountLimits(Object.fromEntries(rows.map(r => [r.key, JSON.parse(r.value_json) as unknown])))
+}
+
 type AccountRow = { account_id: string; last_state: string; connected_at_ms: number | null; disconnected_at_ms: number | null; shop: string | null; currency: string | null }
 type CeilingRow = {
   operation: string; enabled: number; per_day_max: number; lowered_rev: number; units_max: number; bulk_threshold: number; batch_max: number; rev: number
@@ -140,10 +148,11 @@ export function outboxFacts(d: {
       // Slack's account is whichever connection the hub names as the brand's Slack now (none: Slack isn't connected).
       const slackId = hub.find(h => h.connector === 'slack')?.accountId ?? null
       const ids = [ACCOUNT_IDS.shopify, ...(slackId !== null ? [slackId] : [])]
-      const [rows, channels, connections] = await Promise.all([
+      const [rows, channels, connections, discounts] = await Promise.all([
         all<AccountRow>(db, stmt(`SELECT account_id, last_state, connected_at_ms, disconnected_at_ms, shop, currency FROM connector_accounts WHERE account_id IN (${ids.map(() => '?').join(', ')})`, ...ids)),
         all<{ channel_id: string; name: string }>(db, stmt('SELECT channel_id, name FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY channel_id')),
         d.connections ? d.connections() : Promise.resolve([] as readonly ConnectionFacts[]),
+        newDiscountLimits(db),
       ])
       const row = (id: string) => rows.find(r => r.account_id === id)
       const hubOf = (id: string) => hub.find(h => h.accountId === id)
@@ -156,6 +165,7 @@ export function outboxFacts(d: {
         listedChannels: channels.map(c => ({ id: c.channel_id, name: c.name })),
         // Stage 1 M4-W2 (N46): the hub's word on the runtime connections now, never the D1 copy.
         connections,
+        discounts,
       }
     },
 
@@ -208,12 +218,12 @@ export function outboxFacts(d: {
 
 /**
  * Stage 1 M3 (card details, #488): the store's facts for a call whose operation names any (its orders, its draft lines'
- * variants), read from the write store the action is for; null when it names none or the store didn't answer.
+ * variants, its discount code), read from the write store the action is for; null when it names none or the store didn't answer.
  */
 export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r: Resolved, shop: string | null): Promise<CardFactsView | null> {
-  if (!facts.cardFacts || !entry.facts || !entry.detail || entry.connector !== 'shopify' || shop === null || r.accountId !== ACCOUNT_IDS.shopify) return null
+  if (!facts.cardFacts || !entry.facts || !(entry.detail || entry.problem) || entry.connector !== 'shopify' || shop === null || r.accountId !== ACCOUNT_IDS.shopify) return null
   const wanted = entry.facts(r.args)
-  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0 && wanted.stock === undefined) return null
+  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0 && wanted.stock === undefined && wanted.discountCode === undefined) return null
   return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
 }
 

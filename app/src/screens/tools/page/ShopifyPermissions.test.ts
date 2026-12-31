@@ -14,6 +14,7 @@ import { CONFLICT } from '../../../../shared/contract/error-codes'
 const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ShopifyPermissions, useShopifyActions } = await import('./ShopifyPermissions')
+const { DiscountLimits } = await import('./DiscountLimits')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 // Loaded before the tests: code that first loads while one runs can arrive after it has looked.
 await import('../../../agent/mock-actions')
@@ -189,4 +190,20 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const member = { reads, writes: writes.slice(0, 2), ...list, can: { ...list.can, edit: false } }
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(ShopifyPermissions, { list: member, busy: false, pick: () => {}, limit: async () => true, onForm: () => {}, readTag: 'Paused' }))))
   expect([badges('read'), badges('write'), host.querySelectorAll('[role=radiogroup]').length]).toEqual([reads.length, 2, 0])
+})
+
+test('a discount code\'s limits: an Admin sets the uses and the days on its own row, and a Member only reads them', async () => {
+  await pressed(/^Show all/)
+  const row = () => host.querySelector<HTMLElement>('[data-ability="shopify.discount.create"]')!
+  const shown = () => [...row().querySelectorAll('[data-discount-limit]')].map(l => l.textContent)
+  await act(async () => { row().querySelector<HTMLElement>('[aria-label^="Show limits for"]')!.click() })
+  expect(host.querySelectorAll('[data-discount-limit]')).toHaveLength(2)
+  expect(shown()[0]).toContain('1,000')
+  expect(shown()[1]).toContain('90 days')
+  expect(row().querySelectorAll('[data-discount-limit] [role="combobox"]')).toHaveLength(2)
+  await act(async () => { await agent.setSetting('t:discount_days', '30 days') })
+  expect(shown()[1]).toContain('30 days')
+  await act(async () => root.render(createElement(DiscountLimits, { mayChange: false })))
+  expect(host.querySelectorAll('[role="combobox"]')).toHaveLength(0)
+  expect(host.textContent).toContain('30 days')
 })

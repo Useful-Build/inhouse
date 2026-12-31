@@ -61,7 +61,7 @@ export interface OperationBase<A> {
   /**
    * The permission scope, or the refusal `resolve` gives: `not_listed` (the channel or other target isn't one the brand
    * listed); Stage 1 M3-S2: `invalid_args` (an argument the brand's account can't take, such as a refund in another
-   * currency than the shop's) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
+   * currency than the shop's), `over_limit` (past a limit an Admin sets that isn't a count, such as how long a discount code may last) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
    * currency).
    */
   scope(a: A, f: ResolveFacts): ScopeOf | Promise<ScopeOf>
@@ -166,7 +166,7 @@ export interface OperationBase<A> {
 }
 
 /** A scope, or the refusal `resolve` gives. */
-export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
+export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable' | 'over_limit'; detail?: string }
 
 /** A noun for one and for more than one: "unit", "units". */
 export interface Noun { one: string; many: string }

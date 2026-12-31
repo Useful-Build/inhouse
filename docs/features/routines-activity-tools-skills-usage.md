@@ -631,8 +631,12 @@ Tools: what Shopify's reads tell the agent
             part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
-            them, rounded, as Shopify shares a discount over the units)
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
+            them, rounded, as Shopify shares a discount over the units). `discounts_search` lists discount codes, active, scheduled
+            and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
+            customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
+            name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
+            words and when it's called
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, hub/packs/ecommerce-shopify/discounts-search.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
             token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
@@ -646,9 +650,9 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            6" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the six
-            reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
+            7" and "Changes 14" (the first 6 until "Show all 14"), one row `[data-ability=<key>]` for each of the seven
+            reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `discounts_search`, `refunds_search`,
+            `returns_search`) and each of the fourteen writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -679,7 +683,7 @@ Tools: Shopify's page lists each tool (route 152)
             opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the fourteen rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
             Always allow read back, a Member's refused, and one that always asks refused),

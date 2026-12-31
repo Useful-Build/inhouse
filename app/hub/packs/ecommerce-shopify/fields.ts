@@ -67,6 +67,13 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'products.nodes.variants.nodes.inventoryItem.tracked',
     'products.nodes.variants.pageInfo.hasNextPage', 'products.nodes.variants.pageInfo.endCursor', 'products.pageInfo.hasNextPage', 'products.pageInfo.endCursor',
   ],
+  DiscountsSearch: [
+    'discountNodes.nodes.discount.__typename', 'discountNodes.nodes.discount.status', 'discountNodes.nodes.discount.startsAt',
+    'discountNodes.nodes.discount.endsAt', 'discountNodes.nodes.discount.usageLimit', 'discountNodes.nodes.discount.appliesOncePerCustomer',
+    'discountNodes.nodes.discount.asyncUsageCount', 'discountNodes.nodes.discount.codesCount.count', 'discountNodes.nodes.discount.codes.nodes.code',
+    'discountNodes.nodes.discount.customerGets.value.percentage', 'discountNodes.nodes.discount.customerGets.value.amount.amount', 'discountNodes.nodes.discount.customerGets.value.amount.currencyCode',
+    'discountNodes.pageInfo.hasNextPage', 'discountNodes.pageInfo.endCursor',
+  ],
   InventoryLevelsGet: [
     'productVariants.nodes.id', 'productVariants.nodes.sku', 'productVariants.nodes.title',
     'productVariants.nodes.product.title',
@@ -205,6 +212,11 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'currency', 'items.id', 'items.sku', 'items.product', 'items.variant', 'items.tracked', 'items.available', 'items.incoming',
     'items.createdMs', 'items.oversell',
     'items.vendor', 'items.unitCost.minor', 'items.unitCost.currency', 'gone',
+  ],
+  discounts_search: [
+    'items.code', 'items.moreCodes', 'items.status', 'items.kind', 'items.percentOff', 'items.amountOff.minor',
+    'items.amountOff.currency', 'items.startsAt.iso', 'items.startsAt.ms', 'items.endsAt.iso', 'items.endsAt.ms', 'items.uses',
+    'items.usageLimit', 'items.oncePerCustomer', 'items.truncated', 'nextCursor',
   ],
   inventory_levels_get: [
     'sku', 'matches.variantId', 'matches.productId', 'matches.productStatus', 'matches.inventoryItemId', 'matches.oversell',

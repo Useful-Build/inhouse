@@ -16,6 +16,7 @@ import * as D from './documents'
 import { shopifyReadProvider } from './read-provider'
 import { shopifyConnector } from './route'
 import { currencyExponent } from './shape'
+import { discountsSearch, discountsSearchParser } from './tools/discounts-search'
 import { figuresRefundsPage, figuresRefundsPageParser } from './tools/figures-refunds-page'
 import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-page'
 import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
@@ -41,6 +42,7 @@ export const TOOLS: Record<string, ToolSpec> = {
   returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', parser: returnsSearchParser },
   products_search: { tool: productsSearch, operation: 'ProductsSearch', parser: productsSearchParser },
   inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', parser: inventoryLevelsGetParser },
+  discounts_search: { tool: discountsSearch, operation: 'DiscountsSearch', parser: discountsSearchParser },
   figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', parser: figuresSalesPageParser },
   figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', parser: figuresRefundsPageParser },
   figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', parser: figuresWaitingPageParser },
@@ -361,6 +363,21 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           inventoryLevels: { nodes: rep(L.stock.levels, () => ({ quantities: [{ name: 'incoming', quantity: W.int }] })), pageInfo: { hasNextPage: false } },
         },
       })),
+    },
+  },
+  discounts_search: {
+    input: { first: L.discountsSearch.maxFirst },
+    data: {
+      discountNodes: {
+        nodes: rep(L.discountsSearch.maxFirst, () => ({
+          discount: {
+            __typename: 'DiscountCodeBasic', status: 'SCHEDULED', startsAt: W.instant, endsAt: W.instant, usageLimit: 2147483647, appliesOncePerCustomer: false,
+            asyncUsageCount: 2147483647, codesCount: { count: 2147483647 }, codes: { nodes: [{ code: W.str(CAPS.discountCode) }] },
+            customerGets: { value: { amount: { amount: '90071992547409.91', currencyCode: 'USD' } } },
+          },
+        })),
+        pageInfo: page,
+      },
     },
   },
   inventory_levels_get: {

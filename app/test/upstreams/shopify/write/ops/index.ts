@@ -1,6 +1,7 @@
 // The fake Shopify write upstream's operations: one line per operation (a shared entry file). No npm packages (bundled into the hub's test build). Imports end in `.js` (resolved to the `.ts` file) so
 // both the hub's bundler resolution and the app's nodenext resolution take them.
 import { fakeCardOrders, fakeCardOrdersNoCustomer, fakeCardVariants } from './card-facts.js'
+import { fakeDiscountByCode, fakeDiscountCreate, fakeDiscountEnd } from './discount.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
@@ -30,6 +31,9 @@ const OPS = [
   fakeOrderParts, // a query
   fakeOrderHold,
   fakeOrderReleaseHold,
+  fakeDiscountByCode, // a query
+  fakeDiscountCreate,
+  fakeDiscountEnd,
 ] as const
 
 /** The operation keys the fake answers (and keys its faults and call log by). */

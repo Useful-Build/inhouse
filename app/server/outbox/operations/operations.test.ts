@@ -28,6 +28,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'Ops' }],
   connections: [],
+  discounts: { usesMax: 1000, daysMax: 90 },
 }
 
 describe('shopify.order.tag_add', () => {
@@ -255,7 +256,7 @@ describe('the table', () => {
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
     const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
-    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold']
+    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.discount.create', 'shopify.discount.end']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
@@ -264,7 +265,7 @@ describe('the table', () => {
         expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: true, customer: false, destructive: false, access: false } })
         continue
       }
-      // Every shopper sees a product leave or come back, and a held order's customer waits, so each one is an exact approval that no grant covers.
+      // Every shopper sees a product leave or come back, a held order's customer waits and a code changes what customers pay, so each one is an exact approval that no grant covers.
       if (shopperSees.includes(e.key)) {
         expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
         continue

@@ -26,6 +26,7 @@
 
 import { gqlError, json } from '../server.js'
 import { GqlError, mismatch, parseDocument } from './gql.js'
+import { startDiscounts, type FakeDiscount } from './ops/discount.js'
 import { FAKE_WRITE_OPS, type FakeWriteOperationKey } from './ops/index.js'
 import { levelKey } from './ops/inventory.js'
 
@@ -41,7 +42,7 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 /** The optional permissions this store has granted. A store without it: set `scope`. */
-export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders'] as const
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_discounts'] as const
 type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
 /** What a grant lists while the store gives every permission but these. */
 const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
@@ -256,6 +257,7 @@ export type FakeShopifyWriteCore = {
   selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
   parts: FakePart[]
   holdsPlaced: number
+  discounts: FakeDiscount[]
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
@@ -271,7 +273,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 4
+const WRITE_STATE_SCHEMA = 5
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -292,6 +294,7 @@ export class FakeShopifyWriteUpstream {
   parts = startParts()
   /** Holds placed so far, for the next one's id. */
   holdsPlaced = 0
+  discounts = startDiscounts()
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
   currency = FAKE_SHOP_CURRENCY
@@ -334,6 +337,7 @@ export class FakeShopifyWriteUpstream {
       selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
       parts: this.parts,
       holdsPlaced: this.holdsPlaced,
+      discounts: this.discounts,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
       faults: this.faults,
@@ -371,6 +375,7 @@ export class FakeShopifyWriteUpstream {
     this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
     this.parts = c.parts
     this.holdsPlaced = c.holdsPlaced
+    this.discounts = c.discounts
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
     this.faults = c.faults
@@ -408,6 +413,7 @@ export class FakeShopifyWriteUpstream {
     this.selling = startSelling()
     this.parts = startParts()
     this.holdsPlaced = 0
+    this.discounts = startDiscounts()
     this.refundOrders = copyRefundOrders()
     this.refunds = []
     this.currency = FAKE_SHOP_CURRENCY

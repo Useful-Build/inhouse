@@ -157,7 +157,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WRITE_OPERATIONS).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
       'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create',
       'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling',
-      'shopify.order.hold', 'shopify.order.release_hold', 'mcp.tool.call'])
+      'shopify.order.hold', 'shopify.order.release_hold', 'shopify.discount.create', 'shopify.discount.end', 'mcp.tool.call'])
     const req = { actionId: 'a_1', attempt: 1, requestId: 'q', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: { orderId: '1', tags: ['x'] } }
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
     expect(WriteRequestSchema.safeParse({ ...req, operation: 'slack.channel.post', accountId: 'mcp:teamslack' }).success).toBe(true)

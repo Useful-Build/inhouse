@@ -6,7 +6,7 @@
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
 import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
-import { checkDataset, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
+import { checkDataset, type Dataset, type DiscountNode, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
 
 /** Found in the test bundle, never in the deployable one (the orchestrator's bundle scan looks for this exact value). */
@@ -34,7 +34,8 @@ export type ShopifyUpstreamOptions = {
 // error, which the fake answers as a GraphQL error.
 
 type Arg = { var: string } | { value: unknown }
-export type Field = { name: string; args: Record<string, Arg>; selections: Field[] | null }
+/** `on`: the type of the inline fragment the field sits in. */
+export type Field = { name: string; args: Record<string, Arg>; selections: Field[] | null; on?: string }
 
 class GqlError extends Error {
   readonly code: string
@@ -102,8 +103,8 @@ class Parser {
       if (this.peek() === '...') {
         this.next()
         this.expect('on')
-        this.next()
-        out.push(...this.selections())
+        const on = this.next()
+        out.push(...this.selections().map(f => ({ ...f, on })))
         continue
       }
       const name = this.next()
@@ -232,6 +233,8 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
         case 'id':
           hit = numberOf(o.id) === c.value
           break
+        default:
+          throw new GqlError(`orders can't filter on ${c.field}`, 'INVALID_SEARCH')
       }
       return c.negate ? !hit : hit
     }
@@ -270,6 +273,12 @@ function variantMatches(v: VariantRow, c: Clause): boolean {
   return v.sku !== null && lower(v.sku) === lower(c.value)
 }
 
+function discountMatches(n: DiscountNode, c: Clause): boolean {
+  if (c.kind !== 'eq') return false
+  if (c.field === 'method') return c.value === 'code'
+  return c.field === 'status' ? lower(n.discount.status) === c.value : n.discount.codes.nodes.some(x => lower(x.code) === lower(c.value))
+}
+
 const idNumber = (gid: string) => BigInt(gid.slice(gid.lastIndexOf('/') + 1))
 const cmpId = (a: { id: string }, b: { id: string }) => {
   const x = idNumber(a.id)
@@ -288,6 +297,7 @@ const SORTS: Record<string, { default: string; keys: Record<string, (r: Row) => 
     keys: { ID: () => 0, TITLE: r => lower(r.title as string), INVENTORY_TOTAL: r => r.totalInventory as number },
   },
   productVariants: { default: 'ID', keys: { ID: () => 0 } },
+  discountNodes: { default: 'CREATED_AT', keys: { CREATED_AT: r => Date.parse(r.createdAt as string) } },
 }
 
 function b64url(s: string): string {
@@ -310,6 +320,7 @@ function checkClauses(root: string, clauses: Clause[]): void {
       return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'id'
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
+    if (root === 'discountNodes') return c.kind === 'eq' && !c.negate && (c.field === 'method' || c.field === 'code' || (c.field === 'status' && ['active', 'scheduled', 'expired'].includes(c.value)))
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
   }
   for (const c of clauses) if (!ok(c)) throw new GqlError(`${root} can't filter on ${c.kind === 'eq' || c.kind === 'range' || c.kind === 'below' ? c.field : c.kind}`, 'INVALID_SEARCH')
@@ -334,6 +345,7 @@ function resolveRoot(d: Dataset, f: Field, variables: Record<string, unknown>) {
   let rows: Row[]
   if (f.name === 'orders') rows = d.orders.filter(o => parsed.clauses.every(c => orderMatches(o, c))) as unknown as Row[]
   else if (f.name === 'products') rows = d.products.filter(p => parsed.clauses.every(c => productMatches(p, c))) as unknown as Row[]
+  else if (f.name === 'discountNodes') rows = (d.discounts ?? []).filter(n => parsed.clauses.every(c => discountMatches(n, c)))
   else {
     const all: VariantRow[] = d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: { id: p.id, title: p.title, status: p.status } })))
     rows = all.filter(v => parsed.clauses.every(c => variantMatches(v, c))) as unknown as Row[]
@@ -377,6 +389,8 @@ function project(value: unknown, fields: Field[], variables: Record<string, unkn
   const src = value as Record<string, unknown>
   const out: Record<string, unknown> = {}
   for (const f of fields) {
+    // Where the recording says its type, a fragment on another type adds nothing, as Shopify answers.
+    if (f.on !== undefined && src.__typename !== undefined && src.__typename !== f.on) continue
     const v = src[f.name]
     if (v === undefined) throw new GqlError(`${path}.${f.name} isn't in the recording`, 'RE_RECORD_NEEDED')
     if (f.selections === null) {
@@ -418,7 +432,9 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
     }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
-    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants') {
+    } else if (f.name === 'discountNodes' && !granted.includes('read_discounts')) {
+      throw new GqlError('Access denied for discountNodes field. Required access: `read_discounts` access scope.', 'ACCESS_DENIED')
+    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants' || f.name === 'discountNodes') {
       data[f.name] = project(resolveRoot(d, f, variables), f.selections, variables, f.name)
     } else throw new GqlError(`root ${f.name} isn't recorded`, 'BAD_REQUEST')
   }

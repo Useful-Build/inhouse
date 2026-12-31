@@ -12,7 +12,7 @@
 //   phrase := QUOTED                     QUOTED: "...", with \\ and \" the only escapes
 import { QUERY_INSTANT, type Clause, type EqClause, type EqField } from '../documents'
 
-export type SearchRoot = 'orders' | 'products' | 'productVariants'
+export type SearchRoot = 'orders' | 'products' | 'productVariants' | 'discountNodes'
 
 /** The keys each root may filter on, as the six tools use them. Anything else (email, phone, note, tag...) is refused. */
 export const SEARCH_KEYS: Readonly<Record<SearchRoot, { eq: readonly EqField[]; range: readonly string[]; below: readonly string[]; phrase: boolean }>> = {
@@ -21,6 +21,8 @@ export const SEARCH_KEYS: Readonly<Record<SearchRoot, { eq: readonly EqField[]; 
   // id: one product's page of variants (products_search's productId).
   products: { eq: ['status', 'sku', 'id'], range: [], below: ['inventory_total'], phrase: true },
   productVariants: { eq: ['sku'], range: [], below: [], phrase: false },
+  // Never `customer_ids` or `context`: which customers a discount is for is theirs.
+  discountNodes: { eq: ['method', 'status', 'code'], range: [], below: [], phrase: false },
 }
 
 class Cursor {
