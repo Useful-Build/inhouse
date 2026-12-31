@@ -2,10 +2,11 @@
 //  1. a member removed after the backup keeps their Slack link, so it works again the day they're invited back; or a
 //     person who unlinked, or linked another account, has the old link back while still active;
 //  2. a file put back from the trash after the backup is deleted for good, by the replay or by the next nightly run; or
-//     the replay deletes one the logged run left for any other reason (an upload that finished after the backup);
+//     the replay deletes one the logged run left for any other reason (an upload that finished after the backup, a task used again);
 //  3. a Slack message the live brand dealt with is taken up again and its sender told to ask again;
 //  4. a routine time the live brand ran is decided again, or a run open at the backup is called missed or lost;
-//  5. the step that prevents 4 also skips a time still to come, or lets one run twice.
+//  5. the step that prevents 4 also skips a time still to come, or lets one run twice;
+//  6. a restore that read the live database takes a member review, or a word that the live database is lost.
 import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -27,7 +28,7 @@ import { DEFAULT_DAYS, periodsFor } from '../../retention/rules.ts'
 import { tables } from '../../tables/index.ts'
 import { backup } from '../backup.ts'
 import { restore } from '../restore.ts'
-import { reconcile } from './index.ts'
+import { checkBeforeSwitch, confirmRestore, reconcile } from './index.ts'
 import { ftsStub } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
@@ -49,6 +50,9 @@ let daily: string
 let once: string
 const files: Record<'purged' | 'back' | 'again' | 'chatBack' | 'landed', { id: string; key: string }> = {} as never
 
+const chats: Record<'gone' | 'used' | 'kept', { fileKey: string; sessionKey: string }> = {} as never
+const chatId = (name: string) => `c_${name.padEnd(22, '0')}`
+
 /** A saved upload in the trash since just before the night's cutoff. */
 async function trashedUpload(name: string): Promise<{ id: string; key: string }> {
   const id = `f_${name.padEnd(22, '0')}`
@@ -61,10 +65,10 @@ async function trashedUpload(name: string): Promise<{ id: string; key: string }>
   return { id, key }
 }
 
-/** One night's Library retention on `db`: uploads, then chat files. */
+/** One night's retention on `db`: tasks, uploads, then chat files. */
 async function night(db: D1Database, nowMs: number): Promise<void> {
   let tick = nowMs
-  for (const store of ['library_uploads', 'chat_files']) {
+  for (const store of ['chats', 'library_uploads', 'chat_files']) {
     const only = tables.filter(t => t.name === store)
     const deps = { db, bucket: e.FILES as R2Bucket, at: at(nowMs), clock: () => ++tick, registry: only }
     await runRetention(deps, await planRetention(deps, { periods: periodsFor(only) }))
@@ -97,6 +101,11 @@ beforeAll(async () => {
   const landed = 'f_landed'.padEnd(24, '0')
   files.landed = { id: landed, key: libraryKey(landed) }
   await e.DB.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms) VALUES (?, 'b.txt', 'text/plain', 3, 'ab', ?, 'pending', ?, ?)").bind(landed, files.landed.key, ids.dana, B - 23 * HOUR).run()
+  // Three tasks past their limits by the night's run: one goes, one is used again and one is put back from the trash.
+  const idle = NIGHT - DEFAULT_DAYS.chats * DAY - MIN
+  for (const [name, spec] of [['gone', { lastAtMs: idle }], ['used', { lastAtMs: idle }], ['kept', { lastAtMs: B - 35 * DAY, deletedAtMs: NIGHT - DEFAULT_DAYS.trash * DAY - MIN }]] as const) {
+    chats[name] = await addChat(e.DB, e.FILES, { id: chatId(name), owner: ids.dana, marker: name, ...spec })
+  }
   await inTeam(e.DB).receive('message:C1:1', { text: 'how are sales?' }, B - MIN)
   daily = (await insertRoutine(routine({ creator_id: ids.dana, checked_until_ms: B, hour: 2, more_times: '05:00', missed: 'catch_up' }))).id
   once = (await insertRoutine(routine({ creator_id: ids.dana, checked_until_ms: B, hour: 1, minute: 20 }))).id
@@ -113,16 +122,34 @@ beforeAll(async () => {
   const revOf = async (id: string) => (await library.byId(id))!.rev
   for (const f of [files.back, files.again, files.chatBack]) expect(await library.restore([{ id: f.id, ifRev: await revOf(f.id) }], at(B + 4 * MIN, ids.dana))).toHaveProperty('ok')
   expect(await library.delete([{ id: files.again.id, ifRev: await revOf(files.again.id) }], at(B + 5 * MIN, ids.leo))).toHaveProperty('ok')
+  await e.DB.prepare('UPDATE chats SET last_at_ms = ? WHERE id = ?').bind(B + 6 * MIN, chatId('used')).run()
+  await e.DB.prepare('UPDATE chats SET deleted_at_ms = NULL WHERE id = ?').bind(chatId('kept')).run()
   await e.FILES.put(files.landed.key, 'original')
   await e.DB.prepare("UPDATE library_uploads SET state = 'saved' WHERE id = ?").bind(files.landed.id).run()
   await night(e.DB, NIGHT)
-  expect(await e.FILES.head(files.purged.key)).toBeNull()
+  for (const key of [files.purged.key, chats.gone.fileKey]) expect(await e.FILES.head(key), key).toBeNull()
 
   const record = await restore({ bucket: e.FILES, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(R - MIN) })
   expect(record.status).toBe('restored_unreconciled')
   restoreId = record.restoreId
   // Twice: a refused or stopped reconcile is run again, so every step must end the same.
   for (const nowMs of [R - 1000, R]) expect(await run(nowMs)).toHaveProperty('ok')
+})
+
+it('takes no member review and no lost live database when the live one was read, and is confirmed as before', async () => {
+  const confirm = { bucket: e.FILES, target: e.RESTORE_DB, restoreId, at: at(R + 1000, ids.admin), approvedBy: ids.admin }
+  expect(await confirmRestore({ ...confirm, reviewedMembers: [`${ids.admin}:admin`] })).toMatchObject({ refused: expect.stringMatching(/^member_review_unexpected: /), record: { status: 'restored_unreconciled' } })
+  const done = await confirmRestore(confirm)
+  if (!('ok' in done)) throw new Error(done.refused)
+  expect(done.ok.reconcile?.confirm).not.toHaveProperty('review')
+  expect(await checkBeforeSwitch({ bucket: e.FILES, restoreId, live: 'unreadable' })).toEqual({ refused: expect.stringMatching(/^live_not_lost: /) })
+  expect(await checkBeforeSwitch({ bucket: e.FILES, restoreId, live: e.DB })).toEqual({ ok: true })
+})
+
+it('removes again only the tasks the live run removed: one used again or put back since keeps its files', async () => {
+  const left = await e.RESTORE_DB.prepare('SELECT id FROM chats WHERE id IN (?, ?, ?) ORDER BY id').bind(chatId('gone'), chatId('used'), chatId('kept')).all<{ id: string }>()
+  expect(left.results.map(r => r.id)).toEqual([chatId('kept'), chatId('used')])
+  for (const c of [chats.used, chats.kept]) for (const key of [c.fileKey, c.sessionKey]) expect(await e.FILES.head(key), key).not.toBeNull()
 })
 
 it('ends the Slack link of a member removed, unlinked or linked anew after the backup, and keeps the others', async () => {

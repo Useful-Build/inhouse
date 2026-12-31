@@ -3,7 +3,8 @@
 // replay, or by the first nightly run after the switch. The re-appended audit lines name every file deleted or put back
 // (`library.deleted`, `library.restored`, server/files/store.ts), so each mark the backup holds is set to what its file's
 // last line says. A file first deleted after the backup has no mark here and comes back, as all work since the backup
-// goes. Idempotent: a mark already in that state is left alone.
+// goes. So does an upload still `pending` here: its type, size and hash were written when it finished, after the backup.
+// Idempotent: a mark already in that state is left alone.
 import { runBatch, stmt } from '../../../server/db/sql.ts'
 
 export async function reapplyFileMarks(target: D1Database, afterId: number): Promise<void> {

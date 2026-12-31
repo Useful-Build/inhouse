@@ -88,6 +88,15 @@ async function fromDailyCopy(bucket: R2Bucket, columns: readonly string[], after
   return [...byId.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l)
 }
 
+/** The largest line id the daily copy holds (0: none). */
+export async function lastCopiedId(bucket: R2Bucket): Promise<number> {
+  return Math.max(0, ...(await listAll(bucket, 'audit-copy/')).map(o => {
+    const m = COPY_KEY.exec(o.key)
+    if (!m) throw new RestoreRefusal('audit_copy_invalid', o.key)
+    return Number(m[2])
+  }))
+}
+
 /** The target's audit lines above `afterId`, by id. */
 async function targetLines(target: D1Database, columns: readonly string[], afterId: number): Promise<Map<number, string>> {
   const out = new Map<number, string>()
@@ -118,9 +127,10 @@ async function placeholderLines(target: D1Database, restoreId: string): Promise<
   return new Map(rows.map(r => [r.member, r.id]))
 }
 
-/** This restore's own confirm line, if a confirm wrote it and then failed to write the record (review L1). */
+/** This restore's own confirm line and its member review's, if a confirm wrote them and then failed to write the record. */
 const confirmedLines = async (target: D1Database, restoreId: string): Promise<number[]> =>
-  (await target.prepare("SELECT id FROM audit_log WHERE action = 'restore.confirmed' AND json_extract(args_json, '$.restoreId') = ?").bind(restoreId).all<{ id: number }>()).results.map(r => r.id)
+  (await target.prepare(`SELECT id FROM audit_log WHERE (action = 'restore.confirmed' AND json_extract(args_json, '$.restoreId') = ?)
+      OR (req_id = ? AND action IN ('member.removed', 'member.role_changed'))`).bind(restoreId, restoreStamp(restoreId)).all<{ id: number }>()).results.map(r => r.id)
 
 export async function reappendAudit(bucket: R2Bucket, target: D1Database, record: RestoreRecord, at: At): Promise<AuditResult> {
   const snapshot = record.snapshot

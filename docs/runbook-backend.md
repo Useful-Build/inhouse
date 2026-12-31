@@ -366,12 +366,13 @@ Roles: the **operator** is an active Admin in the restored database who runs the
    new store in `app/ops/retention/rules.ts`). An older backup can't be restored today
    ([#594](https://github.com/Useful-Build/inhouse/issues/594)): newer code refuses it (step 5), and the backup's own code
    stops at the replay (`replay_unknown_store`, under "Paths you may hit") once the nightly retention has run on that release.
-   Of the backups left, take the newest good one. A task that was in the trash at the backup and put back since is in the
-   trash again, and the replay can remove it with its files. Library files put back are kept.
 5. Find the commit the deployment ran when that backup was made: the ops repo's last release before it names it.
    **Restore with that commit's own code** (`app/ops/` and `app/server/migrations/`), never newer code on an older backup.
    Newer code looks for tables the backup doesn't have and refuses, for example
    `target_schema: missing_table <name>`.
+6. Take the newest good backup: a task comes back as the backup had it. One that was in the trash or near its age limit then,
+   and was put back or used again since, keeps its files through the restore. The first nightly run after the switch still
+   removes it with its files once the restored row is past its limit.
 
 **On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` (`backup_id`,
 `operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has
@@ -412,11 +413,11 @@ A backup without a migration list (`migrations` in its manifest) is refused as `
 later backup, or take a new one if the live database is readable.
 
 The result is `restored_unreconciled`. That is not done. If the live database can't be read, the snapshot records the
-gap and the audit lines come from the daily copy, so lines after the last copied one are lost. The confirm then refuses
-("Lost audit lines", under "Paths you may hit").
+gap and the audit lines come from the daily copy, so lines after the last copied one are lost. Follow "When the live
+database is lost" (below) from there.
 
 ### 3. Reconcile (`app/ops/backup/reconcile/`)
-Run it on the `restored_unreconciled` record. Each step is idempotent, so a refused or stopped run is finished by
+These steps are the current release's, so they do the same for a backup of any age. Run it on the `restored_unreconciled` record. Each step is idempotent, so a refused or stopped run is finished by
 running it again. In order:
 1. **FTS rebuild** (`rebuildAfterRestore`, `app/ops/backup/fts/rebuild.ts`). It rebuilds both search indexes, runs
    FTS5's integrity check against the source and writes `restore/<restoreId>/fts.json`. The reconcile continues only if
@@ -430,11 +431,18 @@ running it again. In order:
 3. **Member changes again.** Removals and role changes recorded in those lines are applied again, so a removed member
    doesn't come back with old access. Re-invites after a removal aren't replayed: invite them again. The Slack link of anyone
    removed, unlinked or linked to another account since the backup goes too: they link again themselves. A Library file put
-   back from the trash since the backup is out of the trash again.
+   back from the trash since the backup is out of the trash again. A file whose upload started before the backup and finished
+   after it is lost, like any file added later: the audit log names it, the Library doesn't show it, and a nightly run after
+   the switch removes its bytes.
 4. **Work open at the backup** (`open-work.ts`). A Slack message still being dealt with and a routine run still open are
-   closed, and every routine's schedule moves up to the time of this run. The live brand did that work after the backup, so
-   nobody is told to ask again or that a routine was missed. Times after this run still come up as usual. A time the brand
-   really missed isn't caught up.
+   closed, and every routine's schedule moves up to the time of this run. The live brand normally finished that work after the
+   backup, so nobody is told to ask again or that a routine was missed. Two cases to know:
+   - Nothing checks that the live brand answered each Slack message. It answers, or says to ask again, within about ten
+     minutes. If it was lost sooner than that after the backup, look in Slack for messages to Inhouse from just before the
+     backup with no answer, and ask those people to ask again after the switch.
+   - A time before this run that the brand really missed isn't caught up, and nobody is told. A time between this run and the
+     switch passes with nothing running it. After the switch the routine's maker is told it didn't run, or, if the routine
+     catches up and the brand is resumed in time, the newest one runs late, once.
 5. **Outbox hold** (`app/server/outbox/restore-hold.ts`). The restored database is the backup's, so it can name
    actions the live brand sent after the backup, and grants it revoked since. The hold sets `outbox_gate.restore_hold`
    (no answer and no send while it's set) and `do_gen = -1` (so the first sync after the switch re-seats the gate at the
@@ -446,7 +454,7 @@ running it again. In order:
    revoked permission ids and the closed action ids. Once this restore is confirmed, the step changes nothing. Nothing held is ever sent by the system: after the switch, the approver (or an Admin) checks the tool
    and says whether it went out. A Resume never lifts the hold; only the confirm does.
 6. **Deletion-log replay.** Apply each retention job at its logged cutoffs and repeat person deletions from each
-   store's recovery point. Of the Library's files, only those a logged run removed are removed again. If a person deletion stopped after pseudonymisation, replay the member update. Any
+   store's recovery point. Of the tasks and the Library's files, only those a logged run removed are removed again. If a person deletion stopped after pseudonymisation, replay the member update. Any
    later retry has its own log entries. A deletion that has to be repeated inside the BrandAgent refuses
    (`replay_custom_unrun`, below).
 
@@ -462,15 +470,8 @@ run wrote the record: stop the other run, then run the reconcile again.
   table is the backup's, so an Admin who existed at the backup is already there. Before you pick the backup, run
   `SELECT id FROM members WHERE kind='person' AND role='admin' AND status='active'` on the target and use those ids.
   Never hand-INSERT a row into the target. If that query returns nothing, see the next item.
-- **Lost audit lines** (the confirm refuses `members_unreviewed`). The live database couldn't be read, so the lines after
-  the last daily copy are gone. Someone removed or made a Member in that time has their old access back in the restored
-  database, and nothing in it says so.
-  1. If the live database can be read again, start again from step 2. The new snapshot has every line, and the reconcile
-     applies the removals and role changes.
-  2. If it's gone for good, stop: nothing gets past the confirm or step 5 in this state. List the people with
-     `SELECT id, name, email_norm, role, status FROM members WHERE kind='person' AND status IN ('active', 'invited')`.
-     An Admin of the brand who is sure to be one still checks every person and role in writing. Then ask the orchestrator:
-     applying that review needs a reviewed change, and nobody on the list confirms the restore before it's done.
+- **Lost audit lines** (the confirm refuses `members_unreviewed`). The live database couldn't be read. Follow "When the live
+  database is lost" (below).
 - **Replay stopped on `last_admin`.** The replay deletes a person the same way person deletion does, and person
   deletion refuses the last active Admin. If the replay stops on `last_admin`, the brand has no other Admin in the
   restored database. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
@@ -490,8 +491,8 @@ run wrote the record: stop the other run, then run the reconcile again.
 ### 4. Confirm
 Run the confirm (`confirmRestore`) with two ids: the actor is an active Admin in the restored database, and
 `approvedBy` is the active Admin whose written approval you hold. They may be the same person. When the restored
-database has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, refuses while audit
-lines are lost ("Lost audit lines" above), and refuses if anything was
+database has no active Admin at all, both are `m_system`. With lost audit lines it also needs the member review ("When the live
+database is lost", below), and refuses one otherwise. The confirm refuses unless every step is done, and refuses if anything was
 logged in the deletion log after the replay read it. It writes one `restore.confirmed` line, clears the outbox hold
 in the same batch (and sets `do_gen` back to -1, so nothing is claimed until the live BrandAgent's first sync after the
 switch), and the record becomes `restored`. A record from before the hold existed (`outbox: 'p8b_pending'`)
@@ -502,6 +503,41 @@ Right before the switch, run `checkBeforeSwitch` against the live database. This
 anything but `{ ok: true }`. It refuses on `deletion_after_replay` (a deletion was logged after the replay read the
 log) and `audit_after_snapshot` (the live database wrote an audit line after the snapshot). Either means the freeze
 leaked. Start again from a new snapshot.
+
+### When the live database is lost
+The audit lines after the last daily copy (02:00 UTC) are gone. Someone removed or made a Member in that time has their old
+access back in the restored database, and nothing in it says so. So the brand's owner checks the members before the confirm.
+If the live database can be read again at any point, start again from step 2 instead: then nothing is lost.
+1. Run step 2 with `live: 'unreadable'`, then step 3. The confirm would refuse now (`members_unreviewed`).
+2. List the people on the restored database:
+   `SELECT id, name, email_norm, role, status FROM members WHERE kind='person' AND status IN ('active', 'invited')`.
+3. Send the list to **the brand's owner**, through a contact we already hold (the contract or the onboarding record). Never
+   pick the person or the address from the restored list: it may name someone who was removed. Ask who is still on the team,
+   and who is an Admin. Save the written answer.
+4. Write the answer as `<member id>:admin` or `<member id>:member`, one for everyone who stays. Leaving someone out removes
+   them and their Slack link. `member` for an Admin makes them a Member. The list can't add anyone or raise a role: do that in
+   Settings after the switch.
+5. Run the confirm with that list as `reviewedMembers`. The actor and `approvedBy` must be Admins on the list. It applies the
+   list in the same write as the confirm, with an audit line for each change, and the record keeps the list and what it changed
+   (`reconcile.confirm.review`).
+6. Run `checkBeforeSwitch` with `live: 'unreadable'`. It still checks the deletion log. It can't compare the live audit log,
+   so it checks that the review is recorded and that no newer daily copy exists.
+7. Before the switch (step 6), ask the owner about the rest of the lost time:
+   - Privacy requests: see "Carry over the privacy requests" there.
+   - Library files put back from the trash. They're in the trash again, and the first nightly run after the switch removes any
+     that are past their 30 days. Put the others back in the Library after the switch.
+   - Anyone who unlinked Slack or linked another account. The old link is back, so have them unlink it after the switch.
+
+| Refusal | What it means |
+|---|---|
+| `members_unreviewed` | Lines are lost and no list was passed |
+| `member_review_adds` | The list names someone who isn't active or invited in the restored database. Take them off, invite them after the switch |
+| `member_review_raises` | The list makes a Member an Admin. Write `member`, change it after the switch |
+| `member_review_invalid` | The list is empty, names someone twice, or has an entry that isn't `<member id>:<role>` |
+| `member_review_changed` | This restore was already confirmed with another list. Use the same one |
+| `member_review_unexpected` | No line is lost, so the reconcile already applied every change. Leave the list out |
+| `live_not_lost` | `checkBeforeSwitch` got `unreadable`, but this restore read the live database. Pass the live database |
+| `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Start again from step 2 |
 
 ### 6. Switch
 **Erase again first.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
@@ -539,9 +575,11 @@ paused. Then resume the brand.
 list work. A person deleted after the backup is still gone. The audit log runs unbroken: ids continue past the backup's
 last line. The operator records the restore in the rehearsal record and the incident notes.
 
-**Roll back.** Before the switch, nothing live changed: delete the target database, and keep the `restore/<restoreId>/`
+**Roll back.** Before the switch, the live database is as it was. In the live bucket, the replay may have removed files the
+deletion log says were already deleted, and nothing else. Delete the target database, and keep the `restore/<restoreId>/`
 prefix as the record (it expires with the backups, after 30 days). After the switch and **before Resume**, redeploy the
-previous release's database binding: nobody could approve anything in between.
+previous release's database binding: nobody could approve anything in between. Files a nightly run (03:30 UTC) removed since
+the switch don't come back, and the old database may still list them.
 
 **After Resume, don't point back at the old database.** It doesn't know what happened on the new one. A card that waited at
 the switch, and was approved and sent since, is waiting there again, and a person can approve the same refund twice. Treat it
@@ -555,8 +593,9 @@ as a new restore: start at step 1 with a backup of the database in use. If it ca
    No on every one that step 2 names. That works while the brand is paused, approving doesn't. Then list them again: none may
    be on both lists.
 5. List what else was written since the confirm, with step 2's query and `member.removed`, `member.role_changed`,
-   `privacy.requested`, `privacy.closed` and `action.sent` as the actions. Do the member changes again in Settings, and carry
-   the privacy requests over as in step 6. For an `action.sent` whose card isn't in the old database, tell the person who asked
+   `permission.revoked`, `slack.linked`, `slack.unlinked`, `privacy.requested`, `privacy.closed` and `action.sent` as the
+   actions. Do the member changes again in Settings, end those permissions again, and have those people unlink Slack or link it
+   again. Carry the privacy requests over as in step 6. For an `action.sent` whose card isn't in the old database, tell the person who asked
    that it went out, so nobody asks for it again.
 6. Resume the brand.
 

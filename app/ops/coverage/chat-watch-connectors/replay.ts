@@ -2,7 +2,7 @@
 // (#346 review H1). Reconcile calls a retention run's custom stores through `replayRetention`, and a person
 // run's chat cascade and bell through `personRunners` (R's `PersonRunner` shape; the BrandAgent's runner is R's own
 // `brandAgentRunner`). Both apply rules, so each is idempotent and safe to repeat. Logged ids only ever narrow one: a
-// Library file goes again when the logged run removed it and the rule still says so.
+// chat or a Library file goes again when the logged run removed it and the rule still says so.
 import type { KeyedBucket } from '../../../server/db/r2-keys.ts'
 import { runBatch } from '../../../server/db/sql.ts'
 import type { Stmt } from '../../../server/db/sql.ts'
@@ -36,10 +36,10 @@ const present = (bucket: KeyedBucket): KeyedBucket => ({
  * until nothing is left past them: no limit, no clock. A store another store's job serves replays as nothing (that
  * job's store carries the cutoffs). Throws `RestoreRefusal` on a store with no job, a missing cutoff, or a busy
  * BrandAgent chat or unsafe ended run.
- * `files` (`library_uploads`, `chat_files`): the ids the logged run removed. Only those go, each checked against the cutoffs
- * again. Any other file past them was put back from the trash since the backup, and its bytes are live.
+ * `only` (`chats`, `chat_files`, `library_uploads`): the ids the logged run removed. Only those go, each checked against the
+ * cutoffs again. Any other row past them was put back from the trash or used again since the backup, and its bytes are live.
  */
-export async function replayRetention(store: string, deps: { db: D1Database; bucket: KeyedBucket; sql?: SqlStorage }, cutoffs: readonly Omit<LoggedCutoff, 'store'>[], files?: readonly string[]): Promise<Record<string, number>> {
+export async function replayRetention(store: string, deps: { db: D1Database; bucket: KeyedBucket; sql?: SqlStorage }, cutoffs: readonly Omit<LoggedCutoff, 'store'>[], only?: readonly string[]): Promise<Record<string, number>> {
   const job = RETENTION_JOBS[store]
   if (job === undefined) {
     if (SERVED_BY[store] !== undefined) return {}
@@ -53,8 +53,9 @@ export async function replayRetention(store: string, deps: { db: D1Database; buc
   const run = async (plan: JobPlan) => {
     for (const [s, n] of Object.entries(await job.run(ctx, plan, async () => {}))) removed[s] = (removed[s] ?? 0) + n
   }
-  if (files !== undefined) {
-    for (let i = 0; i < files.length; i += limit) await run({ units: files.slice(i, i + limit), counts: {}, cutoffs: [], more: false })
+  if (only !== undefined) {
+    // At least once: a run that names none still has its cutoffs checked.
+    for (let i = 0; i === 0 || i < only.length; i += limit) await run({ units: only.slice(i, i + limit), counts: {}, cutoffs: [], more: false })
     return removed
   }
   const blocked: string[] = []
