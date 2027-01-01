@@ -71,8 +71,12 @@ async function say(root, words, { tag }) {
     if (!clean(await box.innerText()).includes(words.slice(0, 60))) throw new Error(`the composer holds something else, so nothing was sent: ${clean(await box.innerText())}`);
   } catch (e) {
     // The composer was empty before, so what's in it is ours: left as a draft, it would stop every later stage.
-    await box.press("Meta+A");
-    await box.press("Backspace");
+    try {
+      await box.press("Meta+A");
+      await box.press("Backspace");
+    } catch (cleanup) {
+      qa.note(`the draft couldn't be cleared: ${cleanup}`);
+    }
     throw e;
   }
   const send = root.getByRole("button", { name: "Send now" });

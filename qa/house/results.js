@@ -30,8 +30,13 @@ async function total(name) {
   }, 0);
 }
 
-/** Opens every figure on screen that has a list, at most four: the list behind each adds up to it. */
+/** Every figure with a number above 0 is a button, and the list behind each button adds up to it. */
 async function prove() {
+  for (const cell of await main.locator("[data-results-figure]").all()) {
+    const text = (await says(cell)).replace("chevron_right", "");
+    if (/^(Problems found|Changes approved|Went through|Fixes held)\s*[1-9]/.test(text))
+      await qa.check(`"${text}" opens a list`, async () => (await cell.getByRole("button").count()) === 1);
+  }
   const n = await figures.count();
   for (let i = 0; i < n; i++) {
     const name = await says(figures.nth(i));

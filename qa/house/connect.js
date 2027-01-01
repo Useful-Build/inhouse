@@ -66,11 +66,22 @@ if (!already) {
       qa.note(`at the vendor: ${new URL(pg.url()).host}`);
       const allow = pg.getByRole("button", { name: /^(Allow|Allow access|Authorize|Approve|Accept|Grant access|Continue)$/i }).first();
       // A sign-in or sign-up form asks for an email or a password, which a consent page never does. It can have a
-      // "Continue" of its own, so the form is looked for before any button is taken for consent.
+      // "Continue" of its own, so the form is looked for before any button is taken for consent. A vendor's field
+      // needn't be tied to its label, so the inputs are also taken by their type.
       const email = pg.getByRole("textbox", { name: /e-?mail|user ?name/i }).first();
       const password = pg.getByLabel(/password/i).first();
-      const form = async () => (await email.isVisible()) || (await password.isVisible());
+      const inputs = pg.locator('input[type=email], input[type=password], input[autocomplete~="username"]');
+      const form = async () => {
+        for (const field of [email, password, ...(await inputs.all())]) if (await field.isVisible()) return true;
+        return false;
+      };
       for (const end = Date.now() + 8000; Date.now() < end && !onInhouse() && !(await form()) && !(await allow.isVisible());) await qa.hold(500);
+      if (!onInhouse() && !(await form())) {
+        await qa.waitFor(allow, "The vendor's consent button", { timeout: 2000 });
+        // A form can draw after its buttons (a cookie banner's "Accept" first): let the page settle, then look again.
+        await pg.waitForLoadState("load").catch(() => {});
+        await qa.hold(1500);
+      }
       if (!onInhouse() && (await form())) {
         signedOut = true;
         await qa.check(`SKIPPED: not signed in at the vendor (${VENDOR}), so nothing was pressed there: sign in to it in Aside, then run this again`, async () => false);
@@ -78,7 +89,6 @@ if (!already) {
       }
       // Still away: the consent is asked of us. Back already: the vendor had it and sent us straight on.
       if (!onInhouse()) {
-        await qa.waitFor(allow, "The vendor's consent button", { timeout: 2000 });
         await qa.click(allow, "Allow");
       }
     }
