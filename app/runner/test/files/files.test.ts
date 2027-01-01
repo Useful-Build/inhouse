@@ -125,7 +125,7 @@ function files(c: FileCaps = caps(), preview?: Preview | null) {
 
 /** Lends as an image tool's call does: what was sent is a working file. */
 const lendOf = (f: Files) => {
-  const lend = createLend({ fetch: (url, init) => egress.fetch(url, init), proxyUrl: PROXY_URL, cwd, log: () => undefined, files: () => f })
+  const lend = createLend({ fetch: (url, init) => egress.fetch(url, init), proxyUrl: PROXY_URL, cwd, log: () => undefined, files: () => f, before: () => new Map() })
   return async (path: string) => {
     const sent = await lend.send(path)
     if (sent === 'sent') lend.leaveOut(path)
