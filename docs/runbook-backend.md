@@ -705,7 +705,7 @@ list with the owner, delete the copy and do the second run again.
 | `live_not_lost` | `checkBeforeSwitch` got `unreadable`, but this restore read the live database. Pass the live database |
 | `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Do a normal restore from step 1 |
 
-**Rehearsal record.** Date: 2027-01-01 Deployment: house Who: the ship loop's agent (dispatched `house-restore-drill`) Backup id: ___ Result: steps 2 to 5 passed on that night's backup; the switch (step 6) and the lost-database path were not rehearsed.
+**Rehearsal record.** Date: 2027-01-01 Deployment: house Who: the ship loop's agent (dispatched `house-restore-drill`) Backup id: 20270101T013000000Z-30190b06 Result: steps 2 to 5 passed on that night's backup; the switch (step 6) and the lost-database path were not rehearsed.
 
 ## Teardown
 
