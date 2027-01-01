@@ -9,8 +9,8 @@ const MAX = 6;
 // store check's "couldn't read <areas>" tail in server/today/words.ts). A failed run's icon is
 // "error" (Routines.tsx RUN_ICON).
 const BAD = /^Didn't finish$|^It stopped before it finished$|^It missed its time$|^It couldn't start$|couldn't read /;
-// The time line: "Today, 12:00 PM" / "Tue, Dec 8, 7:00 PM" / "Mon, 7:00 AM", in this Mac's time zone.
-const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2})\s?([AP]M)$/;
+// The time line: "Today at 12:00 PM" / "Tue, Dec 8 at 7:00 PM" / "Mon at 7:00 AM", in this Mac's time zone.
+const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?) at (\d{1,2}):(\d{2})\s?([AP]M)$/;
 // Two or more quiet runs in a row fold into one line that names their days, with no time ("Wed, Dec 23 to Tue, Dec 22").
 const DAY = "(?:Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \\d{1,2})?)";
 const FOLDED = new RegExp(`^${DAY}(?: to ${DAY})?$`);

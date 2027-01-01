@@ -141,7 +141,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       const before = await runs.getByRole('listitem').count()
       await sheet.getByRole('button', { name: 'Run now' }).click()
       await expect(runs.getByRole('listitem')).toHaveCount(before + 1)
-      const runAt = (await runs.getByRole('listitem').first().locator('.tabular-nums').innerText()).trim().replace(/^Today, /, '')
+      const runAt = (await runs.getByRole('listitem').first().locator('.tabular-nums').innerText()).trim().replace(/^Today at /, '')
       await expect(runs.getByRole('listitem').first()).toContainText(`Run now. ${result}`)
       // The row agrees with the sheet once it closes.
       await shot(page, `pages-polish-${size}-routine-run-${name.split(' ')[0].toLowerCase()}`)

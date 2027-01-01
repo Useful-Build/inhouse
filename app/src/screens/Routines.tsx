@@ -150,7 +150,7 @@ export function Routines() {
               <h2 id="routines-deleted" className="m-0 flex-none text-sm font-medium text-muted-foreground">
                 {/* The whole row presses it. */}
                 <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 rounded-sm transition-colors after:absolute after:inset-0 hover:text-foreground">
-                  Deleted <span className="ml-0.5 font-book tabular-nums">{gone.length}</span>
+                  Deleted <span className="ml-0.5 font-book">{gone.length}</span>
                   <Icon name="expand_more" size={16} className="flex-none -rotate-90 text-faint transition-transform group-aria-expanded:rotate-0 motion-reduce:transition-none" />
                 </CollapsibleTrigger>
               </h2>
@@ -158,13 +158,13 @@ export function Routines() {
             </div>
             {/* The room under the list is for Show all's focus ring, which the closing height would cut. */}
             <CollapsibleContent className="overflow-hidden pb-1 data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none">
-              <ul ref={goneList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
+              <ul ref={goneList.box} className="m-0 flex list-none flex-col rounded-2xl border border-border bg-card p-1">
                 {goneList.shown.map(r => (
-                  <li key={r.id} data-deleted-routine={r.id} data-reveal={r.canManage === false ? true : undefined} tabIndex={r.canManage === false ? -1 : undefined} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl py-1.5 pr-2.5 pl-4.5 text-md">
+                  <li key={r.id} data-deleted-routine={r.id} data-reveal={r.canManage === false ? true : undefined} tabIndex={r.canManage === false ? -1 : undefined} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl py-1.5 pr-2.5 pl-4.5 text-routine-gone">
                     <span className="min-w-0 flex-1 text-foreground-3 wrap-anywhere">{r.name}</span>
                     {r.canManage === false
                       ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
-                      : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
+                      : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn('text-foreground-3', phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
                     {/* A built-in check has none: nothing but its Restore brings one back. */}
                     {r.canManage !== false && !r.builtIn && <DeletedMenu name={r.name} phone={phone} onRemove={() => setPurging(r)} />}
                   </li>
@@ -224,12 +224,12 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
           {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
         </div>
         {r.what !== '' && <div data-routine-what className="mt-px text-sm text-foreground-3">{r.what}</div>}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted-foreground">
+        <div className="mt-1.75 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted-foreground">
           <Badge variant="secondary" data-schedule-chip>
             <Tooltip>
               {/* The clock is the trigger's slot: a later trigger (a tool's event) takes its place. */}
               <TooltipTrigger asChild>
-                <button type="button" aria-label={TRIGGER_TIP} className="relative z-1 inline-flex cursor-default rounded-full outline-none focus-visible:shadow-halo"><Icon name="schedule" size={16} /></button>
+                <button type="button" aria-label={TRIGGER_TIP} className="relative z-1 inline-flex cursor-default rounded-full outline-none focus-visible:shadow-halo"><Icon name="schedule" size={14} /></button>
               </TooltipTrigger>
               <TooltipContent>{TRIGGER_TIP}</TooltipContent>
             </Tooltip>
@@ -237,7 +237,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
           </Badge>
           {logos.length > 0 && (
             <span role="img" aria-label={`${r.last?.write === undefined ? 'Reads' : 'Uses'} ${listWords(readNames)}`} className="flex items-center">
-              {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-card')} />)}
+              {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1')} />)}
             </span>
           )}
           {words && <span>{words}</span>}
@@ -246,7 +246,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
         {personal && <div data-personal className="mt-2 flex items-center gap-1.75 text-sm text-foreground-3"><Icon name="person" size={16} className="flex-none" />{personal}</div>}
         {!phone && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}
       </div>
-      <div className="relative flex flex-none flex-col items-end gap-1.5 text-right">
+      <div className="relative flex flex-none flex-col items-end gap-0.75 text-right">
         <div data-routine-status className={cn('flex items-center gap-1.5 text-sm font-semibold', status === 'On' ? 'text-foreground' : 'text-muted-foreground')}>
           <Dot className={status === 'On' ? 'bg-success' : 'bg-fill-strong'} />{status}
         </div>
@@ -293,7 +293,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton icon="more_horiz" label={`Actions for ${item.r.name}`} tip={false} size={18} className={cn(phone && TAP)} />
+        <IconButton icon="more_horiz" label={`Actions for ${item.r.name}`} tip={false} size={18} className={phone ? TAP : '-mt-1 -mr-1.75'} />
       </DropdownMenuTrigger>
       <MenuContent align="end" collisionPadding={16} aria-label="Routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
         {items.map(([icon, t, go, disabled]) => (

@@ -1,7 +1,7 @@
 // Pure selectors: agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, RoutineHistoryRun, RoutineRunOutcome, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, type Display } from '../lib/format'
+import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, fmtWeekdayAt, majorOf, moneyOf, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
@@ -806,7 +806,7 @@ export function fillActivity(ctx: Ctx) {
 export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string; chatId?: string }
 
 /**
- * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today, 6:00 AM" or "Fri, Nov 13,
+ * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today at 6:00 AM" or "Fri, Nov 13 at
  * 6:00 AM", and the result. A Run now reads "Run now. <Result>", or plain "Run now" while it runs.
  */
 export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number): RoutineRunLine[] {
@@ -816,7 +816,7 @@ export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number)
     // A Run now with no result of its own ("It finished", the words for a run with nothing to report) reads plain "Run now".
     const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now. ${cap1(x.result)}`
     return {
-      key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today, ${t}` : `${fmtWeekday(x.at, d0)}, ${t}`, text, outcome: x.outcome,
+      key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today at ${t}` : fmtWeekdayAt(x.at, d0), text, outcome: x.outcome,
       ...(x.trace ? { trace: x.trace } : {}), ...(x.chatId ? { chatId: x.chatId } : {}),
     }
   })

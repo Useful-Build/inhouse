@@ -11,7 +11,7 @@ import type { TurnFile } from '../../shared/contract/runs'
 import { cap1, checkOffValue, checkReads, userName } from '../state/derive'
 import type { CheckRead } from '../state/derive'
 import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
-import { fmtNextRun } from '../lib/format'
+import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { useChanged } from '../state/store-hooks'
@@ -122,13 +122,13 @@ function RoutinePanel({ routineId, phone, preview, onClosePreview, heading, menu
           !phone && (wide ? 'w-run-panel-wide' : 'w-problem-panel'))}>
         {wide && <RunFilePreview file={preview} onClose={onClosePreview} />}
         <div className={cn('flex min-h-0 flex-col', wide ? 'w-problem-panel flex-none' : 'min-w-0 flex-1')}>
-          <div className="flex items-center gap-2 pt-3.5 pr-3.5 pl-6 text-xs text-muted-foreground">
+          <div className={cn('flex items-center gap-2 text-xs text-muted-foreground', phone ? 'pt-3.5 pr-3.5 pl-6' : 'px-6.5 pt-5.5')}>
             <Icon name="event_repeat" size={16} />Routine
             <div className="flex-1" />
             {menu}
             <IconButton icon="close" label="Close" tip={false} onClick={() => closeRoutine()} className={cn(phone && TAP)} />
           </div>
-          <div className="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-6">
+          <div className={cn('min-h-0 flex-1 overflow-auto pt-3', phone ? 'px-6 pb-6' : 'px-6.5 pb-7')}>
             {children}
           </div>
         </div>
@@ -165,7 +165,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
   const me = userName(ctx)
   const personal = personalSheetLine(r, me)
   const heading = useSheetHeading(chatId)
-  const next = !on ? "Off. It won't run until you turn it on." : paused ? 'Paused with your Inhouse agent' : fmtNextRun(r.next, display())
+  const next = !on ? "Off. It won't run until you turn it on." : paused ? 'Paused with your Inhouse agent' : `Next ${fmtWeekdayAt(r.next, display())}`
   const stepsOf = (l: { trace?: string }) => (l.trace && traceOf(l.trace) ? l.trace : undefined)
   // The steps window opens once the sheet has closed, so the address's move doesn't close it again.
   const steps = (trace: string) => closeRoutine(() => openTrace(trace))
@@ -195,12 +195,12 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
             <SheetTitle ref={heading} tabIndex={-1} className="text-2xl leading-heading font-semibold tracking-heading outline-none">{r.name}</SheetTitle>
             {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
           </div>
-          {r.what !== '' && <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>}
+          {r.what !== '' && <p className="mt-2 text-md leading-note text-pretty text-foreground-3">{r.what}</p>}
 
           <div className="mt-5.5 rounded-2xl border border-border bg-card px-5 py-4.5">
             <div className="flex items-center gap-3.5">
               <div className="min-w-0 flex-1">
-                <div className="text-lg font-semibold tracking-card">{scheduleChip(r)}</div>
+                <div className="text-routine-when font-semibold tracking-card">{scheduleChip(r)}</div>
                 <div className="mt-1 text-sm text-muted-foreground">{next}</div>
               </div>
               {/* The same switch as the routine's row (the `r:<id>` toggle), never moved by the agent's pause; the server says who may switch it (`canManage`). */}
@@ -261,7 +261,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
           {r.by && (
             <>
               <h3 className="mt-7 mb-1.5 text-sm font-semibold">Made By</h3>
-              <p className="text-base text-foreground-2">{r.by === me ? 'You' : r.by}</p>
+              <p className="text-md text-foreground-2">{r.by === me ? 'You' : r.by}</p>
             </>
           )}
         </>
@@ -335,7 +335,7 @@ function RunLine({ l, first, name, open, trace, onOpen, onToggle, onSteps }: {
   const [icon, tone] = iconOf(l)
   const body = (
     <>
-      <Icon name={icon} size={18} weight={400} className={cn('flex-none', tone)} />
+      <Icon name={icon} size={18} className={cn('flex-none', tone)} />
       <div className="min-w-0 flex-1">
         <div className="font-medium tabular-nums">{l.when}</div>
         <div className={cn('mt-0.5 text-sm text-pretty', l.outcome === 'failed' && l.kind === 'plain' ? 'text-warning-text' : l.kind === 'waiting' ? 'text-brand-text' : 'text-muted-foreground')}>{outcomeOf(l.text, name)}</div>

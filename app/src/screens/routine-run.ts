@@ -4,7 +4,7 @@ import type { MessagePart, RoutineRunOutcome, StoredMessage } from '../agent/typ
 import { isRunReportId } from '../../shared/run-report-id'
 import { turnLayout } from './chat/bubbles'
 
-/** How the run ended, as the run's header says it: "Today, 6:00 AM. Finished". */
+/** How the run ended, as the run's header says it: "Today at 6:00 AM. Finished". */
 export const RUN_OUTCOME: Record<RoutineRunOutcome, string> = { done: 'Finished', failed: 'Stopped before it finished', skipped: 'Skipped', running: 'Running' }
 
 /**

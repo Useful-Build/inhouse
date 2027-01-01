@@ -19,8 +19,8 @@ describe('routineRunLines', () => {
     const lines = routineRunLines([run(today, { trace: 'r_a' }), run(friday, { outcome: 'failed', result: 'It stopped before it finished' })], NOW)
     const d = display()
     expect(lines.map(l => [l.when, l.text, l.outcome, l.trace])).toEqual([
-      [`Today, ${fmtTime(at(today), d)}`, 'Found 3 things', 'done', 'r_a'],
-      [`${fmtWeekday(at(friday), d)}, ${fmtTime(at(friday), d)}`, 'It stopped before it finished', 'failed', undefined],
+      [`Today at ${fmtTime(at(today), d)}`, 'Found 3 things', 'done', 'r_a'],
+      [`${fmtWeekday(at(friday), d)} at ${fmtTime(at(friday), d)}`, 'It stopped before it finished', 'failed', undefined],
     ])
   })
 

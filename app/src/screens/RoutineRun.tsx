@@ -131,7 +131,7 @@ function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: s
   if (cards.length === 0) return null
   return (
     <section aria-labelledby={id} className="mt-7">
-      <div className="flex items-baseline gap-3 px-0.5">
+      <div className="flex items-baseline gap-3">
         <h3 id={id} className="flex-1 text-sm font-medium text-muted-foreground">{title}</h3>
         <span className="text-sm text-muted-foreground">{note}</span>
       </div>
@@ -214,7 +214,8 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
         </div>
       )}
 
-      <div className="mt-5 border-t border-divider pt-5">
+      {/* The report takes the placeholder's place as a new box: as one box, the chips that come with it would push it down. */}
+      <div key={page === undefined ? 'loading' : 'read'} className="mt-5 border-t border-divider pt-5">
         {page === 'failed' ? (
           <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-foreground-3">
             {"Couldn't load this run."}
@@ -251,7 +252,7 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
 
             {files.length + drafts.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
-                <div className="flex items-baseline gap-3 px-0.5">
+                <div className="flex items-baseline gap-3">
                   <h3 id="run-files" className="flex-1 text-sm font-medium text-muted-foreground">Saved Files</h3>
                   <span className="text-sm text-muted-foreground">In Library</span>
                 </div>
@@ -278,7 +279,8 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
         {quote && <Button size="lg" className={tap} onClick={() => onAsk(quote)}><Icon name="chat_bubble" size={17} />Ask about this</Button>}
         {onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
       </div>
-      <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>
+      {/* Held until the report's height is known, or it would jump as the report lands. */}
+      {page !== undefined && <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>}
     </>
   )
 }

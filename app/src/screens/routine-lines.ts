@@ -202,7 +202,7 @@ export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow
   return out.map(({ at: _at, ...r }: RunRow & { at?: Instant }) => r)
 }
 
-/** A run report's meta line: "Today, 7:30 AM. Finished. Took 3 min". */
+/** A run report's meta line: "Today at 7:30 AM. Finished. Took 3 min". */
 export const runMeta = (line: Pick<RunRow, 'when' | 'outcome' | 'durationMs'>): string =>
   [line.when, RUN_OUTCOME[line.outcome], ...(line.durationMs !== undefined && line.outcome !== 'running' ? [tookWords(line.durationMs)] : [])].join('. ')
 

@@ -89,7 +89,7 @@ Routines: details and actions
   Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
             "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
             personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last Runs"
-            (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
+            (`data-run-line`: an icon, "Today at <time>" or "<weekday>, <date> at <time>", one plain line, Steps when the
             run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made By
   Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
             run until you turn it on." when off (paused or at the cap too, and the row's next run says "Off") and agrees with the row's status; while the agent is paused the switch
@@ -258,7 +258,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
             parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box under "In Library", one compact row each: icon, name,
             "Excel sheet, 3 sheets, 24 KB" and one "Open"; a picture or a video opens in its own window over the sheet, with
-            Download there; a document opens `data-run-preview` beside the run, the sheet widening from 540 to 940px,
+            Download there; a document opens `data-run-preview` beside the run, the sheet widening from 560 to 960px,
             with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
@@ -336,7 +336,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             can read neither the open question nor how it ended); a run's saved picture or video opens large
             above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
             shape), and Escape, Close or a click outside closes only that window and returns focus to its
-            Open button; a document's Open shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
+            Open button; a document's Open shows `data-run-preview` beside the run and widens the sheet from 560 to 960px; the preview's widening takes
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run

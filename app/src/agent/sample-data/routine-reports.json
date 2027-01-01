@@ -84,7 +84,7 @@
       "text": "Every Amazon payout since the last check matched what Xero expected, to the cent. Nothing to do."
     },
     "rc_weekly-numbers-report-0": {
-      "text": "Sales rose 6.2% to **$61,840** on 1,284 orders. Refunds more than doubled, from 14 to 31, and most of them are one jacket.\n\n```chart\ntype: bar\ntitle: Every day beat last week\nsubtitle: Revenue by day, Nov 7 to 13\nunit: USD\nsource: Shopify, Nov 7 to 13\nday,This week,Last week\nSat,7900,7600\nSun,8250,7940\nMon,8640,8150\nTue,8710,8230\nWed,9020,8480\nThu,9480,8800\nFri,9840,9010\n```",
+      "text": "Sales rose 6.2% to **$61,840** on 1,284 orders. Refunds more than doubled, from 14 to 31, and most of them are one jacket.\n\n```chart\ntype: bar\ntitle: Every day beat last week\nsubtitle: Revenue by day, Nov 7 to 13\nunit: USD\nsource: Shopify, Nov 7 to 13\ncolors: Last week=grey\nday,This week,Last week\nSat,7900,7600\nSun,8250,7940\nMon,8640,8150\nTue,8710,8230\nWed,9020,8480\nThu,9480,8800\nFri,9840,9010\n```",
       "files": [
         "f_demoRefundsByProduct01",
         "f_demoWeeklyDashboard001",

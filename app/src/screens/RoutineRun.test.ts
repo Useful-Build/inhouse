@@ -53,7 +53,7 @@ const prompt: StoredMessage = { id: 'u0', role: 'user', text: 'Compare each payo
 /** A row between two of the run's turns. */
 const between = (pos: number): StoredMessage => ({ id: `e${pos}`, role: 'event', text: '', ...where(pos) })
 const page = (messages: StoredMessage[], nextCursor: string | null = null): RoutineRunChat => ({ messages, files: [], nextCursor })
-const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, kind: 'plain' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
+const LINE = { key: 'k', when: 'Today at 6:00 AM', text: 'Found a gap', outcome: 'done' as const, kind: 'plain' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -78,7 +78,7 @@ describe('RoutineRun', () => {
     fake.routineRunChat.mockResolvedValue(page([said(4, 'It can be claimed back.'), between(3), said(2, 'The payout is $1,240 short.'), said(1, 'Plain JS needed.'), prompt]))
     await show()
     expect(fake.routineRunChat).toHaveBeenCalledWith('rt_a', LINE.chatId)
-    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM. Finished')
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today at 6:00 AM. Finished')
     expect(report()).toEqual(['The payout is $1,240 short.', 'It can be claimed back.'])
     expect(host.textContent).not.toContain('Compare each payout with Xero')
     expect(host.textContent).not.toContain('Plain JS')
@@ -86,6 +86,19 @@ describe('RoutineRun', () => {
 
     act(() => button('Ask about this')!.click())
     expect(asked).toEqual(['The payout is $1,240 short.\n\nIt can be claimed back.'])
+  })
+
+  test('while the run is read only its placeholder shows, in a box of its own the report never moves', async () => {
+    let answer: (p: RoutineRunChat) => void = () => {}
+    fake.routineRunChat.mockImplementation(() => new Promise(r => { answer = r }))
+    await show()
+    const waiting = host.querySelector('[data-run-loading]')!.parentElement!
+    expect(host.textContent).not.toContain('Your team can read this run.')
+    answer(page([said(1, 'All matched.')]))
+    await flush()
+    expect(report()).toEqual(['All matched.'])
+    expect(waiting.isConnected).toBe(false)
+    expect(host.textContent).toContain('Your team can read this run.')
   })
 
   test('a run that wrote nothing says so and offers no Ask about this', async () => {
@@ -147,7 +160,7 @@ describe('RoutineRun: files and approvals', () => {
       preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
     })))
     await flush()
-    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM. Finished. Took 3 min')
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today at 6:00 AM. Finished. Took 3 min')
     expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Saved 1 file'])
     const file = host.querySelector('[data-run-file]')!
     expect([...file.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open Reorder list.csv'])
