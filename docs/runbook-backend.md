@@ -352,8 +352,8 @@ Today and in the reorder plan, and nothing says so.
 writes to the live database: it builds a new one, and a switch at the end points the deployment at it.
 
 **What works today.** The house has a drill for steps 2 to 5. A brand has none: stop and ask the orchestrator. The switch
-(step 6) isn't automated for either. No restore has been run on a deployment yet: the Rehearsal record below is blank until
-one is.
+(step 6) isn't automated for either. The house drill ran and passed on 2027-01-01 (see the
+Rehearsal record below).
 
 **Which restore is this?**
 
@@ -705,7 +705,7 @@ list with the owner, delete the copy and do the second run again.
 | `live_not_lost` | `checkBeforeSwitch` got `unreadable`, but this restore read the live database. Pass the live database |
 | `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Do a normal restore from step 1 |
 
-**Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Backup id: ___ Result: ___
+**Rehearsal record.** Date: 2027-01-01 Deployment: house Who: the ship loop's agent (dispatched `house-restore-drill`) Backup id: 20270101T013000000Z-30190b06 Result: steps 2 to 5 passed on that night's backup; the switch (step 6) and the lost-database path were not rehearsed.
 
 ## Teardown
 

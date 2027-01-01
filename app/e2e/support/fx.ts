@@ -22,6 +22,8 @@ export type DemoSwitches = {
   animateMark?: boolean
   /** A brand other than the sample one: its name, and whether the sample's Slack channel shows. */
   brand?: { brandName: string; channels: boolean }
+  /** This month's whole spend on its first day, so the Usage chart has one day of data. */
+  oneDayMonth?: true
   /** An extra, oldest chat of this many question-and-answer turns, at `#/chats/long-thread` (1 to 1000). */
   longChat?: number
   /** How many messages each of the long chat's answers is (1 to 5; default 1), so its pages can start part way into a turn. */

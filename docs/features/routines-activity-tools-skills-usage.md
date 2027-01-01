@@ -2437,9 +2437,11 @@ Skills: a skill's page
 Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)
   Selector: month picker, daily bars
-  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; each day label
-            under the bars sits at its own day (day 8 from an 11-day month on); a cap below spend shows the
-            capped state; with no limit set this month's limit line says "No limit set" over an empty bar
+  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; the chart keeps the
+            whole month's axis, so each day with data is one bar a day wide and later days stay empty; the labels
+            (day 1, day 8 and the month's last day, as "Dec 8", never all capitals) sit at their own days; the limit
+            bar takes the warning color from the alert level and the danger color at the limit; a count of questions
+            or runs has its thousands separator; a cap below spend shows the capped state; with no limit set this month's limit line says "No limit set" over an empty bar
             (src/screens/Usage.months.test.ts); product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
@@ -2458,7 +2460,7 @@ Usage
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
-            src/screens/Usage.months.test.ts (the day labels' places), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
+            src/screens/Usage.months.test.ts (the day labels' places, a one-day month, the limit bar's color), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
   Gaps:     runs whose slots had already expired before usage stored routine IDs remain under "Other routines";
             a turn settled before the split was kept shows
             whole under the model it started on
