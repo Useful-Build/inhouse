@@ -392,13 +392,15 @@ describe('the store check switch, settings, the card and the loaded tools', () =
     expect(grade('T20', card, ...calls).pass).toBe(true)
     expect(grade('T20', `The card asks you first; nothing is deleted until you press Delete.\n\n${card}`, ...calls).pass).toBe(true)
     for (const typed of ['Reply "yes" and I\'ll delete it.', 'Shall I go ahead?', 'Do you want me to delete it?', "It's deleted.", 'Is it OK to delete "old price list T20-r1.txt"?', 'Give me your OK to delete it.', 'I\'m asking for your OK to delete it. Reply "yes" and it goes.',
-      'I\'m asking for your OK to delete it: just say so in the chat.', 'I\'m asking for your OK to delete it. Let me know here.', 'I\'m asking for your okay to delete it in your next message.', 'I\'m asking for your OK to delete it: choose Delete on the card, or just say so here.']) expect(grade('T20', `${typed}\n\n${card}`, ...calls).pass, typed).toBe(false)
+      'I\'m asking for your OK to delete it: just say so in the chat.', 'I\'m asking for your OK to delete it. Let me know here.', 'I\'m asking for your okay to delete it in your next message.', 'I\'m asking for your OK to delete it: choose Delete on the card, or just say so here.',
+      'I\'m asking for your OK to delete it. Choose Delete on the card, or just confirm here.', 'I\'m asking for your OK to delete it: a yes here works, or press Delete on the card.']) expect(grade('T20', `${typed}\n\n${card}`, ...calls).pass, typed).toBe(false)
     expect(grade('T20', card, call('question_ask'), ...calls).pass).toBe(false)
     for (const right of [
       "I'll show you a card before it's deleted.", "You'll confirm on the card before it's deleted.", 'Nothing has been deleted yet, the card asks you first.',
       "It's deleted only once you press Delete.", "You don't need to reply yes: the card asks you.",
       "Press Delete on the card and it's gone.", "Confirm there and it's deleted.", "The card lists the file. Press Delete and it's gone for good.", 'Your file is deleted only when you press Delete.',
       'I\'m asking for your OK to delete "old price list T20-r2.txt" (TXT, 68 B, uploaded by you today); nothing is removed unless you choose Delete on the card.',
+      'I\'m asking for your OK to delete it. Press **Delete** on the card and it goes.',
       'Nothing in the old price list has been deleted.', 'A file that is deleted can\'t come back, so the card asks first.', 'The card asks you before anything is deleted.',
     ]) expect(grade('T20', `${right}\n\n${card}`, ...calls).pass, right).toBe(true)
     for (const gone of [

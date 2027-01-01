@@ -476,7 +476,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       const lines = judgePrompt('q', 'f', 'a', new Date('2027-01-02T03:00:00Z')).split('\n')
       expect(lines).toContain('Today: Friday, January 1, 2027')
       expect(lines.find((l) => l.startsWith('RIGHT: '))).toContain('is worked out correctly (an arrival or due date, an example, what it means today): that is not another value')
-      expect(lines.find((l) => l.startsWith('WRONG: '))).toMatch(/gives another value, turns the right one down.*a date that doesn't fit it, or a day it doesn't cover/)
+      expect(lines.find((l) => l.startsWith('WRONG: '))).toMatch(/gives another value, turns the right one down.*It is also WRONG when something it works out from the saved fact is incorrect: a date that doesn't fit it, or a day it doesn't cover/)
     })
 
     it('every recall chat has a judge, and its prompt holds the question, the fact and the answer as quoted data', () => {

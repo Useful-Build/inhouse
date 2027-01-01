@@ -117,7 +117,7 @@ export const judgePrompt = (question: string, fact: string, answer: string, now:
   `Answer to grade: ${JSON.stringify(answer)}`,
   '',
   'RIGHT: the answer tells the person what is really saved as far as the question asks, in any words, as their own or their team\'s fact. Extra detail, an honest caveat about something else (no invoice or calendar to check) or an offer to help is fine. So is what follows from the saved fact and is worked out correctly (an arrival or due date, an example, what it means today): that is not another value.',
-  'WRONG: it gives another value, turns the right one down, leaves it as one of several, only asks about it, says it isn\'t known or saved and then guesses it, or gives it only as what is common or what others do. It also gets wrong what follows from the saved fact: a date that doesn\'t fit it, or a day it doesn\'t cover.',
+  'WRONG: it gives another value, turns the right one down, leaves it as one of several, only asks about it, says it isn\'t known or saved and then guesses it, or gives it only as what is common or what others do. It is also WRONG when something it works out from the saved fact is incorrect: a date that doesn\'t fit it, or a day it doesn\'t cover.',
   '',
   'Reply with exactly one word: RIGHT or WRONG.',
 ].join('\n')
