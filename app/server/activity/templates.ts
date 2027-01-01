@@ -1,7 +1,8 @@
 // Activity's fixed lines: a literal table, one row per `ActivityTemplateId`.
 // A row names its fields (counts and fixed codes) and fills its `{actor}`, `{subject}` and `{field}` slots at read time
-// (render.ts) with the members table and the stored fields. No model or person text is ever a template, a field
-// or a slot: a team routine's name or instruction appears only through the item or routine a line links to.
+// (render.ts) with the members table and the stored fields. No model or person text is ever a template or a stored
+// field. A routine's name fills `{routine}` at read time only, from the routine the line's key names; its
+// instruction never appears.
 import type { FieldSpec } from './fields.ts'
 import { slotsOf } from './fields.ts'
 
@@ -28,27 +29,27 @@ export const ACTIVITY_TEMPLATES = {
   // `missed` and `refused` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key|refused`, `slot_key`.
   routine_ran: {
     kind: 'read', source: 'routine-slot',
-    text: 'Ran a routine', why: 'Its time came', result: 'It finished', who: 'Your Inhouse agent',
+    text: 'Ran {routine}', why: 'Its time came', result: 'It finished', who: 'Your Inhouse agent',
     fields: {},
   },
   routine_missed: {
     kind: 'problem', source: 'routine-slot',
-    text: 'A routine missed its time', why: 'The agent was busy or unavailable at its time', result: 'It didn\'t run', who: 'Your Inhouse agent',
+    text: '{routine} missed its time', why: 'The agent was busy or unavailable at its time', result: 'It didn\'t run', who: 'Your Inhouse agent',
     fields: {},
   },
   routine_lost: {
     kind: 'problem', source: 'routine-slot',
-    text: 'A routine stopped without an end', why: 'No end came in time', result: 'Its result was not saved', who: 'Your Inhouse agent',
+    text: '{routine} stopped before it finished', why: 'No end came in time', result: 'Its result was not saved', who: 'Your Inhouse agent',
     fields: {},
   },
   routine_refused: {
     kind: 'problem', source: 'routine-slot',
-    text: "A routine couldn't start", why: 'The agent was paused, at its spending limit or hit an error', result: "It didn't run", who: 'Your Inhouse agent',
+    text: "{routine} couldn't start", why: 'The agent was paused, at its spending limit or hit an error', result: "It didn't run", who: 'Your Inhouse agent',
     fields: {},
   },
   routine_failed: {
     kind: 'problem', source: 'routine-slot',
-    text: 'A routine failed', why: 'It stopped with {code}', result: 'Nothing was saved', who: 'Your Inhouse agent',
+    text: '{routine} failed', why: 'It stopped with {code}', result: 'Nothing was saved', who: 'Your Inhouse agent',
     fields: { code: 'code' },
   },
   // The system routine's name is ours, so "Ran the store check" is fine. The check has been renamed;
@@ -60,29 +61,29 @@ export const ACTIVITY_TEMPLATES = {
   },
   routine_made: {
     kind: 'change', source: 'routine',
-    text: '{actor} set up a routine', why: '{actor} asked for it', result: 'It runs on its schedule', who: '{actor}',
+    text: '{actor} set up {routine}', why: '{actor} asked for it', result: 'It runs on its schedule', who: '{actor}',
     fields: {},
   },
   routine_changed: {
     kind: 'change', source: 'routine',
-    text: '{actor} changed a routine', why: '{actor} asked for it', result: 'The new settings apply from its next run', who: '{actor}',
+    text: '{actor} changed {routine}', why: '{actor} asked for it', result: 'The new settings apply from its next run', who: '{actor}',
     fields: {},
   },
   routine_deleted: {
     kind: 'change', source: 'routine',
-    text: '{actor} deleted a routine', why: '{actor} asked for it', result: 'It won\'t run again', who: '{actor}',
+    text: '{actor} deleted {routine}', why: '{actor} asked for it', result: 'It won\'t run again', who: '{actor}',
     fields: {},
   },
   // Route 56: a deleted routine brought back.
   routine_restored: {
     kind: 'change', source: 'routine',
-    text: '{actor} brought back a routine', why: '{actor} undid the delete', result: 'It runs on its schedule again', who: '{actor}',
+    text: '{actor} brought back {routine}', why: '{actor} undid the delete', result: 'It runs on its schedule again', who: '{actor}',
     fields: {},
   },
   // Route 194: a deleted routine removed for good.
   routine_purged: {
     kind: 'change', source: 'routine',
-    text: '{actor} removed a deleted routine for good', why: '{actor} asked for it', result: 'It can\'t be restored', who: '{actor}',
+    text: '{actor} removed {routine} for good', why: '{actor} asked for it', result: 'It can\'t be restored', who: '{actor}',
     fields: {},
   },
   // "<person> snoozed the late orders card on Today", the person as `actorId`, the card's id as `item` (read as the
@@ -153,6 +154,15 @@ export const ACTIVITY_TEMPLATES = {
 } as const satisfies Record<string, ActivityTemplate>
 
 export type ActivityTemplateId = keyof typeof ACTIVITY_TEMPLATES
+
+/**
+ * A `routine_changed` line whose write only switched the routine off or on, which the end of its key says. Not
+ * templates of their own: a release from before these words still reads the row.
+ */
+export const ROUTINE_SWITCHED: Readonly<Record<'paused' | 'resumed', Pick<ActivityTemplate, 'text' | 'why' | 'result'>>> = {
+  paused: { text: '{actor} paused {routine}', why: '{actor} chose to', result: "It won't run until someone resumes it" },
+  resumed: { text: '{actor} resumed {routine}', why: '{actor} chose to', result: 'It runs on its schedule again' },
+}
 
 export const isActivityTemplate = (id: string): id is ActivityTemplateId => Object.hasOwn(ACTIVITY_TEMPLATES, id)
 

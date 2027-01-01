@@ -74,7 +74,7 @@ Routines: runs that miss their time
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
             its end is still to run (after 8 days it is, whatever is due);
-            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            Activity has a line for each, a refused one included ("<routine> couldn't start", with why); the routine's row leads with
             it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
@@ -460,6 +460,11 @@ Activity: log
             ("The spending limit was reached", "No monthly spending limit is set" when nobody set one, "Shopify isn't
             connected"), never its stored code; "Something went wrong
             partway" stands for faults and for a reason this version doesn't know.
+            In the product, a routine's line names the routine at read time, deleted ones too ("Ran Weekly numbers",
+            "Weekly numbers failed", "Dana Kim deleted Weekly numbers"; "a routine" only when no row holds it), never
+            its id. A change that only switched it off or on reads "Dana Kim paused Weekly numbers" or "... resumed
+            ...", and a line for a run that couldn't start says why ("Inhouse was paused", "The spending limit was
+            reached").
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
@@ -480,7 +485,8 @@ Activity: log
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
             src/ui/show-more.test.ts (Load more's focus and note), src/screens/Activity.test.ts (a failed read and its Retry),
-            src/state/derive.activity.test.ts (a failure's words)
+            src/state/derive.activity.test.ts (a failure's words),
+            server/routines/store.test.ts (a routine's name, paused, resumed and a refused run's reason)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent

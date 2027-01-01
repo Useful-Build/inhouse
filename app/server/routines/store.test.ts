@@ -6,6 +6,9 @@ import fc from 'fast-check'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { allRoutines, createRoutine, deleteRoutine, purgeRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
 import type { SlotState } from './rows.ts'
+import { renderLine } from '../activity/render.ts'
+import { activityReader } from '../activity/read.ts'
+import { recordActivity } from '../activity/store.ts'
 import { MIN, addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setZone } from './test-kit.ts'
 import { MAX_TEAM_ROUTINES, ROUTINE_RUN_OUTCOMES } from '../../shared/contract/keys.ts'
 
@@ -69,6 +72,54 @@ describe('a write and its Activity line, in one batch', () => {
     expect(d).toMatchObject({ ok: { rev: 3 } })
     expect((await lines(id)).map(l => [l.template, l.source_key])).toEqual([['routine_made', `${id}|created`], ['routine_changed', `${id}|rev2`], ['routine_deleted', `${id}|rev3`]])
     expect(await audits(id)).toEqual(['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted'])
+  })
+
+  /** The page's words for a routine's lines, oldest first. */
+  const words = async (id: string) => {
+    const { rows, names, items } = await activityReader({ db }).page({ limit: 100, before: null })
+    return rows.filter(r => r.source_key.includes(id)).reverse().map(r => renderLine(r, names, items))
+  }
+
+  it('Activity names the routine, deleted too, and a switch reads paused or resumed', async () => {
+    const made = await createRoutine(db, NEW, by(ALEX), null)
+    if (!('ok' in made)) throw new Error('not made')
+    const id = made.ok.id
+    await updateRoutine(db, id, 1, { enabled: false }, { ...by(ALEX), nowMs: NOW + 1 })
+    await updateRoutine(db, id, 2, { enabled: true }, { ...by(ALEX), nowMs: NOW + 2 })
+    await updateRoutine(db, id, 3, { hour: 8, enabled: false }, { ...by(ALEX), nowMs: NOW + 3 })
+    await deleteRoutine(db, id, 4, { ...by(ALEX), nowMs: NOW + 4 })
+    const got = await words(id)
+    const who = got[0]!.who
+    expect(got.map(l => l.text)).toEqual(['set up Stock', 'paused Stock', 'resumed Stock', 'changed Stock', 'deleted Stock'].map(t => `${who} ${t}`))
+    expect(got[1]).toMatchObject({ why: `${who} chose to`, result: "It won't run until someone resumes it" })
+  })
+
+  it("a run's line names its routine, a Run now's too, and a refused one says why", async () => {
+    const { id } = await insertRoutine(routine({ name: 'Weekly numbers', creator_id: ALEX, checked_until_ms: NOW }))
+    const { slot_key: key } = await insertSlot({ routine_id: id, local_date: '2026-06-01', claimed_at_ms: NOW, state: 'refused', reason: 'cap_reached' })
+    await db.batch([
+      recordActivity(db, { template: 'routine_refused', fields: {}, atMs: NOW + 1 }, { source: 'routine-slot', key: `${key}|refused` }),
+      recordActivity(db, { template: 'routine_failed', fields: { code: 'timeout' }, atMs: NOW + 2 }, { source: 'routine-slot', key: `now|${id}|clientkey1` }),
+    ])
+    expect((await words(id)).map(l => [l.text, l.why])).toEqual([
+      ["Weekly numbers couldn't start", 'It stopped with cap_reached'],
+      ['Weekly numbers failed', 'It stopped with timeout'],
+    ])
+  })
+
+  it("the first store check's line names it", async () => {
+    const { id } = await insertRoutine(routine({ id: 'routine-first-check-test', name: 'Store check', creator_id: ALEX, checked_until_ms: NOW }))
+    await db.batch([recordActivity(db, { template: 'routine_failed', fields: { code: 'timeout' }, atMs: NOW }, { source: 'routine-slot', key: `first|${id}|1780000000000` })])
+    expect((await words(id)).map(l => l.text)).toEqual(['Store check failed'])
+  })
+
+  it('a refusal the client has no words for keeps the line\'s own reason', async () => {
+    const { id } = await insertRoutine(routine({ name: 'Weekly numbers', creator_id: ALEX, checked_until_ms: NOW }))
+    for (const [i, reason] of ['internal', 'forbidden', 'invalid', 'conflict'].entries()) {
+      const { slot_key } = await insertSlot({ routine_id: id, local_date: '2026-06-01', claimed_at_ms: NOW + i, state: 'refused', reason })
+      await db.batch([recordActivity(db, { template: 'routine_refused', fields: {}, atMs: NOW + i }, { source: 'routine-slot', key: `${slot_key}|refused` })])
+    }
+    expect((await words(id)).map(l => l.why)).toEqual(Array(4).fill('The agent was paused, at its spending limit or hit an error'))
   })
 
   it('a failed update or delete batch leaves neither the change, the audit line nor the Activity line', async () => {
