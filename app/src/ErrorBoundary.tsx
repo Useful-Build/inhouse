@@ -1,13 +1,14 @@
-import { Component } from 'react'
+import { Component, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { demo as demoControls } from './agent'
+import { agent, demo as demoControls } from './agent'
+import { hasHeldFiles } from './state/pending-files'
 import { useUi } from './state/store'
 import { SUPPORT_LINE } from '../shared/support-contact'
 import { Button } from './ui'
 import { hashBar } from './shell/hash-bar'
 import { demoCrash, reportError } from './report-error'
 
-/** Last line of defence: a short message and a way out, instead of a white screen. Reload keeps every change. */
+/** Last line of defence: a short message and a way out, instead of a white screen. Reload keeps every change but an attached file. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
@@ -35,7 +36,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     return (
       <div role="alert" className="box-border flex min-h-dvh flex-col items-center justify-center gap-1.5 bg-background p-6 text-center">
         <h1 className="text-2xl font-medium tracking-heading">Something went wrong.</h1>
-        <p className="max-w-90 text-base text-foreground-3">Reload to carry on. Your changes are kept.</p>
+        <p className="max-w-90 text-base text-foreground-3">Reload to carry on. {keptWords()}</p>
         <div className="mt-3.5 flex flex-wrap justify-center gap-2">
           <Button onClick={this.reload} size="lg">Reload</Button>
           {demo && <Button variant="ghost" onClick={this.reset} size="lg">Reset demo</Button>}
@@ -44,6 +45,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       </div>
     )
   }
+}
+
+/** What a reload keeps. The saved session holds no file, so an attached one is lost. */
+const keptWords = () => (hasHeldFiles() ? "Your other changes are kept, but an attached file won't be." : 'Your changes are kept.')
+
+/** A failed page file: only a reload fixes it, and offline that has to wait. */
+function ChunkMessage() {
+  const offline = useSyncExternalStore(agent.subscribe, agent.offline)
+  return <>This page didn't load. {offline ? "You're offline, so reload once you're back online." : 'The rest of the app still works.'} {keptWords()}</>
 }
 
 /** Throws while rendering, for the E2E specs only: `?demo&crash=screen`. */
@@ -83,7 +93,9 @@ export class RouteBoundary extends Component<{ children: ReactNode; name: string
     return (
       <div role="alert" className="flex flex-col items-center gap-1.5 px-6 py-16 text-center">
         <h2 className="text-2xl font-medium tracking-heading">Something went wrong.</h2>
-        <p className="max-w-90 text-base text-foreground-3">This page didn't load. The rest of the app still works, and your changes are kept.</p>
+        <p className="max-w-90 text-base text-foreground-3">
+          {this.state.chunk ? <ChunkMessage /> : "This page didn't load. The rest of the app still works, and your changes are kept."}
+        </p>
         <div className="mt-3.5 flex flex-wrap justify-center gap-2">
           {this.state.chunk
             ? <Button onClick={() => location.reload()} size="lg">Reload</Button>
