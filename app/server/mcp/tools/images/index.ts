@@ -262,7 +262,7 @@ export const showImages: ToolHandler = tool({
     if ('refused' in r) return choiceRefused(r)
     const one = r.results.length === 1
     return answer(
-      `The person sees ${one ? 'this picture' : `these ${r.results.length} pictures, in this order,`} as your ${one ? 'result' : 'results'}${r.drafts === 0 ? '' : `. The ${r.drafts === 1 ? 'other one is kept as a draft' : `other ${r.drafts} are kept as drafts`} they can open`}. Any other picture you saved in outputs/ shows after ${one ? 'it' : 'them'}: delete the ones you aren't delivering. Then write your answer, and don't link or list the files. If you still make or change a picture, call show_images again with the whole list.`,
+      `The person sees ${one ? 'this picture' : `these ${r.results.length} pictures, in this order,`} as your ${one ? 'result' : 'results'}${r.drafts === 0 ? '' : `. The ${r.drafts === 1 ? 'other one is kept as a draft' : `other ${r.drafts} are kept as drafts`} they can open`}. Any other picture you saved in outputs/ in this answer shows after ${one ? 'it' : 'them'}: delete the ones you aren't delivering. Then write your answer, and don't link or list the files. If you still make or change a picture, call show_images again with the whole list.`,
       { results: r.results.map(f => ({ file_id: f.id, name: f.name })), drafts: r.drafts },
     )
   },

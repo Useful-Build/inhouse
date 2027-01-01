@@ -342,7 +342,7 @@ describe('show_images', () => {
     const r = await d.call({ images: ['outputs/final-2.png', REF] })
     expect(d.asked).toEqual([{ scope: SCOPE, images: ['outputs/final-2.png', REF] }])
     expect(dataOf(r)).toEqual({ results: [{ file_id: 'f_2', name: 'final-2.png' }, { file_id: 'f_1', name: 'final-1.png' }], drafts: 3 })
-    expect(r.content[0]!.text).toMatch(/^The person sees these 2 pictures, in this order, as your results\. The other 3 are kept as drafts they can open\. Any other picture you saved in outputs\/ shows after them: delete the ones you aren't delivering\. Then write your answer/)
+    expect(r.content[0]!.text).toMatch(/^The person sees these 2 pictures, in this order, as your results\. The other 3 are kept as drafts they can open\. Any other picture you saved in outputs\/ in this answer shows after them: delete the ones you aren't delivering\. Then write your answer/)
     expect((await choosing({ results: [result(1)], drafts: 1 }).call({ images: [REF] })).content[0]!.text).toMatch(/^The person sees this picture as your result\. The other one is kept as a draft they can open\./)
     expect((await choosing({ results: [result(1)], drafts: 0 }).call({ images: [REF] })).content[0]!.text).not.toContain('draft')
   })
