@@ -30,7 +30,7 @@ export function activityReader({ db }: { db: D1Database }) {
     async page(page: { limit: number; before: { atMs: number; n: number } | null }): Promise<ActivityPageResult> {
       const b = page.before ?? { atMs: Number.MAX_SAFE_INTEGER, n: Number.MAX_SAFE_INTEGER }
       const found = await all<ReadLine>(db, stmt(
-        `SELECT a.n, a.id, a.at_ms, a.kind, a.min_stage, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace,
+        `SELECT a.n, a.id, a.at_ms, a.kind, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace,
            (SELECT json_object('routine_id', s.routine_id, 'chat_id', s.chat_id, 'turn_id', s.turn_id, 'creator_id', s.creator_id,
                 'creator_personal', ${CREATOR_PERSONAL}) FROM routine_slots s JOIN chats c ON c.id = s.chat_id
              WHERE c.owner_id = 'm_system' AND (s.run_id = a.trace OR s.turn_id = a.trace) LIMIT 1) AS trace_run

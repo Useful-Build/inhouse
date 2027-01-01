@@ -36,6 +36,8 @@ vi.mock('../agent', () => ({
 
 const { asksChats, countAsks, publishAsks, readAsks, useAsksCount, useWaiting, useWaitingChats, waitingNow } = await import('./asks-count')
 import type { Ctx } from '../state/derive'
+const stub = new (await import('../agent/http/client')).HttpAgent()
+const empty: Ctx = { agent: stub.getSnapshot(), data: stub.read() }
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -275,7 +277,7 @@ describe("Today's Approvals line", () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     publishAsks([card()], [question()])
     const seen: unknown[] = []
-    function Line() { seen.push(useWaiting({ S: 0 } as Ctx)); return null }
+    function Line() { seen.push(useWaiting(empty)); return null }
     await act(async () => root.render(createElement(Line)))
     await flush()
     expect(fake.actions).not.toHaveBeenCalled()

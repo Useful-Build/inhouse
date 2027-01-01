@@ -53,20 +53,17 @@
         {
           "label": "Open orders",
           "value": "14",
-          "note": "for M, Olive",
-          "source": "1"
+          "note": "for M, Olive"
         },
         {
           "label": "At ShipBob",
           "value": "9 units",
-          "note": "in the warehouse",
-          "source": "2"
+          "note": "in the warehouse"
         },
         {
           "label": "Can't ship",
           "value": "5 orders",
           "note": "and the variant is still live",
-          "shortNote": "variant still live",
           "tone": "bad"
         }
       ],
@@ -138,25 +135,17 @@
         {
           "label": "Stock left",
           "value": "9 days",
-          "note": "190 at 21 a day",
-          "shortNote": "21 a day",
-          "source": "1"
+          "note": "190 at 21 a day"
         },
         {
           "label": "Kestrel delivers in",
           "value": "14 days",
-          "note": "from 6 past orders",
-          "shortLabel": "Delivery",
-          "shortNote": "6 past orders",
-          "source": "2"
+          "note": "from 6 past orders"
         },
         {
           "label": "Out of stock for",
           "value": "5 days",
           "note": "about $8,400 in sales",
-          "shortLabel": "Out of stock",
-          "shortNote": "~$8,400 sales",
-          "source": "3",
           "tone": "bad"
         }
       ],
@@ -228,33 +217,27 @@
         {
           "label": "Amazon paid",
           "value": "$18,420",
-          "note": "Oct 30 to Nov 12",
-          "source": "1"
+          "note": "Oct 30 to Nov 12"
         },
         {
           "label": "Xero expected",
           "value": "$19,660",
-          "note": "from your forecast",
-          "source": "2"
+          "note": "from your forecast"
         },
         {
           "label": "Missing",
           "value": "$1,240",
           "note": "large-item fee on 18 orders",
-          "shortNote": "fee on 18 orders",
-          "source": "3",
           "tone": "bad"
         }
       ],
       "draft": {
         "kind": "Slack post",
-        "summary": "Asks Dana to claim back the large-item fee on 18 orders.",
         "destination": "#ops-alerts",
         "title": "Post to #ops-alerts in Slack",
         "lines": [],
         "bodyLabel": "Post",
         "body": "Dana, Amazon charged the large-item fee on 18 orders that ship as standard size, so the Nov 12 payout is $1,240 short. Could you open a reimbursement case with Seller Support?",
-        "memory": "Remembered: your Amazon rate card was last updated on Sep 30.",
         "cta": "Approve and post"
       }
     },
@@ -318,20 +301,17 @@
         {
           "label": "Due",
           "value": "Nov 10",
-          "note": "420 Summit Fleece",
-          "source": "1"
+          "note": "420 Summit Fleece"
         },
         {
           "label": "Last update",
           "value": "Nov 3",
-          "note": "nothing received yet",
-          "source": "2"
+          "note": "nothing received yet"
         },
         {
           "label": "Stock left",
           "value": "12 days",
           "note": "of Summit Fleece",
-          "source": "3",
           "tone": "bad"
         }
       ],
@@ -359,8 +339,6 @@
       "rule": "returns received and closed whose items weren't restocked within 2 days.",
       "due": "Waiting 5 days",
       "next": "Restock the 11 units on Shopify",
-      "isDraft": true,
-      "done": { "text": "Restocked 11 units at {at:time}", "times": { "at": "0d 06:10" } },
       "doneText": "11 units restocked on Shopify",
       "found": [
         [
@@ -392,7 +370,6 @@
       ],
       "draft": {
         "kind": "Shopify change",
-        "summary": "Puts 11 sellable returns back on sale.",
         "destination": "Shopify",
         "title": "Restock 11 units on Shopify",
         "lines": [
@@ -409,7 +386,6 @@
             "4 units"
           ]
         ],
-        "memory": "Remembered: returns marked \"sellable\" at ShipBob go straight back on sale.",
         "cta": "Approve and restock",
         "rev": true
       }
@@ -431,7 +407,6 @@
       "rule": "paid, not shipped, not cancelled and placed more than 3 days ago.",
       "due": "Waiting 4 days",
       "next": "Ask the team to chase ShipBob",
-      "isDraft": true,
       "doneText": "Posted to #ops-alerts about #4821",
       "found": [
         [
@@ -467,7 +442,6 @@
       ],
       "draft": {
         "kind": "Slack post",
-        "summary": "Asks the team to chase ShipBob so #4821 ships today.",
         "destination": "#ops-alerts",
         "title": "Post to #ops-alerts in Slack",
         "lines": [],

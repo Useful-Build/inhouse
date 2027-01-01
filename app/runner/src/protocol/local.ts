@@ -34,8 +34,8 @@ export type ToolListsNow = z.infer<typeof ToolListsNow>
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
   /**
-   * `previews`: the run's Worker takes a deck's PDF preview (`PREVIEWS_VERSION`), so the session makes one for each deck
-   * it saves. Absent is false.
+   * `previews`: the session makes a PDF preview of each deck it saves. The root always asks for it; absent (a test's run
+   * message) is false.
    */
   /**
    * `t0`: when the root took the run's `POST /runs` (`monotonicMs()`); the session's timing marks count from it. Absent

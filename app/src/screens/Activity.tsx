@@ -130,7 +130,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   useChunk(stepLater)
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const { openProblem, undoHandled } = useUi.getState()
+  const { openProblem } = useUi.getState()
   const [stepsOpen, setStepsOpen] = useState(false)
   // Closing gives focus back to the row that opened the sheet, as Window does.
   const before = useRef<HTMLElement | null>(null)
@@ -140,10 +140,9 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   const trace = r.trace ? traceOf(r.trace) : null
   const steps = trace ? plainSteps(ctx.data, trace) : []
   const story = [r.why, r.result, r.by, r.fix ?? ''].map(sentence).filter(Boolean).join(' ')
-  const undo = ({ type, id }: Undo) => {
+  const undo = ({ id }: Undo) => {
     onClose()
-    if (type === 'handled') undoHandled(id)
-    else undoAside(id)
+    undoAside(id)
   }
   // The sheet and its button go away, so the review window gives focus back to the Activity row that opened the sheet
   // (after openProblem, which remembers what has focus now: this button).

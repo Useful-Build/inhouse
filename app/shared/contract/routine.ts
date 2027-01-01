@@ -24,7 +24,6 @@ export const RoutineDefSchema = z.strictObject({
   /** When it runs next. */
   next: InstantSchema,
   need: StageIndexSchema,
-  money: z.boolean().optional(),
   /**
    * Its last run: when, what it found ("found 6 things") and what its steps did. `summary`: a team routine's run in
    * fixed words ("Sent 1 notice"), only for a viewer who may read that run's chat; `privateTo` for any other viewer of
@@ -48,7 +47,7 @@ export const RoutineDefSchema = z.strictObject({
    * what became of it in plain words. `last` stays the last run that did finish.
    */
   notRun: z.object({ at: InstantSchema, result: z.string() }).optional(),
-  /** Made in a sample chat (the stuck orders chat): listed only from the stage it needs, since below it the chat couldn't make it. */
+  /** Made in a sample chat (the stuck orders chat): left out while the demo is on its first day. */
   inChat: z.boolean().optional(),
   /** Who made it, as shown ("Inhouse", a member's name). Absent: the panel leaves its "Made by" line out. */
   by: z.string().optional(),

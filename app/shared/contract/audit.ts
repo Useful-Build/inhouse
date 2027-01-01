@@ -179,7 +179,7 @@ export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 export const WriteOperationArgSchema = z.enum(WRITE_OPERATIONS)
 /** A scope as one key (server/permissions/resolve.ts `scopeKeyOf`): `name=value` pairs, URI-encoded, joined by `&`. */
 export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}(?:&[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}){0,7}$/)
-/** Why a live permission was revoked (server/permissions/policy.ts `REVOKE_REASONS`). */
+/** Why a live permission was revoked (`permission_grants.revoke_reason`). */
 /**
  * `superseded`: a grant made under an older ceiling, policy or account generation, ended when a new "Always allow"
  * took its key. `channel_unlisted`: the Slack channel it posts to was taken off the list.

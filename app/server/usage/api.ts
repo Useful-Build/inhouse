@@ -1,6 +1,6 @@
 // The Usage page's API (P3, p3-design sections 3 and 9): route 42, `GET /api/usage?month=YYYY-MM`, baseline (member,
-// admin, inhouse). From D1 only. `capReached` and `alertCrossed` are computed on every read from the cap as Settings
-// holds it now and the month's spend, so a raised cap clears them at once. Money is shown in USD cents (`Money.minor`):
+// admin, inhouse). From D1 only. `capReached` is computed on every read from the cap as Settings
+// holds it now and the month's spend, so a raised cap clears it at once. Money is shown in USD cents (`Money.minor`):
 // the ledger is micro-USD, rounded half up to the cent here and only here.
 import { z } from 'zod'
 import { modelName } from '../../shared/model-name.ts'
@@ -52,7 +52,6 @@ export function toUsageData(v: UsageMonthView): UsageData {
     // the ledger never disagree (no cap reads as reached). A finished month: the same rule on the cap its ledger recorded,
     // since holds stop the spend just under the cap, never at it (no cap recorded reads as not reached).
     capReached: v.capMicro - v.spentMicro < START_HOLD_MICRO && (v.current || v.capMicro > 0),
-    alertCrossed: v.capMicro > 0 && v.spentMicro * 100 >= v.capMicro * v.alertPct,
     months: v.months,
     alertsChannel: v.alertsChannel,
   }

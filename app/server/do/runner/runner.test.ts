@@ -360,8 +360,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/runs'])
   }))
 
-  // v3 (brand skills) and v4 (helpers): a start carries only the keys the runner's version knows. Brand
-  // skills reach a v3 runner; the helper keys (agents, subagentModel, actions) reach only a v4 runner, all three or none.
+  // The optional keys every accepted runner knows go as sent, whatever version the link settled on.
   const skills = [{ name: 'weekly-report', description: 'Writes the weekly report.', body: 'Read the orders.' }]
   const agents = { researcher: { description: 'Finds facts.', prompt: 'Research.' }, analyst: { description: 'Works numbers.', prompt: 'Analyse.' } }
   const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-6', actions: true }
@@ -378,7 +377,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(sent.brandSkills).toEqual(skills)
   }))
 
-  // v5: `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
   const withTotal: RunStart = { ...RS, fileCaps: { ...RS.fileCaps, maxAnswerBytes: 200 } }
   it('a [6, 5] runner (v6) still gets fileCaps.maxAnswerBytes as sent', t(async state => {
     const c = new FakeContainer()
@@ -398,26 +396,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  // A Worker that still speaks v5 (injected: this one no longer does) strips the total for a v4 runner.
-  it('a [4, 3] runner behind a [5, 4] Worker gets the start without fileCaps.maxAnswerBytes (the rest of fileCaps kept), the v4 schema parses it, and the drop is logged', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([4, 3])
-    const { core, logs } = make(c, state, [5, 4])
-    expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 4 })
-    const caps = sentBody(c).fileCaps as Record<string, unknown>
-    expect(caps).toEqual({ maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 1, allowedTypes: ['text/plain'] })
-    // A v4 runner's `RunStart`: today's schema with the v4 `FileCaps` (strict, no `maxAnswerBytes`). The key it didn't know
-    // made it refuse every start.
-    const v4Caps = z.strictObject({ maxFileBytes: z.int().positive(), maxFilesPerTurn: z.int().positive(), maxRestoreBytes: z.int().nonnegative(), allowedTypes: z.array(z.string()) })
-    expect(RunStartSchema.safeExtend({ fileCaps: v4Caps }).safeParse(sentBody(c)).success).toBe(true)
-    expect(RunStartSchema.safeExtend({ fileCaps: v4Caps }).safeParse(JSON.parse(JSON.stringify(withTotal))).success).toBe(false)
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 4, keys: ['fileCaps.maxAnswerBytes'] }])
-  }))
-
-  // v6: the skill caps. A v5 runner's strict `RunStart` refuses more than 25 skills, a body over 12,000 characters
-  // or 192 KiB of skills, which would refuse every chat of a person over them, so a v5 runner gets the list cut to those.
-  // Since v7 no accepted runner is below v6, so the cut is tested behind an injected [6, 5] Worker (one that still speaks v5).
-  // Since v8 a v6 runner isn't accepted either: what a v6 runner gets is tested behind an injected [7, 6] Worker.
   const skillOf = (name: string, body = 'Read the orders.') => ({ name, description: `Does ${name}.`, body })
   const many = Array.from({ length: 30 }, (_, i) => skillOf(`s-${String(i).padStart(2, '0')}`))
   const manyStart: RunStart = { ...RS, brandSkills: [...many, skillOf('zz-long', 'x'.repeat(13_000))] }
@@ -430,29 +408,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  it('a [5, 4] runner behind a [6, 5] Worker gets 25 skills in name order, none over 12,000 characters, and the cut is logged', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([5, 4])
-    const { core, logs } = make(c, state, [6, 5])
-    expect(await core.admit(manyStart)).toEqual({ accepted: true, gen: 1, protocol: 5 })
-    expect(sentBody(c).brandSkills).toEqual(many.slice(0, 25))
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 5, keys: ['brandSkills (over v5 caps)'] }])
-    // The v5 caps in a strict schema: what a v5 runner would have parsed.
-    const v5Skills = z.array(z.strictObject({ name: z.string(), description: z.string(), body: z.string().max(12_000) })).max(25)
-    expect(RunStartSchema.safeExtend({ brandSkills: v5Skills }).safeParse(sentBody(c)).success).toBe(true)
-    expect(RunStartSchema.safeExtend({ brandSkills: v5Skills }).safeParse(JSON.parse(JSON.stringify(manyStart))).success).toBe(false)
-  }))
-
-  it('a start within the v5 caps goes to a [5, 4] runner behind a [6, 5] Worker unchanged', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([5, 4])
-    const { core, logs } = make(c, state, [6, 5])
-    await core.admit({ ...RS, brandSkills: skills })
-    expect(sentBody(c).brandSkills).toEqual(skills)
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
-  }))
-
-  // v7: `webFetchTyped`. A v6 runner's strict `RunStart` refuses it, so it isn't sent below v7.
   const typed: RunStart = { ...full, webFetchDomains: ['docs.example.com'], webFetchTyped: ['https://example.com/a?b=1'] }
   it('a [7, 6] runner (behind an [8, 7] Worker: v7 is no longer spoken) gets the typed links as sent', t(async state => {
     const c = new FakeContainer()
@@ -463,24 +418,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  it('a [6, 5] runner gets the start without webFetchTyped (its list, helpers and brand skills kept), the v6 schema parses it, and the drop is logged', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([6, 5])
-    const { core, logs } = make(c, state, [7, 6])
-    expect(await core.admit(typed)).toEqual({ accepted: true, gen: 1, protocol: 6 })
-    const sent = sentBody(c)
-    expect(sent).not.toHaveProperty('webFetchTyped')
-    expect(sent.webFetchDomains).toEqual(['docs.example.com'])
-    expect(sent.agents).toEqual(agents)
-    expect(sent.brandSkills).toEqual(skills)
-    // A v6 runner's `RunStart`: today's strict schema with no `webFetchTyped` (the key it didn't know made it refuse the start).
-    const v6Start = RunStartSchema.safeExtend({ webFetchTyped: z.never().optional() })
-    expect(v6Start.safeParse(sent).success).toBe(true)
-    expect(v6Start.safeParse(JSON.parse(JSON.stringify(typed))).success).toBe(false)
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 6, keys: ['webFetchTyped'] }])
-  }))
-
-  // v9: `titleFrom`, a new chat's first message. A v8 runner's strict `RunStart` refuses it, so it isn't sent below v9.
+  // `titleFrom`: a new chat's first message.
   const titled: RunStart = { ...RS, titleFrom: 'What sold best last week?' }
   it('a [9, 8] runner gets titleFrom as sent', t(async state => {
     const c = new FakeContainer()
@@ -491,19 +429,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  it('an [8, 7] runner (behind an injected [9, 8] Worker) gets the start without titleFrom, the v8 schema parses it, and the drop is logged', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([8, 7])
-    const { core, logs } = make(c, state, [9, 8])
-    expect(await core.admit(titled)).toEqual({ accepted: true, gen: 1, protocol: 8 })
-    const sent = sentBody(c)
-    expect(sent).not.toHaveProperty('titleFrom')
-    const v8Start = RunStartSchema.safeExtend({ titleFrom: z.never().optional() })
-    expect(v8Start.safeParse(sent).success).toBe(true)
-    expect(v8Start.safeParse(JSON.parse(JSON.stringify(titled))).success).toBe(false)
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 8, keys: ['titleFrom'] }])
-  }))
-
   it('a start without typed links goes to a v6 runner unchanged, and nothing is logged as dropped', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([6, 5])
@@ -511,28 +436,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(await core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 6 })
     expect(sentBody(c)).toEqual(JSON.parse(JSON.stringify(full)))
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
-  }))
-
-  // A Worker that still speaks v3 (injected: this one no longer does) strips the helper keys for a v3 runner.
-  it('a [3, 2] runner behind a [4, 3] Worker gets the start without agents, subagentModel and actions (brand skills kept), and admits it', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([3, 2])
-    const { core, logs } = make(c, state, [4, 3])
-    expect(await core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 3 })
-    const sent = sentBody(c)
-    expect(Object.keys(sent).filter(k => ['agents', 'subagentModel', 'actions'].includes(k))).toEqual([])
-    expect(sent.brandSkills).toEqual(skills)
-    expect(sent.runId).toBe(RS.runId)
-    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 3, keys: ['agents', 'subagentModel', 'actions'] }])
-  }))
-
-  it('`actions: false` alone is left out for a v3 runner too (strict schema), with nothing logged as dropped but it', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([3, 2])
-    const { core, logs } = make(c, state, [4, 3])
-    expect(await core.admit({ ...RS, actions: false })).toEqual({ accepted: true, gen: 1, protocol: 3 })
-    expect(sentBody(c)).not.toHaveProperty('actions')
-    expect(logs.filter(l => l.event === 'start_keys_dropped').map(l => l.keys)).toEqual([['actions']])
   }))
 
   it('a start without the helper keys goes to a v3 runner unchanged, and nothing is logged as dropped', t(async state => {

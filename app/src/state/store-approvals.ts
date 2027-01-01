@@ -1,4 +1,4 @@
-// The store's approval actions: approve, undo a handled card, pause.
+// The store's approval actions: approve, pause.
 import { agent } from '../agent'
 import type { SetUi, UiActions } from './store-types'
 import { logFailure } from './store-helpers'
@@ -7,7 +7,7 @@ import { toastHelpers } from './store-toasts'
 /** The toast key of an approval: its sent notice (store.ts) replaces the approval's own toast instead of adding one. */
 export const approvalToastKey = (id: string): string => `approve:${id}`
 
-export function approvals(set: SetUi, { showToast }: ReturnType<typeof toastHelpers>): Pick<UiActions, 'approve' | 'undoHandled' | 'togglePause'> {
+export function approvals(set: SetUi, { showToast }: ReturnType<typeof toastHelpers>): Pick<UiActions, 'approve' | 'togglePause'> {
   return {
     approve: id => {
       set({ editing: null })
@@ -19,9 +19,6 @@ export function approvals(set: SetUi, { showToast }: ReturnType<typeof toastHelp
         logFailure('could not approve')(e)
         return e instanceof Error && e.message ? e.message : 'Something went wrong.'
       })
-    },
-    undoHandled: id => {
-      agent.undoHandled(id).then(text => showToast(text, { undo: () => { agent.redoHandled(id).catch(logFailure('could not redo')) } }), logFailure('could not undo'))
     },
     togglePause: () => {
       // U-17: each toast once the agent took the change; a refusal has its own notice.

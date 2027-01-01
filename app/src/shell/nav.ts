@@ -1,15 +1,15 @@
 // The app's pages as the sidebar, the top bar and the command palette name them.
 import type { Page } from '../state/store'
 
-export type NavDef = { icon: string; label: string; key: Page; need: 0 | 1 | 2; words?: string[] }
+export type NavDef = { icon: string; label: string; key: Page; words?: string[] }
 /** Another name the palette finds a page by: the sidebar item that holds it. */
 const PLUGINS = 'Plugins'
-const TODAY: NavDef = { icon: 'wb_twilight', label: 'Today', key: 'today', need: 0 }
-const APPROVALS: NavDef = { icon: 'task_alt', label: 'Approvals', key: 'approvals', need: 1 }
-const LIBRARY: NavDef = { icon: 'folder_open', label: 'Library', key: 'library', need: 0 }
-const ROUTINES: NavDef = { icon: 'event_repeat', label: 'Routines', key: 'routines', need: 1 }
+const TODAY: NavDef = { icon: 'wb_twilight', label: 'Today', key: 'today' }
+const APPROVALS: NavDef = { icon: 'task_alt', label: 'Approvals', key: 'approvals' }
+const LIBRARY: NavDef = { icon: 'folder_open', label: 'Library', key: 'library' }
+const ROUTINES: NavDef = { icon: 'event_repeat', label: 'Routines', key: 'routines' }
 /** The sidebar, in order. Plugins holds three pages behind a switch (screens/view-header.tsx); a click opens the first. */
-export const SIDEBAR: NavDef[] = [TODAY, APPROVALS, LIBRARY, ROUTINES, { icon: 'widgets', label: PLUGINS, key: 'apps', need: 0 }]
+export const SIDEBAR: NavDef[] = [TODAY, APPROVALS, LIBRARY, ROUTINES, { icon: 'widgets', label: PLUGINS, key: 'apps' }]
 /** The sidebar item a page sits under, for a page that isn't an item itself. */
 const UNDER: Partial<Record<Page, Page>> = { results: 'today', app: 'apps', connect: 'apps', skills: 'apps', skill: 'apps', memory: 'apps' }
 /** The sidebar item to select on `page`. */
@@ -20,12 +20,12 @@ export const isPluginsPage = (page: Page): boolean => itemOf(page) === 'apps'
  * Activity open, and Activity and Usage, which the account menu opens. */
 export const PAGES: NavDef[] = [
   TODAY, APPROVALS, LIBRARY, ROUTINES,
-  { icon: 'widgets', label: 'Connectors', key: 'apps', need: 0, words: ['Tools', PLUGINS] },
-  { icon: 'menu_book', label: 'Skills', key: 'skills', need: 0, words: [PLUGINS] },
-  { icon: 'bookmarks', label: 'Memory', key: 'memory', need: 0, words: ['Team memory', PLUGINS] },
-  { icon: 'history', label: 'Activity', key: 'activity', need: 0 },
-  { icon: 'summarize', label: 'Results', key: 'results', need: 0 },
-  { icon: 'monitoring', label: 'Usage', key: 'usage', need: 0 },
+  { icon: 'widgets', label: 'Connectors', key: 'apps', words: ['Tools', PLUGINS] },
+  { icon: 'menu_book', label: 'Skills', key: 'skills', words: [PLUGINS] },
+  { icon: 'bookmarks', label: 'Memory', key: 'memory', words: ['Team memory', PLUGINS] },
+  { icon: 'history', label: 'Activity', key: 'activity' },
+  { icon: 'summarize', label: 'Results', key: 'results' },
+  { icon: 'monitoring', label: 'Usage', key: 'usage' },
 ]
 
 // ---------- keyboard shortcuts ----------

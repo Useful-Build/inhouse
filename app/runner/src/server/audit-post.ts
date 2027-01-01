@@ -1,5 +1,5 @@
 // One audit entry posted to the Worker's `/audit/` route under its run's token (the root's runs, src/server/app.ts).
-import { auditEntryForPeer, type AuditEntry, type AuditPost } from '../../../shared/protocol/index.ts'
+import { type AuditEntry, type AuditPost } from '../../../shared/protocol/index.ts'
 import { monotonicMs } from '../protocol/local.ts'
 import { RUN_TOKEN_HEADER } from '../proxy/server.ts'
 import { safeError } from '../safe-error.ts'
@@ -28,7 +28,7 @@ export async function postAudit(
   if (wait <= 0) return false
   const abort = new AbortController()
   const deadline = io.timers.setTimeout(() => abort.abort(), wait)
-  const post: AuditPost = { turnId: live.runId, n, entry: auditEntryForPeer(entry, live.protocol) }
+  const post: AuditPost = { turnId: live.runId, n, entry }
   try {
     const res = await io.fetch(`${io.egressUrl.replace(/\/$/, '')}/audit/`, {
       method: 'POST',

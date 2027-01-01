@@ -11,7 +11,7 @@ import { realTargets } from './targets/real/index'
 
 /** Every client method that writes and returns a promise: the ones `injectError` can fail. */
 export type WriteMethod =
-  | 'approve' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
+  | 'approve' | 'editDraft' | 'createChat' | 'pause' | 'resume' | 'setToggle'
   | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto' | 'setBrandLogo'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine' | 'purgeRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
@@ -184,7 +184,7 @@ await mockAgent.preload()
 const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
+  'approve', 'editDraft', 'createChat', 'pause', 'resume', 'setToggle',
   'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'setBrandLogo', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'purgeRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
   'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',

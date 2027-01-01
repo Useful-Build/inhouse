@@ -503,7 +503,7 @@ export class MockAgentCore {
       if (!this.slackListed.includes(channelOf(p))) return this.demoActions().then(a => this.rejected('conflict', a.lapseText('channel'), false))
     }
     // Wording is fixed now, so history never rewrites itself later.
-    const record = { ...this.stamp(), loggedAt: instantOf(Date.now()), title: p.draft.title, doneText: p.doneText, partial: false }
+    const record = { ...this.stamp(), loggedAt: instantOf(Date.now()), title: p.draft.title, doneText: p.doneText }
     // Approving a problem that was set aside brings it back as a normal approval everywhere.
     const setAside = { ...this.state.setAside }; delete setAside[id]
     if (!this.commit({ approved: { ...this.state.approved, [id]: record }, setAside }, true)) return this.rejected('unknown', SAVE_FAILED, false)
@@ -516,13 +516,6 @@ export class MockAgentCore {
     if (isSlackPost(problemOf(id))) return this.rejected('invalid', "A Slack post can't be edited.", true)
     return this.write({ edits: { ...this.state.edits, [id]: body } })
   }
-
-  undoHandled(id: string): Promise<string> {
-    const p = problemOf(id)
-    const text = p.partial ? 'Undone: the variant is live again' : `Undone: ${p.doneText.toLowerCase()}`
-    return this.writeThen({ undone: { ...this.state.undone, [id]: this.stamp() } }, text)
-  }
-  redoHandled(id: string) { const undone = { ...this.state.undone }; delete undone[id]; return this.write({ undone }) }
 
   // ----- Pause and resume -----
 

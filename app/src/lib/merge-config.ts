@@ -22,7 +22,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'list-cap',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
-      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'mark', 'mark-house', 'plus', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall', 'answer-tint'],
+      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'mark', 'mark-house', 'plus', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall', 'answer-tint'],
     },
     // Groups whose names aren't theme scales in tailwind-merge. Without these, bg-hatch-wait reads as a color and
     // border-hairline as a border color, and cn() drops one of two classes that don't conflict.

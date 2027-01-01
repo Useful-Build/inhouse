@@ -1,20 +1,12 @@
-// Data and access: the retention row's next cleanup and "Export everything" (routes 95 and 96). Plain
-// values and one pure function, no imports, so the client and the server read the same numbers (route 96's answer
-// schema is data-access-check.ts, which the client loads with its other schemas).
+// Data and access: when the nightly cleanup runs and "Export everything" (routes 95 and 96). Plain values, no imports,
+// so the client and the server read the same ones (route 96's answer schema is data-access-check.ts, which the client
+// loads with its other schemas).
 //
 // The retention periods themselves are the technical settings `d:chats` and `d:steps` (settings-table.ts): the
 // Admins write them through route 12; Admins and members read them through route 11 and see them as text.
 
 /** When the nightly cleanup (the `retention` due task, server/ops/retention-handlers.ts) runs: 03:30 UTC every day. */
 export const RETENTION_AT = { hour: 3, minute: 30 } as const
-
-/** The next nightly cleanup strictly after `nowMs`, in ms: today's 03:30 UTC if it's still ahead, else tomorrow's. */
-export function nextCleanupMs(nowMs: number): number {
-  if (!Number.isFinite(nowMs)) throw new Error('nextCleanupMs: nowMs must be a finite number')
-  const d = new Date(nowMs)
-  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), RETENTION_AT.hour, RETENTION_AT.minute)
-  return today > nowMs ? today : today + 86_400_000
-}
 
 /**
  * Route 95, `GET /api/data-access/export`: the brand's export for the caller as one NDJSON download (ops/export/export.ts's

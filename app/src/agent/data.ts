@@ -25,7 +25,7 @@ import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
 import type { CheckReportFacts } from '../../shared/check-report'
 import type {
-  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryPlace, MemoryLine, WaitingMemory, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
+  ActivityLine, AuditEntry, CatalogTool, ClockTime, Effort, Instant, LibraryPlace, MemoryLine, WaitingMemory, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
 } from './types'
 
@@ -97,27 +97,23 @@ const needOf = (what: string, need: unknown): StageIndex => {
 export const meta = { brand: metaJson.brand, currentUser: metaJson.currentUser }
 /** A problem as the sample data has it: the mock adds `draftedAt` from `draftTimes` (see `DATA` in mock.ts). */
 export type ProblemSeed = Omit<Problem, 'draftedAt'>
-type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown; foundBy?: string }
+type RawProblem = Omit<ProblemSeed, 'cost'> & { cost: unknown; draftedAt: unknown; foundBy?: string }
 /** When the agent made each problem's draft or finding, by problem id: what Approvals sorts by. */
 export const draftTimes: Record<string, Instant> = {}
 /** The problems a routine of the team's found, by id: the morning check's report, run and steps aren't theirs. */
 export const foundByRoutine = new Map<string, string>()
 /**
- * Each problem with its amount checked, its band from its severity and area (as the server derives it) and, when the
- * agent did it by itself in Run, what it did and when (`done.times.at`).
+ * Each problem with its amount checked, its band from its severity and area (as the server derives it).
  */
 export const problems: ProblemSeed[] = (problemsJson.problems as unknown as RawProblem[]).map(p => {
   const what = `the problem "${p.id}"`
-  const { done, draft, draftedAt, foundBy, ...rest } = p
-  const { doneNote, ...dr } = draft
+  const { draftedAt, foundBy, ...rest } = p
   draftTimes[p.id] = sampleAt(`${what}'s draftedAt`, draftedAt)
   if (foundBy !== undefined) foundByRoutine.set(p.id, foundBy)
   return {
     ...rest,
     band: bandOf(rest),
     cost: moneyIn(what, p.cost),
-    ...(done !== undefined ? { done: proseIn(`${what}'s done`, done, ['at']) } : {}),
-    draft: { ...dr, ...(doneNote !== undefined ? { doneNote: proseIn(`${what}'s doneNote`, doneNote) } : {}) },
   }
 })
 export const problemById = (id: string): ProblemSeed => {
@@ -237,16 +233,15 @@ export interface RunReport { text?: string; check?: RawCheckReport; files?: stri
 export const loadRunReports = async (): Promise<Record<string, RunReport>> => keepTimesTogether((await import('@sample/routine-reports.json')).default).reports
 
 /** A skill as the sample data has it: its times as "-3d 10:00" and the routines that use it by name. */
-type RawSkill = Omit<SkillDef, 'need' | 'updatedAt' | 'versions'> & { need: number; updatedAt?: string; versions?: { by: string; at: string; note: string }[] }
+type RawSkill = Omit<SkillDef, 'need' | 'updatedAt'> & { need: number; updatedAt?: string }
 const skillOf = (x: RawSkill): SkillDef => {
   const what = `the skill "${x.n}"`
-  const { updatedAt, versions, routines: usedBy, ...rest } = x
+  const { updatedAt, routines: usedBy, ...rest } = x
   const names = [...routines.map(r => r.name), seedRoutine.name]
   for (const r of usedBy ?? []) if (!names.includes(r)) throw new Error(`Sample data: ${what} is used by "${r}", which isn't a routine.`)
   return {
     ...rest, need: needOf(what, x.need),
     ...(updatedAt !== undefined ? { updatedAt: sampleAt(what, updatedAt) } : {}),
-    ...(versions ? { versions: versions.map(v => ({ ...v, at: sampleAt(what, v.at) })) } : {}),
     ...(usedBy ? { routines: usedBy.map(routineIdOf) } : {}),
   }
 }
@@ -348,14 +343,7 @@ export const usageHistory = (usageHistoryJson.months as RawMonth[]).map(m => usa
   breakdown: usageRows(m.breakdown),
 }))
 
-/** Each job the agent may finish has a stable id (its Run limits toggle is saved as `l:<id>`), checked once at load. */
-for (const j of peopleJson.runLimits.jobsAgentMayFinish as { id?: unknown }[]) {
-  if (typeof j.id !== 'string' || !j.id) throw new Error('Sample data: a job in runLimits.jobsAgentMayFinish has no id.')
-}
-if (new Set((peopleJson.runLimits.jobsAgentMayFinish as { id?: unknown }[]).map(j => j.id)).size !== peopleJson.runLimits.jobsAgentMayFinish.length) throw new Error('Sample data: runLimits.jobsAgentMayFinish has a repeated id.')
-// `placeholders` is a note on the sample data, not something the agent returns.
-const { placeholders: _placeholders, ...runLimits } = peopleJson.runLimits
-export const people = { ...peopleJson, runLimits }
+export const people = peopleJson
 
 type RawMemoryLine = { text: string; source: string; at: string; previous?: { text: string; approvedBy: string; at: string } }
 const memLines = (whose: 'team' | 'mine', rows: RawMemoryLine[]): MemoryLine[] =>
@@ -384,9 +372,8 @@ export const memoryWaiting: WaitingLine[] = (memoryJson.waiting as RawWaiting[])
 
 export const auditLog: AuditEntry[] = auditJson.entries.map(e => ({ ...e, at: sampleAt(`the audit line "${e.what}"`, e.at) }))
 /** Activity's fixed lines, each with its instant (a time the app doesn't know stops it). The demo has no stages (A13). */
-type RawActivityLine = Omit<ActivityLine, 'at' | 'minStage' | 'by' | 'run'> & { at: string; by: unknown; run?: { routine: string; run: number } }
+type RawActivityLine = Omit<ActivityLine, 'at' | 'by' | 'run'> & { at: string; by: unknown; run?: { routine: string; run: number } }
 const activityLine = (l: RawActivityLine): ActivityLine => {
-  if ('minStage' in l) throw new Error(`Activity data: "${l.text}" names a stage; the demo has none.`)
   const what = `the Activity line "${l.text}"`
   const { run, ...rest } = l
   const line = { ...rest, at: sampleAt(what, l.at), by: proseIn(what, l.by) } as ActivityLine

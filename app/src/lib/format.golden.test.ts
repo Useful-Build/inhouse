@@ -5,7 +5,7 @@
 // the file exactly. The file is never rewritten: a string that differs is a change on screen.
 // The strings that change with the scenario (chats, Library, Activity, the audit log, the bell, problems, tools and
 // routines) are captured on a normal day, then again on the First day: a variant is written as `<key>@<variant>` only
-// where its string differs from the normal day's or it has no such key. The demo has no stages: the Watch and Run variants it once wrote are gone with them, and every view is the product's (Act, `noStages`).
+// where its string differs from the normal day's or it has no such key.
 import { expect, test, vi } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import golden from './format.golden.json'
@@ -47,7 +47,7 @@ const at = (scenario: Scenario) => {
   agent.setDemo({ scenario })
   const data: AgentData = agent.read()
   const st: AgentState = agent.getSnapshot()
-  return { data, ctx: { S: 1 as const, noStages: true, scenario, agent: st, data } }
+  return { data, ctx: { scenario, agent: st, data } }
 }
 
 /** A `put` into `out` that refuses a key written twice. */

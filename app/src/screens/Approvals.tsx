@@ -1,6 +1,6 @@
 // Approvals: everything waiting for a yes, a no or an answer (approvals/Board.tsx), with the demo's drafted fixes among them
 // (the product's server cards have none).
-import { draftView, flags, lowRiskIds, pendingIds, problemById } from '../state/derive'
+import { draftView, flags, pendingIds, problemById } from '../state/derive'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { useCtx, useUi } from '../state/store'
@@ -18,13 +18,12 @@ export function Approvals() {
   // Oldest first, sorted on when the draft was made, never on the shown "6:02 AM".
   const draftedAt = (id: string) => problemById(ctx.data, id).draftedAt.ms
   const pending = pendingIds(ctx).sort((a, b) => draftedAt(a) - draftedAt(b))
-  const low = lowRiskIds(ctx)
-  const shown = ctx.S >= 1 && !noData && gate.state === 'ready' ? pending : []
+  const shown = !noData && gate.state === 'ready' ? pending : []
   const rows = shown.map(id => {
     const dv = draftView(ctx, id)
     // A post can't be taken back, so it's answered alone however small it is.
     const post = dv.kind === 'Slack post'
-    return { id, title: dv.draftTitle, alone: post || !low.includes(id) }
+    return { id, title: dv.draftTitle, alone: post }
   })
   // The review window steps through the waiting drafts in the order they're drawn.
   const listed = [...rows.filter(r => !r.alone), ...rows.filter(r => r.alone)].map(r => r.id)
@@ -33,7 +32,7 @@ export function Approvals() {
     <Board asks={asks} reading={isLoading}
       drafts={{
         rows,
-        card: (id, hints) => <DraftCard key={id} id={id} low={low.includes(id)} hints={hints} onReview={() => review(id)} onEdit={() => { review(id); patch({ editing: id }) }} />,
+        card: (id, hints) => <DraftCard key={id} id={id} hints={hints} onReview={() => review(id)} onEdit={() => { review(id); patch({ editing: id }) }} />,
         said: id => { const dv = draftView(ctx, id); return dv.approvedAt ? dv.doneText : `${dv.draftTitle}. Nothing went out.` },
         // The drafts' own read, still out or failed, says so: never "nothing is waiting".
         ...(!noData && gate.state !== 'ready' ? { note: <div className="col-span-full mt-4"><ListGate {...gate} what="the drafts" /></div> } : {}),

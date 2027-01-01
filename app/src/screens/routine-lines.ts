@@ -9,8 +9,8 @@ import { firstName, lastRunLine, morningReadTools, routineRunLines, whenOf } fro
 import type { Ctx, RoutineRunLine } from '../state/derive'
 import { RUN_OUTCOME } from './routine-run'
 
-/** A routine as the page lists it: its id (the agent's), whether the demo's stage has it, and whether it is switched on. */
-export interface Item { r: RoutineDef; id: string; locked: boolean; on: boolean; key: string }
+/** A routine as the page lists it: its id (the agent's) and whether it is switched on. */
+export interface Item { r: RoutineDef; id: string; on: boolean; key: string }
 export type Actions = Record<'run' | 'pause' | 'edit' | 'remove', (it: Item) => void>
 
 /** Whether this person may switch or delete it: the server's `canManage` (its creator or an Admin); absent means yes. */

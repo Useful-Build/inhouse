@@ -45,7 +45,6 @@ const morning = (over: Partial<RoutineDef> = {}): RoutineDef => ({
 })
 const aside = (reason: 'done' | 'snoozed' | 'dismissed' | 'declined', when: Instant = NINE_AM) => ({ reason, at: when, by: 'm_Sam', loggedAt: when })
 const ctxOf = (over: Partial<AgentData> = {}, setAside: Ctx['agent']['setAside'] = {}): Ctx => ({
-  S: 1, noStages: true,
   agent: { ...stub.getSnapshot(), setAside },
   data: {
     ...EMPTY, status: 'ready', resources: ALL_READ,

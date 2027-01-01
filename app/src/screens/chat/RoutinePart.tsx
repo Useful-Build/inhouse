@@ -5,7 +5,6 @@ import { flags } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import type { RoutineCard } from '../../agent/types'
 import { Icon, Switch } from '../../ui'
-import { cn } from '@/lib/utils'
 import { RoutineInstruction } from '../routine-instruction'
 import { routineCardView } from './routine-card'
 
@@ -14,7 +13,7 @@ const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground
 export function RoutinePart({ card }: { card: RoutineCard }) {
   const ctx = useCtx()
   const go = useUi(s => s.go)
-  const { S, agent: st, data } = ctx
+  const { agent: st, data } = ctx
   // `routinesExtra` is the demo's alone: the agent there was told the person's own request (`what`).
   const live = [...data.routines, ...st.routinesExtra.map(r => ({ ...r, instruction: r.what }))].find(r => r.id === card.id)
   const key = `r:${card.id}`
@@ -22,7 +21,7 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
   return (
     <div data-routine-card={v.status} className="box-border w-prose-measure max-w-full rounded-2xl border border-divider bg-muted px-4 py-3.5">
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className={cn('flex size-10 flex-none items-center justify-center rounded-full text-primary-foreground', S === 2 ? 'bg-brand' : 'bg-primary')}>
+        <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full bg-primary text-primary-foreground">
           <Icon name="event_repeat" size={21} />
         </span>
         <div className="min-w-0 flex-1">

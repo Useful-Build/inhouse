@@ -23,7 +23,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, signsInBuiltIns: opts.signsInBuiltIns ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, signsInBuiltIns: opts.signsInBuiltIns ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true),
     tools: { ...empty, ...tools },
     stateOf: k => opts.states?.[k] ?? 'connected', liveBy: k => `line of ${k}`,
     failedAt: k => opts.failed?.[k] ?? null,
@@ -163,8 +163,7 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(list({}, { slack: teammate('on'), hit: () => false }).connected).toEqual([])
   })
 
-  test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
-    expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', category: 'team', working: false }])
+  test('the search reads the line a channel\'s row shows', () => {
     const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
     expect([by('gets notices'), by("server's own")]).toEqual([1, 0])
   })

@@ -1,7 +1,7 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { firstName, listNames, stageLocked } from '../state/derive'
+import { firstName, listNames } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
@@ -48,8 +48,6 @@ export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a task" starts with. */
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
 const skillPrompt = (name: string) => `Use the "${name}" skill: `
-/** Who made a brand skill, as its page says it ("Made by Sam Mercer"). */
-export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
 
 const HAS_LOGO: ReadonlySet<string> = new Set(LOGO_KEYS)
 /** The marks a card shows; the skill's page names every tool. */
@@ -69,21 +67,19 @@ const TILE = 'rounded-plugin-tile border-0 shadow-plugin-ring dark:bg-fill'
 
 /** A skill's card. What can be done from it is what its page offers this person: use it, edit it in a task, delete it. */
 function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => string; onOpen: () => void }) {
-  const ctx = useCtx()
   const newChat = useUi(u => u.newChat)
   const { ask, busy, question } = useSkillDelete(s.n, { shared: sharingOf(s) === 'team' })
-  const locked = stageLocked(ctx, s.need)
   const sharing = sharingOf(s)
   const logos = (s.tools ?? []).filter(k => HAS_LOGO.has(k)).slice(0, LOGOS_MAX)
-  const items: CardAction[] = locked ? [] : [
+  const items: CardAction[] = [
     ...(mayEdit(s) ? [{ icon: 'edit', label: 'Edit in a task', go: () => newChat(editSkillPrompt(s.n)) }] : []),
     ...(mayDelete(s) ? [{ icon: 'delete', label: 'Delete skill', go: ask, asks: true, destructive: true }] : []),
   ]
-  const use = !locked && mayUse(s)
+  const use = mayUse(s)
   return (
     <>
-      <PluginCard locked={locked} name={skillTitle(s)} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
-        tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && ctx.S === 2 ? 'brand' : 'outline'} className={cn(locked || (s.need === 2 && ctx.S === 2) ? 'rounded-plugin-tile' : TILE)} />}
+      <PluginCard name={skillTitle(s)} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
+        tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" className={TILE} />}
         tag={!s.mine ? <span data-built-in className="flex-none text-xs whitespace-nowrap text-muted-foreground">Built in</span> : sharing !== undefined && sharing !== 'team' && <OnlyTag data-sharing-tag={sharing}>{sharingLabel(s)}</OnlyTag>}
         line={keepUnitsTogether(skillLine(s))} lines={2}
         status={logos.length > 0 && <SkillTools keys={logos} nameOf={nameOf} />}
@@ -211,12 +207,11 @@ export function SkillPage() {
   const { failed, retry } = useSkillRead(want, loadSkillOf)
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
-  const locked = stageLocked(ctx, s.need)
   const usable = mayUse(s)
   // An older server sends one `example` and no list.
-  const questions = locked || !usable ? [] : s.examples ?? (s.example ? [s.example] : [])
+  const questions = !usable ? [] : s.examples ?? (s.example ? [s.example] : [])
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
-  const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
+  const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id]))
   const askExample = (q: string) => {
     const words = `Use the "${s.n}" skill: ${q}`
     if (!s.needsFile?.includes(q)) { void ask(words); return }
@@ -332,12 +327,12 @@ export function SkillPage() {
       <PluginBack to="skills" />
       <PageHeader size="plugin" className="mt-8" title={skillTitle(s)}
         leading={(
-          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-plugin-card bg-card shadow-plugin-ring', locked && 'text-foreground-3')}>
+          <span aria-hidden="true" className="flex size-16 flex-none items-center justify-center rounded-plugin-card bg-card shadow-plugin-ring">
             <Icon name={s.icon} size={30} />
           </span>
         )}
         description={keepUnitsTogether(skillLine(s))}
-        actions={!locked && <>
+        actions={<>
           {canChange && (
             <Button variant="ghost" size="lg" data-skill-delete aria-label="Delete skill"
               // Cancel gives focus back here, also where a click doesn't focus a button.

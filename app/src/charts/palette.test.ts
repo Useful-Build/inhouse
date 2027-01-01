@@ -111,8 +111,6 @@ const ORDINAL_STEP = 0.06
 // any two of them still read as two colours, though hue neighbours (blue and indigo) are a weaker pair than a palette.
 const NAMED_FLOOR = 8
 
-const SEQ_TOKENS = Array.from({ length: 7 }, (_, i) => `--app-chart-seq-${i + 1}`)
-const DIV_TOKENS = ['--app-chart-div-negative', '--app-chart-div-mid', '--app-chart-div-positive']
 const hexesOf = (mode: Mode, tokens: readonly string[]): string[] => tokens.map((token) => hexOf(mode, token))
 
 function hueSpread(hexes: readonly string[]): number {
@@ -131,8 +129,8 @@ function expectOrdinalRamp(label: string, mode: Mode, hexes: readonly string[]):
 }
 
 describe('chart tokens in index.css', () => {
-  test('every token palette.ts hands out, and every ramp token, has a light and a dark value, and no other chart token exists', () => {
-    const used = [...Object.values(PALETTE_TOKENS).flat(), ...Object.values(COLOR_TOKENS), ...SEQ_TOKENS, ...DIV_TOKENS]
+  test('every token palette.ts hands out has a light and a dark value, and no other chart token exists', () => {
+    const used = [...Object.values(PALETTE_TOKENS).flat(), ...Object.values(COLOR_TOKENS)]
     for (const mode of MODES) {
       for (const token of used) expect(hexOf(mode, token), `${mode} ${token}`).toMatch(/^#[0-9a-f]{6}$/)
       const declared = [...(mode === 'light' ? light : dark).keys()].filter((token) => token.startsWith('--app-chart-'))
@@ -189,31 +187,6 @@ describe('chart tokens in index.css', () => {
           expect(deltaE(hexes[i], hexes[j]), `${name} and ${COLOR_NAMES[j]} ${mode}`).toBeGreaterThanOrEqual(NAMED_FLOOR)
         }
       })
-    }
-  })
-
-  test('the sequential ramp is one hue that starts at the surface end, so a small value recedes in both modes', () => {
-    for (const mode of MODES) {
-      const hexes = hexesOf(mode, SEQ_TOKENS)
-      expectOrdinalRamp('seq', mode, hexes)
-      const [first, last] = [oklchOf(hexes[0]).L, oklchOf(hexes[hexes.length - 1]).L]
-      expect(mode === 'light' ? first > last : first < last, `seq ${mode} runs from the surface end`).toBe(true)
-      expect(contrast(hexes[0], SURFACE[mode]), `seq ${mode} first step`).toBeGreaterThanOrEqual(2)
-    }
-  })
-
-  test('the diverging triple is blue and red either side of a grey that sits near the surface', () => {
-    for (const mode of MODES) {
-      const [negative, mid, positive] = hexesOf(mode, DIV_TOKENS)
-      const neg = oklchOf(negative)
-      const pos = oklchOf(positive)
-      expect(neg.H, `${mode} negative hue`).toBeGreaterThanOrEqual(230)
-      expect(neg.H, `${mode} negative hue`).toBeLessThanOrEqual(290)
-      expect(pos.H >= 350 || pos.H <= 40, `${mode} positive hue ${pos.H}`).toBe(true)
-      expect(oklchOf(mid).C, `${mode} midpoint chroma`).toBeLessThan(0.02)
-      expect(contrast(mid, SURFACE[mode]), `${mode} midpoint against the surface`).toBeLessThan(1.5)
-      expect(contrast(negative, SURFACE[mode]), `${mode} negative contrast`).toBeGreaterThanOrEqual(3)
-      expect(contrast(positive, SURFACE[mode]), `${mode} positive contrast`).toBeGreaterThanOrEqual(3)
     }
   })
 })

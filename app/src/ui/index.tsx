@@ -357,24 +357,6 @@ export function Dot({ className }: { className?: string }) {
   return <i aria-hidden="true" className={cn('inline-block size-1.75 flex-none rounded-full', className)} />
 }
 
-/**
- * "Act" / "Run" tag on things included in a later stage. Its tooltip says what the lock means; screen readers get it in
- * the text. `strong` on a selected row, where muted text and the faint outline fall under contrast.
- */
-export function StageTag({ tag, icon = true, size = 'default', strong }: { tag: string; icon?: boolean; size?: 'default' | 'lg'; strong?: boolean }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className={cn('inline-flex items-center gap-0.75 rounded-full border font-strong', strong ? 'border-tag-edge-strong text-foreground-3' : 'border-input text-muted-foreground',
-          size === 'lg' ? 'h-6 pr-2.25 pl-1.75 text-xs' : 'h-5 pr-1.75 pl-1.25 text-2xs')}>
-          {icon && <Icon name="lock" size={size === 'lg' ? 13 : 12} />}<span className="sr-only">Locked, included in a later stage: </span><span>{tag}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>Included in a later stage</TooltipContent>
-    </Tooltip>
-  )
-}
-
 /** The agent's three-dot mark, only while a chat answer loads (InhouseMark signs the agent's work everywhere else). Animated (goo filter) while the agent works. Blue: running. `live` forces it on or off (the demo's animate switch otherwise decides). */
 export function AgentMark({ live: force }: { live?: boolean }) {
   const demo = useUi(s => s.animateMark)

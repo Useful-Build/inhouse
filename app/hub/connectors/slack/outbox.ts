@@ -37,9 +37,9 @@ export type SlackOutboxStub = SlackPostStub & {
 /** Says it as the brand's own bot. */
 export type AsBot = (post: { channelId: string; text: string; blocks: Record<string, unknown>[] }) => Promise<HubResult<{ ts: string }>>
 
-const writeErr = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string, retryAfterMs?: number): WriteResult => ({
+const writeErr = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string): WriteResult => ({
   ok: false,
-  error: hubError(code, detail, retryAfterMs),
+  error: hubError(code, detail),
   sent,
 })
 

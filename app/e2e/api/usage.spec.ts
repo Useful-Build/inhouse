@@ -4,7 +4,7 @@
 // deployed one. Oracles: the design's arithmetic below, worked out by hand.
 //   2025-01: cap $100, spent 12,345,678 micro = turns 7,000,000 (Dana, Sonnet) + 5,345,678 (Leo, Haiku)
 //            cents: 700, 534.5678 -> 535, total 1234.5678 -> 1235
-//   2025-02: cap $10, spent 10,000,000: at the cap, so capReached and alertCrossed
+//   2025-02: cap $10, spent 10,000,000: at the cap, so capReached
 //   2025-03: cap $100, spent 8,000,000 = a question 5,000,000 (Dana, Sonnet) + a routine's run 3,000,000 (a chat `m_system`
 //            owns, Sonnet): the run is a job (Conversations 2 = Questions 1 + Jobs run 1, one Job row "E2E usage routine"), not a question or a person's row
 import { expect, test } from '@playwright/test'
@@ -91,9 +91,9 @@ test("a routine's turn is a job run: not a question, not a person's row, and the
   expect(r.json.breakdown.tool).toEqual([])
 })
 
-test('a month spent to its cap reads as reached, with the alert crossed', async ({ request }) => {
+test('a month spent to its cap reads as reached', async ({ request }) => {
   const r = await usage(request, dana, '2025-02')
-  expect(r.json).toMatchObject({ monthKey: '2025-02', cap: { minor: 1000 }, total: { minor: 1000 }, capReached: true, alertCrossed: true })
+  expect(r.json).toMatchObject({ monthKey: '2025-02', cap: { minor: 1000 }, total: { minor: 1000 }, capReached: true })
 })
 
 test('the month picker lists this month first, then the earlier months newest first', async ({ request }) => {

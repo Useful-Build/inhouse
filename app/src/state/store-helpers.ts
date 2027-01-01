@@ -92,7 +92,7 @@ export const addsAfterGap = (s: UiState, id: string, first: { id: string; at: In
 export const hideIds = (h: Record<string, true>, ids: string[]) => ({ ...h, ...Object.fromEntries(ids.map(k => [k, true as const])) })
 export const unhideIds = (h: Record<string, true>, ids: string[]) => { const n = { ...h }; ids.forEach(k => { delete n[k] }); return n }
 
-export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
+export const initialUi = (): Omit<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
   demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', connectEntry: '', toolTab: null, skillKey: '', routineOpen: null, setTab: 'you-general', setGroup: null, inviting: null, memoryOf: 'team', openId: null, queue: [], pop: null,
   traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', todayAbout: null, chatDraft: '', atts: [], draftLostFiles: false, modelSel: null, toolOff: {},

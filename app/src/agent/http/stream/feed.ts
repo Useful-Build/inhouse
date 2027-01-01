@@ -49,7 +49,6 @@ export class RunFeed {
 
   /** The last seq delivered or skipped with every earlier one: where a re-attach starts (`fromSeq`). */
   get contiguous(): number { return this.last }
-  get reloadAsked(): boolean { return this.reloading }
 
   push(raw: unknown): Pushed {
     const out: FeedOut[] = []

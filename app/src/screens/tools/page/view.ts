@@ -27,7 +27,7 @@ export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
 }
 
 export type { State } from './states'
-export { isConnected, isLeftOut, isReview, lostOf, needsAttention } from './states'
+export { isConnected, isLeftOut, isReview, lostOf } from './states'
 
 /**
  * Why the hub's last try failed, in one sentence of ours: the reason's sentence from the connect list, or a plain line for a

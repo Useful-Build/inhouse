@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { agent } from '../agent'
 import type { AgentData, AgentState, LibraryFile, LiveRead } from '../agent/types'
 import { holdable, oneAtATime } from '../agent/http/live'
-import { stageIndex } from '../agent/types'
-import { PRODUCT_STAGE } from './derive'
 import type { Ctx } from './derive'
 
 /** The files in the Library, re-rendering when one is deleted or restored. */
@@ -19,10 +17,8 @@ export const useAgentState = (): AgentState => useSyncExternalStore(agent.subscr
 /** Read-only domain data (problems, tools, usage, people, chat strings): everything that is not state. */
 export const useAgentData = (): AgentData => useSyncExternalStore(agent.subscribe, agent.read)
 
-/** The stage index the view is pinned to. */
-const PRODUCT_S = stageIndex(PRODUCT_STAGE)
 /**
- * Stage index, agent state and data: the input every selector in derive.ts takes. The demo's scenario switch isn't in it:
+ * Agent state and data: the input every selector in derive.ts takes. The demo's scenario switch isn't in it:
  * a scenario shows through the data the client reads (the mock serves another snapshot per scenario).
  */
 export function useCtx(): Ctx {
@@ -32,9 +28,7 @@ export function useCtx(): Ctx {
 }
 /** The same input read now, outside React (an action in the store). */
 export const ctxNow = (): Ctx => ctxOf(agent.getSnapshot(), agent.read())
-// There are no stages, in the product and in the demo too: the view is
-// pinned to the Act view, and the technical `stage` setting stays, unread.
-const ctxOf = (agentState: AgentState, data: AgentData): Ctx => ({ S: PRODUCT_S, agent: agentState, data, noStages: true })
+const ctxOf = (agentState: AgentState, data: AgentData): Ctx => ({ agent: agentState, data })
 
 /**
  * A count that moves each time one of `lists` went stale on the server (a live notice, or a catch-up after a gap): an

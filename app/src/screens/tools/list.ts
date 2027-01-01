@@ -80,8 +80,6 @@ export interface ListInput {
   read: boolean
   /** The search: whether a name and its line match. */
   hit: (name: string, desc: string) => boolean
-  /** A channel the stage hasn't reached ("Included from Act"): listed, but not working. */
-  locked: (need: number) => boolean
 }
 
 /** The channel row's own words: the same app as a tool (Slack workspace), used for something else. Still searched. */
@@ -166,7 +164,7 @@ export function toolsList(input: ListInput): ToolList {
   for (const c of tools.channels) {
     // One Slack row: Inhouse in Slack is it when it's set up.
     if (teammate !== null && c.key === SLACK_KEY) continue
-    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, category: OTHER_CATEGORY, working: !input.locked(c.need) })
+    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, category: OTHER_CATEGORY, working: true })
   }
   const logos = new Set<string>()
   for (const [k, d] of Object.entries(tools.details)) {

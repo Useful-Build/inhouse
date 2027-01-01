@@ -2,10 +2,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 
-/**
- * A remembered line and where it came from: `source` ("Sam told your Inhouse agent in a chat"), `at` when, `used` how
- * often and `lastUsed` when last (an older server's; no page shows them). Shown as "Sam told your Inhouse agent in a chat, Nov 4".
- */
+/** A remembered line and where it came from: `source` and `at`, shown as "Sam told your Inhouse agent in a chat, Nov 4". */
 export const MemoryLineSchema = z.object({
   key: z.string(),
   text: z.string(),
@@ -13,8 +10,6 @@ export const MemoryLineSchema = z.object({
   at: InstantSchema.optional(),
   /** Only on an Admin's team page, one step back from the approved words. */
   previous: z.object({ text: z.string(), approvedBy: z.string(), at: InstantSchema }).optional(),
-  used: z.string().optional(),
-  lastUsed: InstantSchema.optional(),
   /** Revision of this line (forgetting it bumps it): a write sends it back as `ifRev`. */
   rev: z.number().int().min(1),
   /** `brand` for a team line, `person` for the signed-in person's own. */

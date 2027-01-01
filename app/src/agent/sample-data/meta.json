@@ -2,14 +2,11 @@
   "brand": {
     "name": "Northline Outdoor",
     "logoUrl": null,
-    "staff": 40,
-    "sells": "outdoor gear",
     "emailDomain": "northline.example"
   },
   "currentUser": {
     "id": "sam",
     "name": "Sam Mercer",
-    "initials": "SM",
     "email": "sam@northline.example",
     "title": "Head of Ops",
     "role": "Admin"

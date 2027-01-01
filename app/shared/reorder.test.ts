@@ -182,4 +182,20 @@ describe("the card's words (failure 5)", () => {
     ReorderSchema.parse(r)
     MorningCheckItemSchema.parse({ key: 'low-stock', sev: '#b97a14', area: 'Stock', since: null, ...reorderCard(r, WORDS) })
   })
+  it('a card never holds a day that isn\'t in the calendar', () => {
+    const r = cardOf([line('Trail Cap', {}, {})])
+    expect(ReorderSchema.safeParse(r).success).toBe(true)
+    for (const bad of ['2026-02-31', '2026-13-01', '2027-02-29']) {
+      expect(ReorderSchema.safeParse({ ...r, today: bad }).success, bad).toBe(false)
+      expect(ReorderSchema.safeParse({ ...r, lines: [{ ...r.lines[0]!, runOut: bad }] }).success, bad).toBe(false)
+    }
+  })
+  it('a quantity or a cost that comes without the facts behind it stops the sum there, never a line that says null', () => {
+    const whole = line('Ridge 30L Pack', {}, {})
+    const steps = (over: Partial<ReorderLine>) => reorderSteps(cardOf([{ ...whole, ...over }]), WORDS)
+    expect(steps({}).stop).toBeNull()
+    for (const over of [{ minOrder: null }, { packSize: null }]) expect(steps(over), JSON.stringify(over)).toMatchObject({ stop: "Without that I can't work out how many to order or the cost." })
+    expect(steps({ unitCost: null })).toMatchObject({ stop: "Without it I can't work out the cost." })
+    for (const over of [{ minOrder: null }, { packSize: null }, { unitCost: null }]) expect(JSON.stringify(steps(over).rows)).not.toContain('null')
+  })
 })

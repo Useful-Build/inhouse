@@ -338,7 +338,6 @@ export interface UiActions {
   deleteMessages(chatId: string, ids: string[]): void
   /** Resolves with null once approved, or with why it wasn't (the agent's notice also says so); it never rejects. */
   approve(id: string): Promise<string | null>
-  undoHandled(id: string): void
   togglePause(): void
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void
   resetDemo(): void

@@ -8,14 +8,12 @@
 //  5. an R2 or D1 failure before the answer starts is a 200 with a cut-off file instead of a 503 (and leaves an audit
 //     line for an export that never started);
 //  6. a failure mid-download logs a storage message, or ends the file as if it were whole;
-//  7. Data and access's next cleanup isn't the time the retention task schedules itself for;
 //  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, a retired team row's email, another
 //     member's personal memory or setting, or another member's chat;
 //  9. a brand too big for one request starts a 200 that stops part way (with an audit line) instead of a plain refusal;
 // 10. route 96 (the page's check) writes an audit line of its own, or answers differently from route 95.
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { fc, test } from '@fast-check/vitest'
 import { accessMatrix } from '../access-matrix.ts'
 import { api } from '../api.ts'
 import type { ApiParts } from '../api.ts'
@@ -28,9 +26,6 @@ import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { addPerson } from '../routines/test-kit.ts'
 import { tables } from '../../ops/tables/index.ts'
-import { nextDaily } from '../ops/backup-handlers.ts'
-import { RETENTION_AT } from '../ops/retention-handlers.ts'
-import { nextCleanupMs } from '../../shared/contract/data-access.ts'
 import { retiredKindRow } from '../testing/retired-kind.ts'
 
 const db = env.DB
@@ -216,16 +211,5 @@ describe('a storage failure once the download has started', () => {
     expect(errors.mock.calls.map(c => c[0])).toContainEqual(expect.objectContaining({ event: 'data_export_failed', error: 'StoreUnavailableError:R2' }))
     expect(JSON.stringify(errors.mock.calls)).not.toContain('report.csv')
     errors.mockRestore()
-  })
-})
-
-describe('the next cleanup (failure 7)', () => {
-  test.prop([fc.integer({ min: 0, max: 4e12 })])('is the retention task\'s own next run: after now, within a day, at 03:30 UTC', nowMs => {
-    const at = nextCleanupMs(nowMs)
-    expect(at).toBe(nextDaily(nowMs, RETENTION_AT))
-    expect(at).toBeGreaterThan(nowMs)
-    expect(at - nowMs).toBeLessThanOrEqual(86_400_000)
-    const d = new Date(at)
-    expect([d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()]).toEqual([3, 30, 0, 0])
   })
 })

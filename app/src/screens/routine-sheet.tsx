@@ -8,7 +8,7 @@ import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
 import type { RoutineHistoryRun, RoutineRunOutcome } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
-import { checkOffValue, checkReads, STAGE_TAGS, userName } from '../state/derive'
+import { checkOffValue, checkReads, userName } from '../state/derive'
 import type { CheckRead } from '../state/derive'
 import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import { fmtNextRun } from '../lib/format'
@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, LogoTile, MenuContent, MenuItem, StageTag, Switch } from '../ui'
+import { Button, Icon, IconButton, LogoTile, MenuContent, MenuItem, Switch } from '../ui'
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
@@ -35,12 +35,9 @@ import type { Actions, Item, RunRow } from './routine-lines'
 import { ShowMore, useReveal } from '../ui/show-more'
 
 
-/** How it works, in plain words: one line under the schedule. Empty for a routine this stage doesn't have yet. */
-const howOf = (r: RoutineDef, S: number, locked: boolean): [icon: string, text: string] | null =>
-  locked ? null
-    : r.need === 0 ? ['visibility', S === 0 ? 'Read only at Watch. It never changes a tool.' : 'It reads your tools and never changes them.']
-      : S === 2 && !r.money ? ['bolt', 'It acts by itself, within your run limits.']
-        : ['task_alt', 'Anything it drafts waits for your approval.']
+/** How it works, in plain words: one line under the schedule. */
+const howOf = (r: RoutineDef): [icon: string, text: string] =>
+  r.need === 0 ? ['visibility', 'It reads your tools and never changes them.'] : ['task_alt', 'Anything it drafts waits for your approval.']
 
 /** A run's outcome as a sentence: "Morning check: read 5 tools, found 3 things" reads "Read 5 tools, found 3 things" under its name. */
 const outcomeOf = (text: string, name: string) => {
@@ -50,11 +47,11 @@ const outcomeOf = (text: string, name: string) => {
 
 /**
  * The open routine's last runs (route 86): undefined while they load, 'failed' when they couldn't be read. Asked again
- * after each Run now (`runNows`), on Try again (`attempt`), when the stage changes, and when a `routines` notice says a
+ * after each Run now (`runNows`), on Try again (`attempt`), and when a `routines` notice says a
  * run started or ended anywhere (the schedule, another tab's Run now). A reconnect or the window coming back sends that
  * notice too (the catch-up), so no timer asks meanwhile.
  */
-function useRunHistory(id: string, runNows: number, attempt: number, stage: number): readonly RoutineHistoryRun[] | 'failed' | undefined {
+function useRunHistory(id: string, runNows: number, attempt: number): readonly RoutineHistoryRun[] | 'failed' | undefined {
   const [got, setGot] = useState<{ id: string; runs: readonly RoutineHistoryRun[] | 'failed' }>()
   const changed = useChanged(['routines'])
   useEffect(() => {
@@ -65,7 +62,7 @@ function useRunHistory(id: string, runNows: number, attempt: number, stage: numb
       if (live) setGot(prev => (prev?.id === id && prev.runs !== 'failed' ? prev : { id, runs: 'failed' }))
     })
     return () => { live = false }
-  }, [id, runNows, attempt, stage, changed])
+  }, [id, runNows, attempt, changed])
   return got?.id === id ? got.runs : undefined
 }
 
@@ -157,18 +154,18 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
   useTraces()
   const ctx = useCtx()
   const { openTrace } = useUi.getState()
-  const { r, locked, on } = item
+  const { r, on } = item
   const [attempt, setAttempt] = useState(0)
   const [quietOpen, setQuietOpen] = useState<string | null>(null)
   const [preview, setPreview] = useRunPreview(chatId)
-  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S)
+  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt)
   const rows = Array.isArray(history) ? runRows(history, nowOf()) : null
   const runsList = useReveal<RunRow, HTMLDivElement>(rows ?? [], { resetKey: r.id })
-  const how = howOf(r, ctx.S, locked)
+  const how = howOf(r)
   const me = userName(ctx)
   const personal = personalSheetLine(r, me)
   const heading = useSheetHeading(chatId)
-  const next = locked ? `Starts in ${STAGE_TAGS[r.need]}` : !on ? "Off. It won't run until you turn it on." : paused ? 'Paused with your Inhouse agent' : fmtNextRun(r.next, display())
+  const next = !on ? "Off. It won't run until you turn it on." : paused ? 'Paused with your Inhouse agent' : fmtNextRun(r.next, display())
   const stepsOf = (l: { trace?: string }) => (l.trace && traceOf(l.trace) ? l.trace : undefined)
   // The steps window opens once the sheet has closed, so the address's move doesn't close it again.
   const steps = (trace: string) => closeRoutine(() => openTrace(trace))
@@ -176,7 +173,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
   const runSteps = run?.line && stepsOf(run.line)
   return (
     <RoutinePanel routineId={r.id} phone={phone} preview={preview} onClosePreview={() => setPreview(null)} heading={heading}
-      menu={!locked && (
+      menu={
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <IconButton icon="more_horiz" label={`More for ${r.name}`} tip={false} className={cn(phone && TAP)} />
@@ -187,7 +184,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
             </MenuItem>
           </MenuContent>
         </DropdownMenu>
-      )}>
+      }>
       {run ? (
         <RoutineRun routineId={r.id} name={r.name} chatId={run.chatId} line={run.line} tap={phone ? TAP : undefined} heading={heading}
           preview={phone ? undefined : preview} onPreview={phone ? undefined : setPreview}
@@ -197,38 +194,33 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
           <div className="flex flex-wrap items-center gap-2">
             <SheetTitle ref={heading} tabIndex={-1} className="text-2xl leading-heading font-semibold tracking-heading outline-none">{r.name}</SheetTitle>
             {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
-            {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
           </div>
           {r.what !== '' && <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>}
 
           <div className="mt-5.5 rounded-2xl border border-border bg-card px-5 py-4.5">
             <div className="flex items-center gap-3.5">
               <div className="min-w-0 flex-1">
-                <div className={cn('text-lg font-semibold tracking-card', locked && 'text-foreground-3')}>{scheduleChip(r)}</div>
+                <div className="text-lg font-semibold tracking-card">{scheduleChip(r)}</div>
                 <div className="mt-1 text-sm text-muted-foreground">{next}</div>
               </div>
               {/* The same switch as the routine's row (the `r:<id>` toggle), never moved by the agent's pause; the server says who may switch it (`canManage`). */}
-              {!locked && <Switch on={item.on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />}
+              <Switch on={item.on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />
             </div>
-            {!locked && !manages(item) && <p data-only-maker className="mt-2 text-sm text-muted-foreground">{onlyMakerLine(r.by)}</p>}
-            {(how || personal) && (
-              <div className="mt-3.5 flex flex-col gap-2.25 border-t border-divider pt-3.5 text-sm text-foreground-3">
-                {how && <div className="flex items-center gap-2.25"><Icon name={how[0]} size={16} weight={400} className="flex-none text-brand" />{how[1]}</div>}
+            {!manages(item) && <p data-only-maker className="mt-2 text-sm text-muted-foreground">{onlyMakerLine(r.by)}</p>}
+            <div className="mt-3.5 flex flex-col gap-2.25 border-t border-divider pt-3.5 text-sm text-foreground-3">
+                <div className="flex items-center gap-2.25"><Icon name={how[0]} size={16} weight={400} className="flex-none text-brand" />{how[1]}</div>
                 {personal && <div data-personal className="flex items-start gap-2.25"><Icon name="person" size={16} weight={400} className="mt-0.5 flex-none" />{personal}</div>}
-              </div>
-            )}
+            </div>
           </div>
 
-          {!locked && (
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
-              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a task</Button>
-            </div>
-          )}
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
+            <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a task</Button>
+          </div>
 
-          {r.instruction !== undefined && !locked && <RoutineInstruction name={r.name} text={r.instruction} className="mt-5" />}
-          {r.builtIn && !locked && <CheckReads r={r} />}
-          {r.id === MORNING_CHECK && !locked && (
+          {r.instruction !== undefined && <RoutineInstruction name={r.name} text={r.instruction} className="mt-5" />}
+          {r.builtIn && <CheckReads r={r} />}
+          {r.id === MORNING_CHECK && (
             <button type="button" data-check-rules aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
               <span className="flex-none text-sm font-semibold">Rules</span>
               <span className="min-w-0 flex-1 text-right text-sm text-muted-foreground">What your team told it to leave out</span>

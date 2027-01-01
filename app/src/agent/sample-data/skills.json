@@ -23,19 +23,7 @@
       "routines": [
         "Morning check"
       ],
-      "updatedAt": "-3d 15:20",
-      "versions": [
-        {
-          "by": "Priya Shah",
-          "at": "-3d 15:20",
-          "note": "Late means 2 days for wholesale orders."
-        },
-        {
-          "by": "Inhouse",
-          "at": "-5d 11:00",
-          "note": "Added refund spikes."
-        }
-      ]
+      "updatedAt": "-3d 15:20"
     },
     {
       "n": "Answers with sources",
@@ -58,14 +46,7 @@
         "Which products sold best on Amazon last month?",
         "What did we spend on refunds in October?"
       ],
-      "updatedAt": "-12d 10:00",
-      "versions": [
-        {
-          "by": "Inhouse",
-          "at": "-12d 10:00",
-          "note": "Answers now lead with the number."
-        }
-      ]
+      "updatedAt": "-12d 10:00"
     },
     {
       "n": "Payout check",
@@ -88,14 +69,7 @@
       "routines": [
         "Amazon payout check"
       ],
-      "updatedAt": "-7d 14:00",
-      "versions": [
-        {
-          "by": "Inhouse",
-          "at": "-7d 14:00",
-          "note": "Gaps under $5 are left out."
-        }
-      ]
+      "updatedAt": "-7d 14:00"
     },
     {
       "n": "Reorder check",
@@ -118,19 +92,7 @@
       "routines": [
         "Monday reorder list"
       ],
-      "updatedAt": "-9d 09:30",
-      "versions": [
-        {
-          "by": "Sam Mercer",
-          "at": "-9d 09:30",
-          "note": "Reorder below 21 days of stock, not 14."
-        },
-        {
-          "by": "Inhouse",
-          "at": "-20d 11:00",
-          "note": "First version."
-        }
-      ]
+      "updatedAt": "-9d 09:30"
     },
     {
       "n": "Late order check",
@@ -149,14 +111,7 @@
         "Which purchase orders are late right now?",
         "Draft a message asking Kestrel for a new date."
       ],
-      "updatedAt": "-14d 16:10",
-      "versions": [
-        {
-          "by": "Inhouse",
-          "at": "-14d 16:10",
-          "note": "Counts the days of stock left on the order."
-        }
-      ]
+      "updatedAt": "-14d 16:10"
     },
     {
       "n": "Stuck order nudge",
@@ -179,14 +134,7 @@
       "routines": [
         "Stuck orders check"
       ],
-      "updatedAt": "0d 09:12",
-      "versions": [
-        {
-          "by": "Sam Mercer",
-          "at": "0d 09:12",
-          "note": "Made it in a task."
-        }
-      ]
+      "updatedAt": "0d 09:12"
     },
     {
       "n": "Wholesale order summary",
@@ -267,19 +215,7 @@
         "Who has waited longest for an answer?",
         "Which three tickets are the most urgent?"
       ],
-      "updatedAt": "-6d 13:45",
-      "versions": [
-        {
-          "by": "Leo Park",
-          "at": "-6d 13:45",
-          "note": "Offer a refund before a discount."
-        },
-        {
-          "by": "Inhouse",
-          "at": "-18d 10:00",
-          "note": "First version."
-        }
-      ]
+      "updatedAt": "-6d 13:45"
     },
     {
       "n": "Returns restock",
@@ -299,14 +235,7 @@
         "Put the unopened returns back on sale.",
         "Which returns came back damaged?"
       ],
-      "updatedAt": "-10d 11:20",
-      "versions": [
-        {
-          "by": "Inhouse",
-          "at": "-10d 11:20",
-          "note": "Unopened returns count as sellable."
-        }
-      ]
+      "updatedAt": "-10d 11:20"
     },
     {
       "n": "Oversell guard",
@@ -326,14 +255,7 @@
         "Which variants are close to overselling?",
         "What sold out in the last 24 hours?"
       ],
-      "updatedAt": "-8d 17:05",
-      "versions": [
-        {
-          "by": "Inhouse",
-          "at": "-8d 17:05",
-          "note": "Pauses one variant, never a whole product."
-        }
-      ]
+      "updatedAt": "-8d 17:05"
     }
   ],
   "suggestedTitle": "Ideas for Shopify brands",

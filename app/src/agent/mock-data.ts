@@ -2,14 +2,13 @@
 import { activityFixed, auditLog, chatList, seedChat, helpGuides, defaultModel, libraryPlaces, memory, memoryWaiting, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { CHECK_RUN, draftTimes, foundByRoutine, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, RunReport, TraceKey } from './data'
-import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
-import { STAGES } from './types'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import type { MessagePart } from '../../shared/contract/chat'
 import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
-import { hasDraft, PRODUCT_STAGE } from '../state/derive'
+import { hasDraft } from '../state/derive'
 import { NO_TODAY_CHECK, NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
@@ -109,7 +108,7 @@ export const DEMO_MARK: Readonly<Record<string, string>> = { [MEMBERS_APPROVE_SE
 const DEMO_SETTINGS: Readonly<Record<string, string>> = { 't:webfetch': SAMPLE_WEBSITES, ...DEMO_MARK }
 
 export const initialState = (): AgentState => ({
-  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
+  approved: {}, sent: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
   routinesExtra: [], skillsExtra: [], toolPaused: {},
   forgot: {}, settings: { ...DEMO_SETTINGS }, readNotices: {}, libraryDeleted: {},
   setAside: {},
@@ -176,7 +175,6 @@ function loadChats(): ChatThread[] {
     openedAt: sampleAt(`when the chat "${c.id}" was opened`, 'openedAt' in c && c.openedAt !== undefined ? c.openedAt : c.at),
     turns: c.turns === 'seedThread' ? seedThread : (c.turns as RawTurn[]).map((turn): SeedTurn => {
       if (turn.user) return { role: 'user', text: turn.user }
-      if ('stage' in turn) throw new Error(`Sample data: chat "${c.id}" has a turn for a stage; the demo has none.`)
       return { role: 'agent', trace: traceKey(needTrace(turn, `chat "${c.id}"`)), model: needModel(turn, `chat "${c.id}"`), parts: (turn.agent ?? []).map(chatPart) }
     }),
   }))
@@ -241,7 +239,7 @@ export const DATA: AgentData = {
   skillSuggestionsTitle,
   usage,
   usageMonths: [usage, ...usageHistory],
-  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits },
+  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })) },
   memory,
   auditLog: AUDIT_LINES,
   activity: ACTIVITY,
@@ -469,12 +467,6 @@ export const noticeId = (text: string) => 'n-' + text.toLowerCase().replace(/[^a
  * once it doesn't (server/notices/settle.ts).
  */
 export type RawNotification = { text?: string; drafts?: string; who: string; at: string; unread: boolean; opens: string; icon?: string; waiting?: boolean; approval?: boolean; action?: string; question?: string }
-
-/**
- * The view the demo shows, as the product's: no stages, pinned to the Act view (`PRODUCT_STAGE`),
- * so what the sample data offers by stage (a routine's `need`) reads as the product does.
- */
-export const DEMO_VIEW = STAGES.indexOf(PRODUCT_STAGE) as StageIndex
 
 /** A card a Pause sent back to waiting, for its bell notice. */
 export type SentBack = { id: string; actionId: string; rev: number; atMs: number; page?: 'approvals' | 'today' }

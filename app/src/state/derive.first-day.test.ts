@@ -11,7 +11,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, vi } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import { isFirstDayScenario, SCENARIOS } from '../agent/types'
-import type { AgentData, Instant, Scenario, StageIndex, ToolDetail, ToolsData } from '../agent/types'
+import type { AgentData, Instant, Scenario, ToolDetail, ToolsData } from '../agent/types'
 import { emptyToolsNote, flags, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, toolState, toolView } from './derive'
 import type { Ctx } from './derive'
 import { fmtWeekday } from '../lib/format'
@@ -52,11 +52,11 @@ const firstDay = (over: Partial<ToolsData> = {}): AgentData => ({
 })
 /** The same brand once its first tool reads: `store` is connected, so the setup list is over. */
 const afterFirstTool = (): AgentData => firstDay({ connected: ['store'], beingConnected: ['help-desk', 'ads'], setup: {}, readDone: 1, details: { store: tool('Store', { since: at('2031-03-03T15:00:00.000Z') }), 'help-desk': tool('Help Desk'), ads: tool('Ads', { progress: true, liveBy: LIVE_BY }) } })
-const ctxOf = (data: AgentData, S: StageIndex = 1, settings: Record<string, string> = {}): Ctx => ({ S, agent: { ...NO_STATE, settings }, data })
+const ctxOf = (data: AgentData, settings: Record<string, string> = {}): Ctx => ({ agent: { ...NO_STATE, settings }, data })
 
 describe('a real first-day agent, from its data alone', () => {
-  test.each([0, 1, 2] as StageIndex[])('lights every first-day screen at stage %i', S => {
-    const ctx = ctxOf(firstDay(), S)
+  test('lights every first-day screen', () => {
+    const ctx = ctxOf(firstDay())
     const f = flags(ctx)
     expect(f.isFirst).toBe(true)
     expect(f.isLoading).toBe(false)
@@ -65,7 +65,7 @@ describe('a real first-day agent, from its data alone', () => {
   })
 
   test('is never at the cap, even with the cap set to $0', () => {
-    const f = flags(ctxOf(firstDay(), 1, { 's:cap': '$0' }))
+    const f = flags(ctxOf(firstDay(), { 's:cap': '$0' }))
     expect(f.cap).toBe(false)
     expect(f.pausedEff).toBe(false)
   })
@@ -76,7 +76,7 @@ describe('a real first-day agent, from its data alone', () => {
     expect(f.isFirst).toBe(false)
     expect(f.noData).toBe(false)
     expect(toolView(ctx, 'ads').listLine).toBe(`Live by ${fmtWeekday(LIVE_BY, display())}`)
-    expect(flags(ctxOf(afterFirstTool(), 1, { 's:cap': '$0' })).cap).toBe(true)
+    expect(flags(ctxOf(afterFirstTool(), { 's:cap': '$0' })).cap).toBe(true)
   })
 
   test('a client still loading with no tool known yet (the product stub) is loading, not day one', () => {
@@ -187,7 +187,7 @@ await mock.preload()
 /** The demo's view of a scenario: the product's (Act, no stages). */
 const demoCtx = (scenario: Scenario): Ctx => {
   mock.setDemo({ scenario })
-  return { S: 1, agent: mock.getSnapshot(), data: mock.read(), noStages: true }
+  return { agent: mock.getSnapshot(), data: mock.read() }
 }
 const everyDemo = SCENARIOS
 

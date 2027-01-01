@@ -75,8 +75,8 @@ export const CATCH_UP_EVERY_MS = 30_000
 export const EMPTY_DATA: AgentData = {
   status: 'loading',
   meta: {
-    brand: { name: '', logoUrl: null, staff: 0, sells: '', emailDomain: '' },
-    currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
+    brand: { name: '', logoUrl: null },
+    currentUser: { id: '', name: '', email: '', title: '', role: '' },
   },
   problems: [],
   // Route 57's `summary` once read: until then, and when the server has none, Today shows no figures, never zeros.
@@ -90,7 +90,7 @@ export const EMPTY_DATA: AgentData = {
   skillSuggestions: [],
   usage: { month: '', cap: { minor: 0, currency: 'USD' }, alertAt: 0, total: { minor: 0, currency: 'USD' }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: [], breakdown: { person: [], job: [], model: [], tool: [] } },
   usageMonths: [],
-  people: { members: [], approvalRules: [], runLimits: { jobsAgentMayFinish: [], alwaysWaitsForAPerson: [], dailyActionLimit: 0, largestRestockUnits: 0 } },
+  people: { members: [], approvalRules: [] },
   memory: { team: [], personal: [] },
   auditLog: [],
   activity: { today: [], earlier: [] },
@@ -105,7 +105,7 @@ export const EMPTY_DATA: AgentData = {
 
 /** Nothing done yet. */
 export const EMPTY_STATE: AgentState = {
-  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
+  approved: {}, sent: {}, edits: {}, paused: null, toggles: {},
   routinesExtra: [], skillsExtra: [], toolPaused: {},
   forgot: {}, settings: {}, readNotices: {}, libraryDeleted: {},
   setAside: {}, routinesDeleted: {}, routinesPurged: {}, routineRuns: [],
@@ -282,7 +282,6 @@ export const rejected = <T,>(): Promise<T> => guard(Promise.reject<T>(new AgentE
 export const decode = (b64: string): Uint8Array | null => {
   try { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)) } catch { return null }
 }
-export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
 export const ROLE_LABEL = { member: 'Member', admin: 'Admin' } as const
 /** Which tools a person paused, from the Tools read: the server's `details[k].paused` (route C), the one source of a pause. */
 export const pausedOf = (t: ToolsData | null): Record<string, true> => Object.fromEntries(Object.entries(t?.details ?? {}).filter(([, d]) => d.paused === true).map(([k]) => [k, true as const]))

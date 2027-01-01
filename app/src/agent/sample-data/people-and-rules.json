@@ -54,15 +54,5 @@
       "detail": "Stock changes and small fixes.",
       "approver": "Anyone who approves"
     }
-  ],
-  "runLimits": {
-    "jobsAgentMayFinish": [],
-    "alwaysWaitsForAPerson": [
-      "Money",
-      "Customers"
-    ],
-    "dailyActionLimit": 25,
-    "largestRestockUnits": 50,
-    "placeholders": "dailyActionLimit and largestRestockUnits are design placeholders, still to be confirmed."
-  }
+  ]
 }

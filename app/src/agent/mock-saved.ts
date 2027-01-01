@@ -236,7 +236,7 @@ export const sanitize = (raw: unknown): Loaded => {
   for (const [id, r] of Object.entries(isRec(raw.approved) ? raw.approved : {})) {
     const at = isRec(r) ? savedAt(r) : null, loggedAt = isRec(r) ? savedLoggedAt(r) : null
     if (!hasStrs(r, ['by', 'title', 'doneText']) || !(r.by as string).trim() || !at || !loggedAt) { drop(`approved.${id}`); continue }
-    approved[id] = { at, by: byId(r.by as string), loggedAt, title: r.title as string, doneText: r.doneText as string, partial: r.partial === true }
+    approved[id] = { at, by: byId(r.by as string), loggedAt, title: r.title as string, doneText: r.doneText as string }
   }
   const routinesExtra = listConv('routinesExtra', raw.routinesExtra, savedRoutine)
     // An id twice keeps the first.
@@ -271,7 +271,6 @@ export const sanitize = (raw: unknown): Loaded => {
   const state: AgentState = {
     approved,
     sent: kept(flagsOf(raw.sent)),
-    undone: recConv(raw.undone, x => savedStamp(x, byId), k => drop(`undone.${k}`)),
     edits: kept(recOf(raw.edits, str), id => !noEdit(id)),
     paused,
     toggles,

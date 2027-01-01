@@ -139,13 +139,6 @@ async function foreignKeys(db: D1Database, rules: readonly TableRule[]): Promise
   return out
 }
 
-/** Reads and parses a backup's manifest; null when it has none (an incomplete backup). A bad manifest throws. */
-export async function readManifest(bucket: R2Bucket, backupId: string): Promise<BackupManifest | null> {
-  const obj = await bucket.get(backupManifestKey(backupId))
-  if (!obj) return null
-  return BackupManifestSchema.parse(JSON.parse(await obj.text()))
-}
-
 /** Complete backups (manifest present and parsed), newest first. */
 export async function listBackups(bucket: R2Bucket): Promise<BackupManifest[]> {
   const ids: string[] = []

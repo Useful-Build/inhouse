@@ -1,5 +1,5 @@
 // At 390 px: no card cuts a word (the agent's action cards too); Approvals' header stays on one line with
-// Approve all low-risk alone; each draft is its approve action (or Review draft) plus "···"; an approved row's time wraps under its text.
+// Approve all low-risk alone; each draft is its approve action plus "···"; an approved row's time wraps under its text.
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
 import { expectNothingCut, start } from './today-approvals-helpers.js'

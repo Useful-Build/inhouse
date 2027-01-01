@@ -18,4 +18,5 @@
 # same test body under the new title (docs/ci.md, "Removed tests"). `node scripts/test-inventory.mjs removed` (its
 # header) says how the compare reads these lines.
 #
-# app/test-removals.txt, beside this folder, holds the lines from before each change had its own file. It is still read.
+# The lines from before each change had its own file are in git history (app/test-removals.txt). A line added at that path
+# still counts, but add yours here.

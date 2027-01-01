@@ -632,8 +632,6 @@ export class HttpAgentWrites extends HttpAgentReads {
   fileDownloadUrl = (id: string): string | null => `${this.origin}${libraryDownloadPath(id)}`
   taskFileUrl = (id: string): string | null => `${this.origin}/api/files/${encodeURIComponent(id)}`
   filePreviewUrl = (id: string): string | null => `${this.origin}${libraryPreviewPath(id)}`
-  undoHandled = (_id: string) => this.refuse<string>()
-  redoHandled = (_id: string) => this.refuse()
   private lastOf(s: Slices, id: string): RoutineDef['last'] {
     return (s.routines.find(x => x.id === id) ?? s.routinesGone.find(x => x.id === id))?.last
   }

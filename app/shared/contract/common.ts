@@ -1,10 +1,7 @@
-// Values every resource shares: the stages, the demo scenarios, a model's effort and the error codes.
+// Values every resource shares: the stage index, the demo scenarios, a model's effort and the error codes.
 import { z } from 'zod'
 import { CONNECT_REASON_CODES } from '../connect-reasons.ts'
 import { RESOURCE_KEYS } from './keys.ts'
-
-export const StageSchema = z.enum(['Watch', 'Act', 'Run'])
-export type Stage = z.infer<typeof StageSchema>
 
 /** 0 Watch, 1 Act, 2 Run. `need` fields in the sample data use the same index. */
 export const StageIndexSchema = z.union([z.literal(0), z.literal(1), z.literal(2)])

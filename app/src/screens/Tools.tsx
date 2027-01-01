@@ -1,6 +1,6 @@
 // Tools list and the single tool page.
 import { agent } from '../agent'
-import { loginExpiredAt, setupDue, stageLocked, todayListsRead, toolDetail, toolView } from '../state/derive'
+import { loginExpiredAt, setupDue, todayListsRead, toolDetail, toolView } from '../state/derive'
 import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
@@ -105,7 +105,7 @@ export function Tools() {
   // A built-in tool's state is its page's own (toolView), so the list and the page agree.
   const stateOf = (k: string) => toolView(ctx, k).state
   const listOf = (hit: (name: string, desc: string) => boolean) => toolsList({
-    who, byAddress: manage, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
+    who, byAddress: manage, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready',
     stateOf, signsInBuiltIns: agent.signsInBuiltIns(),
     liveBy: k => { const at = detailOf(k)?.liveBy; return setupDue(data, k) ?? (at === undefined ? 'Being set up' : `Live by ${fmtDay(at, display())}`) },
     failedAt: k => { const at = detailOf(k)?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },

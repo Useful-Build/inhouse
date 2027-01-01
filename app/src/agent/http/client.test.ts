@@ -101,7 +101,7 @@ describe('reads', () => {
     expect(calls[0].path).toBe('/api/me')
     expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(firstReads().sort())
     for (const c of calls) { expect(c.credentials).toBe('same-origin'); expect(c.path.startsWith('/api/')).toBe(true) }
-    expect(AgentDataSchema.parse(agent.read())).toMatchObject({ status: 'ready', people: { members: [{ id: ME_ID }, { id: 'm_dana' }] }, meta: { currentUser: { id: ME_ID, role: 'Admin', initials: 'SM' } } })
+    expect(AgentDataSchema.parse(agent.read())).toMatchObject({ status: 'ready', people: { members: [{ id: ME_ID }, { id: 'm_dana' }] }, meta: { currentUser: { id: ME_ID, role: 'Admin' } } })
     expect(MeSchema.parse(agent.me()).memberId).toBe(ME_ID)
     expect(agent.getSnapshot()).toMatchObject({ settings: { 'g:theme': 'Dark', 'g:tz': 'Europe/London' }, toggles: { 'm:learn': true } })
     expect(unread(agent)).toEqual(['library'])
@@ -1210,7 +1210,6 @@ describe('a team of more than one page', () => {
   test('the first load reads everyone, so nobody is missing from the page, the counts or the names', async () => {
     const { agent } = await loaded(pages())
     expect(agent.read().people.members.map(m => m.id)).toEqual([ME_ID, 'm_dana', 'm_far'])
-    expect(agent.read().meta.brand.staff).toBe(3)
     expect(agent.read().more.members).toBe(false)
   })
 

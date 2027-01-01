@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, savedForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, savedForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { COUNTED_TYPES } from '../files/parts.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
@@ -81,7 +81,7 @@ export type SessionHandle = {
 export type SessionRun = {
   stream: RunStream
   config: RunConfig
-  /** The run's protocol version with the Worker: the `audit` run event drops `agentId` and `inputSha256` below v4. */
+  /** The run's protocol version with the Worker. */
   protocol: number
   /**
    * Records a blocking audit entry durably (the egress's `/audit/`); true only once the Worker answered 204 before
@@ -106,8 +106,7 @@ export type SessionRun = {
   /**
    * The run's timing so far: `t0` (`monotonicMs()` when the root took its `POST /runs`, sent to the session with the run)
    * and the root's marks before the spawn. The session's `ready` adds `spawn` (a kept process's later run: when its run
-   * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
-   * its timing below `SPEED_VERSION`.
+   * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in.
    */
   timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: KeptFreshWhy; spareWhy?: SpareWhy; coldWhy?: string; coldAsked?: boolean; launchDiffers?: string; boot?: RunBoot }
   /**
@@ -314,7 +313,7 @@ export function hostSession(opts: SessionRun & {
       else if (late.message.type === 'event') {
         storeResult(late.message.event)
         // A streaming run's title comes after its end (core.ts): stamped until the run is released.
-        if (late.message.event.type === 'title' && live !== null && run.protocol >= TITLES_VERSION) stream.emitLate(late.message.event)
+        if (late.message.event.type === 'title' && live !== null) stream.emitLate(late.message.event)
       }
       // A root timeout can race the first append: the transcript may change, so released must say the query ran.
       else if (late.message.type === 'query_started') run.onQueryStarted()
@@ -336,7 +335,7 @@ export function hostSession(opts: SessionRun & {
         idle = true
         return endRun('idle')
       }
-      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}), ...(run.dropCalls === undefined ? {} : { dropCalls: run.dropCalls }) })
+      send({ type: 'run', config, previews: true, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}), ...(run.dropCalls === undefined ? {} : { dropCalls: run.dropCalls }) })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
@@ -357,7 +356,7 @@ export function hostSession(opts: SessionRun & {
       const taken = background !== null && !proposesWrite(entry.toolName) ? background.take(entry) : null
       if (taken === 'lost') return nack(id, 'an earlier entry was not recorded')
       if (taken === 'taken') {
-        stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
+        stream.emit({ type: 'audit', entry })
         return send({ type: 'audit_ack', id })
       }
       const r = run
@@ -372,7 +371,7 @@ export function hostSession(opts: SessionRun & {
           if (stream.ended || holding !== null) return nack(id, 'the run has ended')
           if (monotonicMs() >= expiresAt) return nack(id, 'the entry expired before the Worker recorded it')
           // The trace copy; the durable one is the Worker's.
-          stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
+          stream.emit({ type: 'audit', entry })
           send({ type: 'audit_ack', id })
         }),
         () => guarded('audit', () => void (r === run && nack(id, 'the Worker did not record the entry'))),
@@ -380,9 +379,6 @@ export function hostSession(opts: SessionRun & {
       return
     }
     let event = m.event
-    // A Worker below an event's version doesn't know it (its strict schema would refuse the stream): never sent.
-    if (event.type === 'file_preview' && run.protocol < PREVIEWS_VERSION) return
-    if (event.type === 'title' && run.protocol < TITLES_VERSION) return
     if (event.type === 'file_saved') {
       const counted = event.parts !== undefined
       event = savedForPeer(event, run.protocol)
@@ -407,7 +403,7 @@ export function hostSession(opts: SessionRun & {
       const { spare: _said, ...said } = event.timing
       // So is why this run started fresh: the chat's kept process ended for a tool removed from a list, or anything else.
       const { tools_removed: _removed, cold_why: _cold, ...rest } = said
-      event = terminalForPeer({ ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === undefined ? {} : { tools_removed: run.timing.toolsRemoved }), ...rootNotes(run.timing, spareTaken) } }, run.protocol)
+      event = { ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === undefined ? {} : { tools_removed: run.timing.toolsRemoved }), ...rootNotes(run.timing, spareTaken) } }
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
@@ -525,7 +521,7 @@ export function hostSession(opts: SessionRun & {
       const end: Extract<SessionEvent, { type: 'failed' }> = stopping
         ? { type: 'failed', reason: 'stopped', message: 'stopped', timing }
         : { type: 'failed', reason: 'session_crashed', message: `the session process ended (${how})`, timing }
-      stream.emit(terminalForPeer(end, run.protocol))
+      stream.emit(end)
     }
     killGroup()
     endRun('ended')
@@ -600,7 +596,7 @@ export function hostSession(opts: SessionRun & {
       backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
       done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
       spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
-      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(run.toolLists === undefined ? {} : { toolLists: run.toolLists }) })
+      send({ type: 'run', config, previews: true, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(run.toolLists === undefined ? {} : { toolLists: run.toolLists }) })
       fromSession?.resume()
     },
     kill() {

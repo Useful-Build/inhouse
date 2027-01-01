@@ -17,7 +17,6 @@ export interface LineRow {
   id: string
   at_ms: number
   kind: 'read' | 'change' | 'needs' | 'problem'
-  min_stage: 0 | 1 | 2 | null
   template: string
   fields_json: string
   actor_id: string | null
@@ -25,7 +24,6 @@ export interface LineRow {
   trace: string | null
 }
 
-const STAGE = ['Watch', 'Act', 'Run'] as const
 export const instantOf = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
 /** The template's `{slot}` filled in one pass (a value is never read again as a slot, so a name holding `{items}` stays text). */
@@ -69,7 +67,7 @@ export function renderLine(row: LineRow, names: ReadonlyMap<string, string>, ite
   // `by` goes through fmtProse, which reads `{key:time}` tokens: a name has no braces (nameOf).
   const by = { text: `${who}, at {at:time}`, times: { at } }
   return {
-    at, kind: row.kind, ...(row.min_stage === null ? {} : { minStage: STAGE[row.min_stage] }),
+    at, kind: row.kind,
     text: fill(t.text, slots), who, ...(row.actor_id === null ? {} : { actorId: row.actor_id }),
     why: fill(t.why, slots), result: fill(t.result, slots), by, ...(row.trace === null ? {} : { trace: row.trace }),
   }

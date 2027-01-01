@@ -12,7 +12,6 @@
 // grant made under 3 and every approval under 3 not yet sent covers nothing, as with revision 3; still no real brand
 // holds one.
 
-import { RevokeReasonSchema } from '../../shared/contract/audit.ts'
 import type { RevokeReason } from '../../shared/contract/audit.ts'
 
 export const POLICY_REV = 4
@@ -39,8 +38,6 @@ export const NUDGE_WINDOW_MS = 30 * 86_400_000
  */
 export const ANY_SCOPE = 'scope=any'
 
-/** Why a live grant was revoked (`permission_grants.revoke_reason`, the `permission.revoked` line): the audit contract's list. */
-export const REVOKE_REASONS = RevokeReasonSchema.options
 export type { RevokeReason }
 
 /** Why a reserved use was released (`permission_uses.release_reason`). */
