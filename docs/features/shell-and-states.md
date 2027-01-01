@@ -365,7 +365,9 @@ Navigation: palette and shortcuts
             Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
             short age: "2h", "Yesterday"); settings pages and older tasks join All once you type (typing, or the
             Tasks tab, reads the tasks past the first page: "Loading your older tasks…" while it does, and a row "Couldn't
-            load your older tasks. Try again" when a page fails, never "No tasks match." before all are read); Tab and Shift+Tab move
+            load your older tasks. Try again" when a page fails, never "No tasks match." before all are read; while the
+            first list itself loads or has failed, All and Tasks say "Loading your tasks…" or offer "Couldn't load your
+            tasks. Try again", never "No tasks yet."); Tab and Shift+Tab move
             between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
             (every task, newest first), Settings and Actions each list only their kind, with their first row selected;
             an empty search names the tab ("No settings match."); rows are 32px and the list is a whole number of rows
@@ -375,6 +377,7 @@ Navigation: palette and shortcuts
             loaded opens it as soon as its chunk is in
   Covered:  e2e/navigation.spec.ts, src/overlays/palette-view.test.ts,
             src/screens/chat/ChatList.paging.test.ts (older tasks, a failed page and its retry),
+            src/overlays/CommandPalette.test.ts (the first list loading, failed and retried),
             src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
             Block stay out of the entry)
 
@@ -614,6 +617,9 @@ Old tab after a deploy
             uploading (only this page holds it, `src/shell/chunk-reload.ts`), it shows the error screen and doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
             focus there) that fails keeps the tab as it is, unsaved edits included, and going to that page then reloads
             as above (`src/shell/page-chunks.ts` `onlyReadAhead`).
+            That error screen says "Your changes are kept.", or with a file held "Your other changes are kept, but an
+            attached file won't be." (the whole-app crash screen too); offline it says "You're offline, so reload once
+            you're back online."
             A page already open across a deploy reads answers and live events with new fields (they are dropped,
             `src/agent/http/schemas.ts` `lenient`). Each API answer names its build (`X-Release`); once that differs
             from the tab's own, the tab reloads itself at a quiet moment (hidden, or left alone for a minute) with
@@ -625,6 +631,7 @@ Old tab after a deploy
             even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload),
+            src/ErrorBoundary.test.ts (what the error screens say with a file held, and offline),
             src/release.test.ts (what holds the new-build reload, a queued write, a write's follow-up read and an Undo
             toast included, and that it still comes once each is done; once per build),
             src/screens/approvals/QuestionCard.test.ts (a half-answered card holds it),
