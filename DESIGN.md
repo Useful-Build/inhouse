@@ -43,7 +43,7 @@ Dark is decided per token, never inverted. Every `:root` override in `src/index.
 ## 6. UI copy and house voice
 
 - Short, plain, declarative sentences. Use contractions (`it's`, `don't`, `you're`).
-- Sentence case for all headings, buttons, labels, nav items, and dialog titles. Exceptions: "New Task" (the action and a new task's name; Wasim, 2026-12-14), and the two section titles "Task Models" and "Image Models" on Settings > Models (Wasim, 2026-12-30).
+- Sentence case for all headings, buttons, labels, nav items, and dialog titles. Exceptions: "New Task" (the action and a new task's name; Wasim, 2026-12-14), "Recent Tasks" (the sidebar's heading; Wasim, 2027-01-01), and the two section titles "Task Models" and "Image Models" on Settings > Models (Wasim, 2026-12-30).
 - Buttons are verb plus object ("Save changes", "Approve draft", never "Submit", "Click Here", or "Get Started").
 - Inhouse is an agent, not a chatbot: on screen it's a "task", never a "chat" (New Task, Recent tasks). Code identifiers, routes and tables keep their chat names.
 - No em or en dashes, no exclamation marks, no emoji, no Oxford comma in UI copy ("X, Y and Z"), and no AI hype words (`seamless`, `supercharge`, `unleash`, `effortless`, `elevate`).

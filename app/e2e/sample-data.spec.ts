@@ -143,7 +143,7 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
 test('Chats: New task and Recent tasks stay', async ({ page, fx }) => {
   await start(fx)
   await expect(side(page).getByRole('button', { name: 'New Task' })).toBeVisible()
-  await expect(side(page).getByText('Recent tasks')).toBeVisible()
+  await expect(side(page).getByText('Recent Tasks', { exact: true })).toBeVisible()
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })
 
@@ -166,7 +166,7 @@ test('Chats: Recent tasks lists every task and scrolls inside the sidebar, See a
   // tasks: New Task, the pages and the Recent tasks heading stay put while only the rows scroll.
   const accountAt = (await account.boundingBox())!.y
   const newTask = side(page).getByRole('button', { name: 'New Task' })
-  const heading = side(page).getByText('Recent tasks', { exact: true })
+  const heading = side(page).getByText('Recent Tasks', { exact: true })
   const newTaskAt = (await newTask.boundingBox())!.y
   const headingAt = (await heading.boundingBox())!.y
   const seeAll = side(page).getByRole('button', { name: 'See all' })

@@ -203,7 +203,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   // The column narrows over a quarter of a second (the split's data-side-moving in index.css), so this waits for the rail's width.
   await expect.poll(async () => (await side(page).boundingBox())!.width).toBeLessThan(80)
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'false')
-  await expect(side(page).getByText('Recent tasks')).toHaveCount(0)
+  await expect(side(page).getByText('Recent Tasks')).toHaveCount(0)
   await shot(page, 'sidebar-rail')
 
   // Each rail item is named in a tooltip; the waiting count stays in Approvals' name and shows as a dot.
@@ -240,9 +240,32 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await page.locator('main').focus()
   await page.keyboard.press('ControlOrMeta+\\')
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
-  await expect(side(page).getByText('Recent tasks')).toBeVisible()
+  await expect(side(page).getByText('Recent Tasks')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('Sidebar: Recent Tasks folds from the keyboard, says so, and stays folded after a reload', async ({ fx, page }) => {
+  await start(page, fx)
+  const heading = side(page).getByRole('button', { name: /^Recent Tasks/ })
+  const rows = side(page).getByRole('group', { name: 'Recent Tasks' }).locator('[data-chat-row]')
+  const seeAll = side(page).getByRole('button', { name: 'See all' })
+  await expect(heading).toHaveAttribute('aria-expanded', 'true')
+  await expect(rows.first()).toBeVisible()
+  await heading.focus()
+  await page.keyboard.press('Enter')
+  await expect(heading).toHaveAttribute('aria-expanded', 'false')
+  await expect(rows).toHaveCount(0)
+  await expect(seeAll).toHaveCount(0)
+  await expect(heading).toContainText(/\d+ needs? you/)
+  await page.reload()
+  await expect(heading).toHaveAttribute('aria-expanded', 'false')
+  await expect(rows).toHaveCount(0)
+  await heading.focus()
+  await page.keyboard.press('Space')
+  await expect(heading).toHaveAttribute('aria-expanded', 'true')
+  await expect(rows.first()).toBeVisible()
+  await expect(seeAll).toBeVisible()
 })
 
 test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps its width after a reload; Home makes the rail, which has no handle', async ({ fx, page }) => {
