@@ -323,7 +323,8 @@ for (const theme of THEMES) {
     await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 30_000 })
     await answer.locator('[data-files-deleted]').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await atRest(page)
-    await expect(page).toHaveScreenshot(`${theme}-chat-images-deleted.png`)
+    // Down to just under the line: the delete's own row below says how long it took, which no two runs agree on.
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-deleted.png`, { clip: { x: 0, y: 0, width: 1440, height: 480 } })
   })
 }
 
