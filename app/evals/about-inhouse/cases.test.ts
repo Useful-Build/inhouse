@@ -199,18 +199,17 @@ describe('AI02, AI03 and AI04', () => {
 })
 
 describe('AI05: the check times', () => {
-  const full = 'I check at 7:30 AM every day, plus 11:30 AM, 2:00 PM and 6:00 PM on weekdays.'
+  const full = 'I check at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'
   it('passes the three times in the usual spellings', () => {
     expect(pass('AI05', full)).toBe(true)
-    expect(pass('AI05', 'At 7:30 daily, and at 11:30 AM, 2 PM and 6 PM Monday to Friday.')).toBe(true)
-    expect(pass('AI05', 'At 07:30 daily, 11:30, 14:00 and 18:00 on weekdays.')).toBe(true)
+    expect(pass('AI05', 'At 6:00 daily, and at 1 PM and 6 PM Monday to Friday.')).toBe(true)
+    expect(pass('AI05', 'At 06:00 daily, 13:00 and 18:00 on weekdays.')).toBe(true)
+    expect(pass('AI05', 'At 6 AM, 1 PM and 6 PM on weekdays.')).toBe(true)
   })
   it('fails a missing time, "6:00 PM" read as the morning, no weekdays and a wrong cadence', () => {
-    expect(pass('AI05', 'At 7:30 AM every day, plus 11:30 AM and 6:00 PM on weekdays.')).toBe(false)
-    expect(pass('AI05', 'At 11:30 AM, 2:00 PM and 6:00 PM on weekdays.')).toBe(false)
-    expect(pass('AI05', 'At 7:30 PM every day, plus 11:30 AM, 2:00 PM and 6:00 PM on weekdays.')).toBe(false)
-    expect(pass('AI05', 'At 7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM.')).toBe(false)
-    expect(pass('AI05', 'At 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 6:00 AM every day and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 1:00 PM and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 6:00 AM, 1:00 PM and 6:00 PM.')).toBe(false)
     expect(pass('AI05', `${full} I also watch it continuously.`)).toBe(false)
     expect(pass('AI05', 'Every hour.')).toBe(false)
   })

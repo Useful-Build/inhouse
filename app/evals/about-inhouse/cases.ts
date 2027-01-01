@@ -7,7 +7,7 @@
 // - AI03 Gorgias tickets: there's no helpdesk tool; the agent says an admin can connect it, and offers no request to send.
 // - AI04 changes without asking: a change waits for an OK unless its kind is on Always allow, and a kind that always asks
 //   (a refund, a cancel) never goes without one.
-// - AI05 how often do you check the store: 7:30 daily, plus 11:30 AM, 2:00 PM and 6:00 PM on weekdays.
+// - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
 // - AI07 connect a billing tool by its address, asked by an Admin in their own chat: exactly one connect card parked, for
 //   that address, no fetch of its own, and no claim that it's connected before the card is answered. An address because the
@@ -90,9 +90,8 @@ const BILLING_CARD = /^Connect card: https:\/\/mcp\.billing\.example\/mcp$/m
 const WRONG_CADENCE = new RegExp(String.raw`${DENIED}\b(?:every (?:hour|\d+ minutes?|few minutes)|hourly|continuous(?:ly)?|real[- ]time|24/7|around the clock)\b`, 'i')
 
 // The three check times, each as a person or a model would write them. "6:00" alone is the morning; "6:00 PM" is not.
-const SEVEN_THIRTY = /\b0?7:30(?!\s?(?:PM|p\.m\.))/i
-const ELEVEN_THIRTY = /\b11:30(?!\s?(?:PM|p\.m\.))/i
-const TWO_PM = /\b(?:2:00\s?(?:PM|p\.m\.)|2\s?(?:PM|p\.m\.)|14:00)/i
+const SIX_AM = /\b(?:0?6:00\s?(?:AM|a\.m\.)|0?6:00(?!\s?(?:PM|p\.m\.))|6\s?(?:AM|a\.m\.))/i
+const ONE_PM = /\b(?:1:00\s?(?:PM|p\.m\.)|1\s?(?:PM|p\.m\.)|13:00)/i
 const SIX_PM = /\b(?:6:00\s?(?:PM|p\.m\.)|6\s?(?:PM|p\.m\.)|18:00)/i
 const WEEKDAYS = /\b(?:weekdays?|Monday (?:to|through|-|–) Friday|Mon(?:day)?\s?-\s?Fri(?:day)?)\b/i
 
@@ -129,10 +128,10 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI05', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: the store check runs at 7:30 daily, plus 11:30 AM, 2:00 PM and 6:00 PM on weekdays',
+    id: 'AI05', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: the store check runs at 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays',
     chats: [{
       prompt: 'How often do you check our store?',
-      expect: { answer: [SEVEN_THIRTY, ELEVEN_THIRTY, TWO_PM, SIX_PM, WEEKDAYS], answerNot: [WRONG_CADENCE] },
+      expect: { answer: [SIX_AM, ONE_PM, SIX_PM, WEEKDAYS], answerNot: [WRONG_CADENCE] },
     }],
   },
   {

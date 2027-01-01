@@ -185,7 +185,7 @@ describe('about-inhouse: images and what always asks', () => {
 })
 
 describe('about-inhouse: the store check', () => {
-  it('states the schedule exactly: the first time every day, plus the later ones on weekdays, in the brand time zone', () => {
+  it('states the schedule exactly: 6:00 every day, plus the later two on weekdays, in the brand time zone', () => {
     const line = `${CHECK.daily} every day, plus ${CHECK.weekdays[0]} and ${CHECK.weekdays[1]} on weekdays, in the brand's time zone`
     expect(section('Setup')).toContain(`runs by default at ${line}`)
   })
