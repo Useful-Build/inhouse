@@ -18,7 +18,7 @@ import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { checkStatus, chipText, handledToday, listWords, MORNING_CHECK, sceneOf, storeDisconnected, todayKind, type CheckCause, type SceneInput, type TodayKind } from './today'
-import { sceneMeter, stillAsk, stoppedAt, worthALook } from './today-scene'
+import { checkTitle, sceneMeter, stillAsk, stoppedAt, worthALook } from './today-scene'
 import { dayCards } from './today-day'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -201,6 +201,19 @@ describe('the clear day and checks paused', () => {
   })
 })
 
+describe("the clear card's check", () => {
+  const d: Display = { timeZone: 'America/New_York', locale: 'en-US' }
+  const now = Date.parse('2026-11-17T10:00:00.000Z') // 5:00 AM on the 17th
+  const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
+
+  test("says when it was yesterday's, or an earlier day's", () => {
+    const title = (iso: string) => checkTitle(ctxOf(), at(iso), now, d).replace(/\s/g, ' ')
+    expect(title('2026-11-17T09:00:00.000Z')).toBe('The 4:00 AM check')
+    expect(title('2026-11-16T11:00:00.000Z')).toBe("Yesterday's 6:00 AM check")
+    expect(title('2026-11-13T11:00:00.000Z')).toBe('The 6:00 AM check on Fri, Nov 13')
+  })
+})
+
 describe('what still works, now', () => {
   test("a tool paused or disconnected since the picks were made isn't offered, from the picks or the starters", () => {
     const picks = { sets: [[starterCard('stripe', 0), starterCard('klaviyo', 0), starterCard('slack', 0)]], fromRun: 'run' }
@@ -251,5 +264,7 @@ describe("the header's meter", () => {
     expect(sceneMeter({ scene: 'error' })).toBeNull()
     expect(sceneMeter({ scene: 'checking', read: 0, sources: 0 })).toMatchObject({ share: 0, inside: { kind: 'text', text: '0%' } })
     expect(sceneMeter({ scene: 'clear', checks: 8, next: null })?.label).toBe('All clear, 8 checks, nothing found')
+    // A receipt with no readable rows claims no checks passed.
+    expect(sceneMeter({ scene: 'clear', checks: 0, next: null })).toBeNull()
   })
 })

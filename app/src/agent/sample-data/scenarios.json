@@ -47,7 +47,7 @@
         "sev": "#b97a14",
         "title": "The 7:30 AM check didn't finish",
         "sub": "Nothing from that run was saved.",
-        "next": "Check the Shopify connection in Connectors"
+        "next": "Check the Shopify connection in Plugins > Connectors"
       },
       "summary": {
         "asOf": "-3d 18:00",

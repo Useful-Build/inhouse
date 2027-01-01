@@ -133,7 +133,7 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
 
   test('a Member reads each reason and who can fix it, with no button to press', () => {
     draw(false)
-    expect(document.body.textContent).toContain('NEEDS ATTENTION')
+    expect(document.body.textContent).toContain('Needs Attention')
     expect(row('klaviyo').textContent).toBe('KlaviyoSign-in expired Dec 12Ask an admin to reconnect it.')
     expect(row('gorgias').textContent).toBe('GorgiasPaused by an adminAsk an admin to resume it.')
     expect(row('mcp:ledger').textContent).toBe('LedgerNot answering right now')

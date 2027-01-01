@@ -41,7 +41,7 @@ export function Confirmation({ icon, kicker, title, openLabel, onOpen, body, bod
       </div>
       {body && (
         <div className="mt-3 rounded-xl bg-draft-kind px-3.5 py-3 text-sm leading-prose text-foreground-2 wrap-anywhere">
-          <div className="mono-label mb-1.5 tracking-caps">{bodyLabel ?? 'Your note'}</div>{body}
+          <div className="mb-1.5 text-sm font-medium text-muted-foreground">{bodyLabel ?? 'Your Note'}</div>{body}
         </div>
       )}
       {children}

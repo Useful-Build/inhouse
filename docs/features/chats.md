@@ -1234,7 +1234,7 @@ Chat: New Task's composer
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
-  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "NEEDS ATTENTION" and
+  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "Needs Attention" and
             one `[data-attention-row=<key>]` per tool; src/components/tools-attention.ts (which tools and why),
             src/components/ToolsAttention.tsx (the rows)
   Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
