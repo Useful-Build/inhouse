@@ -24,7 +24,7 @@ Today: the page frame and header (Today and New Task redesign)
             except beside a status card, where no time is named), or while a check runs (even a Run now outside a scheduled
             slot, with cards open too) "The <time> check started. Usually done in about 3 minutes." (hiding an earlier check's
             notice while it runs), or the amber line with its fix for a status card or a store that isn't
-            connected (no line when the store's login ran out: the banner under it says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
+            connected (no line when the store's login ran out: the banner under it says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 7:30 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
@@ -63,7 +63,7 @@ Today: the page frame and header (Today and New Task redesign)
             page, so it arrives with the tools read without pushing the greeting down. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
-            from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
+            from the server ("The 7:30 AM check didn't finish") is the amber line with its fix ("Run the check again",
             "View routine", "Open Connectors"), beside a skipped tool's own row too (that row stands in for the line only when
             the check missed nothing but the tools the rows name, `toolRowsSayIt`), and the headline says "Your store wasn't checked today."; the phone keeps its
             stacked list and its old header (decision 0031).
@@ -283,7 +283,7 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             again (a product that's only due, or another set of model `sources` examples, leaves it hidden). Long
             card text cut to a limit breaks at a word boundary when spaces are present. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
-            deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
+            deadline with no run, the card names that time ("The 11:30 AM check hasn't run"); a first time moved later
             after the day's scheduled check already had its turn isn't owed that day. `GET /api/today` adds
             `newAt` (cards a later check of today found first, with when) and `check: { lastAt, nextAt }` (the shown
             run's end and the schedule's next time; null when the check is off; a check that is on with no time in 32

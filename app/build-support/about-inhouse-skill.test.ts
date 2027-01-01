@@ -10,6 +10,7 @@
 //  7. a page joins the app or its Settings, or a server joins the one-click catalog, and the skill never names it (the agent then says
 //     Inhouse has no such page or tool), or the skill offers a catalog server that is closed to Inhouse.
 import { readFileSync, readdirSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { CATALOG } from '../shared/catalog.ts'
 import { INHOUSE_TOOLS } from '../server/mcp/registry.ts'
@@ -33,24 +34,24 @@ const spoken = (hhmm: string, early: boolean): string => {
   const mm = String(m).padStart(2, '0')
   return early ? `${h}:${mm}` : `${h % 12 === 0 ? 12 : h % 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`
 }
-const migration = (name: string): string => readFileSync(new URL(`../server/migrations/${name}`, import.meta.url), 'utf8')
-const match = (re: RegExp, text: string, what: string): RegExpExecArray => {
-  const m = re.exec(text)
-  if (!m) throw new Error(`${what}: the migration no longer reads the way this test expects`)
-  return m
-}
-
 /**
- * The store check's schedule, read from the migrations that seed it, not written out here: 0221 inserts the routine at
- * `hour`, `minute` every day (`days_mask` 127), and 0900 (Today build 2, PR 1) gives a row still on that seed
- * `more_times` on the days of `more_days_mask` (bit 0 Monday ... bit 4 Friday: 31 is weekdays). The skill must say exactly these.
+ * The store check's schedule a new brand gets, read back from every migration run in order, as a fresh database runs
+ * them: a later migration that moves the default fails here until the skill says the new times.
  */
-const seeded = match(/'morning-check', (\d+), (\d+), (\d+), 'catch_up'/, migration('0221_morning_check.sql'), '0221')
-const moved = migration('0900_store_check_times.sql')
-const later = match(/more_times = '(\d{2}:\d{2}),(\d{2}:\d{2})', more_days_mask = (\d+)/, moved, '0900')
+const db = new DatabaseSync(':memory:')
+const migrations = new URL('../server/migrations/', import.meta.url)
+for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, migrations), 'utf8'))
+const row = db.prepare("SELECT printf('%02d:%02d', hour, minute) AS first, more_times, days_mask, more_days_mask FROM routines WHERE id = 'routine-morning-check'").get() as
+  { first: string; more_times: string; days_mask: number; more_days_mask: number }
+db.close()
+// "every day" and "on weekdays" are these two masks: Monday to Sunday, and Monday to Friday.
+if (row.days_mask !== 127 || row.more_days_mask !== 31) throw new Error('the store check no longer runs daily with its later times on weekdays: reword the skill and this test')
+const later = row.more_times.split(',').map(t => spoken(t, false))
 const CHECK = {
-  daily: spoken(`${seeded[2]}:${String(seeded[3]).padStart(2, '0')}`, true),
-  weekdays: [spoken(later[1]!, false), spoken(later[2]!, false)],
+  daily: spoken(row.first, true),
+  /** The sentence's list, split at its "and". */
+  weekdays: [later.slice(0, -1).join(', '), later.at(-1)],
+  all: [spoken(row.first, true), ...later],
 }
 
 describe('about-inhouse: the file', () => {
@@ -184,7 +185,7 @@ describe('about-inhouse: images and what always asks', () => {
 })
 
 describe('about-inhouse: the store check', () => {
-  it('states the schedule exactly: 6:00 every day, plus the later two on weekdays, in the brand time zone', () => {
+  it('states the schedule exactly: the first time every day, plus the later ones on weekdays, in the brand time zone', () => {
     const line = `${CHECK.daily} every day, plus ${CHECK.weekdays[0]} and ${CHECK.weekdays[1]} on weekdays, in the brand's time zone`
     expect(section('Setup')).toContain(`runs by default at ${line}`)
   })
@@ -199,7 +200,7 @@ describe('about-inhouse: the store check', () => {
   })
   it('names no other check time', () => {
     const times = text.match(/\b\d{1,2}:\d{2}(?:\s?[AP]M)?/g) ?? []
-    expect([...new Set(times)].sort()).toEqual([CHECK.daily, ...CHECK.weekdays].sort())
+    expect([...new Set(times)].sort()).toEqual([...CHECK.all].sort())
   })
 })
 
