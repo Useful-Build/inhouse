@@ -349,6 +349,8 @@ describe('once the agent chose its results', () => {
     edited.length = 0; retried.length = 0
     await press(button('Edit draft 2'))
     await press(button('Retry draft 7'))
+    // It takes its row's height: its own square, two tiles wide, would leave a hole beside it.
+    expect(button('Retry draft 7')!.closest('li')!.style.aspectRatio).toBe('')
     expect([edited, retried]).toEqual([[files[2]!.fileId], ['Try the image "beach-1" again.']])
     expect(button(`Download ${files[2]!.name}`)).not.toBeNull()
     await press(button(`Enlarge ${files[2]!.name}`))

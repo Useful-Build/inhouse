@@ -99,7 +99,7 @@ export function DraftsRow({ drafts, open, onToggle, settled, ...on }: { drafts: 
         <Icon name="expand_more" size={18} className={cn('flex-none text-muted-foreground transition group-hover/drafts:text-foreground motion-reduce:transition-none', open && 'rotate-180')} />
       </button>
       {open && (
-        <ol id={list} className="picture-grid mt-2" aria-label="Drafts" data-small="">
+        <ol id={list} className="picture-grid" aria-label="Drafts" data-small="">
           {drafts.map((d, i) => <Tile key={d.shown.key} cell={{ ...d, n: i + 1 }} noun="draft" settled={false} on={on} />)}
         </ol>
       )}
@@ -150,7 +150,7 @@ function MadeTile({ n, place, src, noun, settled, on }: TileProps & { n: number;
   if (place.state === 'failed') {
     const words = retryWords(place.name, place.why)
     return (
-      <li className="picture-tile" style={shape} data-picture="failed">
+      <li className="picture-tile" style={noun === 'draft' ? undefined : shape} data-picture="failed">
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-fill p-1.5 text-center text-sm font-medium text-foreground-2">
           <FailedMark />
           <span>{NOT_MADE_TEXT[place.why]}</span>

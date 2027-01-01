@@ -13,8 +13,8 @@
 .picture-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; align-items: center; justify-content: flex-end; gap: 5px; pointer-events: none; }
 .picture-actions > * { pointer-events: auto; }
 
-/* The drafts: small tiles, with Edit as its pencil alone. A reason and its Retry need two of them. */
-.picture-grid[data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* The drafts: small tiles, with Edit as its pencil alone. A reason and its Retry need two of them, at their row's height. */
+.picture-grid[data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 8px; }
 .picture-grid[data-small] .picture-actions { inset: auto 6px 6px; }
 .picture-grid[data-small] .picture-edit { width: 28px; padding: 0; }
 .picture-grid[data-small] [data-edit-word], .picture-grid[data-small] [data-failed-mark] { display: none; }
