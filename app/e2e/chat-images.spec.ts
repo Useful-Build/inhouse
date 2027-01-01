@@ -206,9 +206,9 @@ test('Images: pictures deleted from the Library leave their answer at once, and 
   await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
 })
 
-interface Frame { tiles: string[]; drafts: boolean; blank: string[]; asked: number; grid: number }
+interface Frame { line: string; tiles: string[]; drafts: boolean; blank: string[]; asked: number; grid: number }
 type Sampled = Window & { __frames: Frame[]; __stop: boolean }
-/** From now on, each frame of the newest answer's pictures: which stand where, any shown with nothing drawn, and where the question and the grid are. */
+/** From now on, each frame of the newest answer's pictures: what the line says, which stand where, any shown with nothing drawn, and where the question and the grid are. */
 const sample = (page: Page) => page.evaluate(() => {
   const w = window as unknown as Sampled
   w.__frames = []
@@ -220,7 +220,7 @@ const sample = (page: Page) => page.evaluate(() => {
       const tiles = [...list.querySelectorAll<HTMLElement>(':scope > li')]
       const seen = tiles.filter(t => t.getClientRects().length > 0 && t.dataset.picture === 'ready')
       w.__frames.push({
-        tiles: tiles.map(nameOf), drafts: document.querySelector('[data-drafts]') !== null,
+        line: document.querySelector('[data-thinking]')?.textContent ?? '', tiles: tiles.map(nameOf), drafts: document.querySelector('[data-drafts]') !== null,
         blank: seen.filter(t => { const i = t.querySelector('img'); return i === null || !i.complete || i.naturalWidth === 0 }).map(nameOf),
         asked: Math.round(document.querySelector('[role="log"] [data-chat-msg]:not([data-answer])')!.getBoundingClientRect().top), grid: Math.round(list.getBoundingClientRect().top),
       })
@@ -231,32 +231,24 @@ const sample = (page: Page) => page.evaluate(() => {
 })
 
 test('Images: when the agent chooses its results the grid changes once, with no result blank and nothing above it moving; the drafts wait behind one row, and coming back shows the same', async ({ page }) => {
-  await page.clock.install()
+  // In real time, as a person sees it: the fourteen pictures take 17 s.
+  test.setTimeout(120_000)
   const row = log(page).locator('[data-drafts] > button')
-  const line = page.locator('[data-thinking]')
   const made = [...[1, 2, 3, 4, 5].map(n => `4-${n}`), ...[1, 2, 3, 4, 5].map(n => `5-${n}`), ...[1, 2, 3, 4].map(n => `6-${n}`)]
   const results = ['4-1', '5-2', '6-2', '5-5', '4-4', '6-3', '5-1', '5-4']
-  try {
-    await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
-    await page.goto('/?demo#/chats/stuck')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeFocused()
-    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
-    await field.fill(BEST)
-    await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
-    // The fourteen pictures take 17 s: the clock is run through them, and is the browser's own from the choice on.
-    await advanceUntil(page, async () => (await tiles(page).count()) === 5, 50, "the first call's places show")
-    await sample(page)
-    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('1 of 4 ready'), 100, 'the third call counts its own', 30_000)
-    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Choosing your images'), 100, 'the agent chooses', 30_000)
-  } finally {
-    await page.clock.resume()
-  }
-  await expect(row).toContainText('Show 5 drafts', { timeout: 15_000 })
+  await ask(page, BEST)
+  await expect(tiles(page)).toHaveCount(5)
+  await sample(page)
+  await expect(row).toContainText('Show 5 drafts', { timeout: 60_000 })
   await answered(page, DONE.best)
   const frames = await page.evaluate(() => { const w = window as unknown as Sampled; w.__stop = true; return w.__frames })
   const settled = frames.findIndex(f => f.drafts)
   expect(settled).toBeGreaterThan(0)
+  // The count is of the call at work, never of the fourteen; then the agent chooses.
+  const counts = new Set(frames.flatMap(f => f.line.match(/\d+ of \d+ ready/) ?? []))
+  expect([...counts].filter(c => !/ of [45] ready$/.test(c))).toEqual([])
+  expect([...counts]).toContain('1 of 4 ready')
+  expect(frames.slice(0, settled).some(f => f.line.includes('Choosing your images'))).toBe(true)
   // Before: each picture in the place it was made in. After: the results, in every frame to the end.
   expect(frames.slice(0, settled).filter(f => f.tiles.some((t, i) => t !== '' && t !== made[i])), 'frames out of the old order').toEqual([])
   expect(frames.slice(settled).filter(f => !f.drafts || f.tiles.join() !== results.join()), 'frames out of the new order').toEqual([])
