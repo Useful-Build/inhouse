@@ -11,6 +11,12 @@ import type { ActivityTemplate } from './templates.ts'
 
 export const FORMER = 'A former member'
 
+/**
+ * Refusals the client has no words for (the submit failed, or answered with a bare code). Its fallback says the run went
+ * wrong partway, and one refused never started, so these keep the template's own `why`.
+ */
+const UNWORDED_REFUSALS: ReadonlySet<string> = new Set(['internal', 'forbidden', 'invalid', 'conflict'])
+
 /** One `activity_lines` row. */
 export interface LineRow {
   n: number
@@ -73,7 +79,7 @@ export function renderLine(row: LineRow, names: ReadonlyMap<string, string>, ite
   const name = row.routine_name?.replace(/[{}]/g, '')
   slots.routine = name ?? (words.text.startsWith('{routine}') ? 'A routine' : 'a routine')
   // The reason is a code, put in the sentence a failed run's line uses, so the client words both from one list.
-  const why = row.refused_reason ? `It stopped with ${row.refused_reason}` : fill(words.why, slots)
+  const why = row.refused_reason && !UNWORDED_REFUSALS.has(row.refused_reason) ? `It stopped with ${row.refused_reason}` : fill(words.why, slots)
   const who = fill(t.who, slots)
   // `by` goes through fmtProse, which reads `{key:time}` tokens: a name has no braces (nameOf).
   const by = { text: `${who}, at {at:time}`, times: { at } }

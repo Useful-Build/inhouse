@@ -30,11 +30,12 @@ export function activityReader({ db }: { db: D1Database }) {
     async page(page: { limit: number; before: { atMs: number; n: number } | null }): Promise<ActivityPageResult> {
       const b = page.before ?? { atMs: Number.MAX_SAFE_INTEGER, n: Number.MAX_SAFE_INTEGER }
       const found = await all<ReadLine>(db, stmt(
-        // A routine's key begins with its id, a Run now's after `now|`. The name is read for a deleted routine too:
+        // A routine's key begins with its id; a Run now's comes after `now|`, the first store check's after `first|`. The name is read for a deleted routine too:
         // the line tells of what happened to it.
         `SELECT a.n, a.id, a.at_ms, a.kind, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace, a.source_key,
            CASE WHEN a.source IN ('routine', 'routine-slot') THEN (SELECT r.name FROM routines r WHERE r.id =
              CASE WHEN a.source_key LIKE 'now|%' THEN substr(a.source_key, 5, instr(substr(a.source_key, 5), '|') - 1)
+             WHEN a.source_key LIKE 'first|%' THEN substr(a.source_key, 7, instr(substr(a.source_key, 7), '|') - 1)
              ELSE substr(a.source_key, 1, instr(a.source_key, '|') - 1) END) END AS routine_name,
            CASE WHEN a.template = 'routine_refused' THEN (SELECT s.reason FROM routine_slots s
              WHERE s.slot_key = substr(a.source_key, 1, length(a.source_key) - length('|refused'))) END AS refused_reason,

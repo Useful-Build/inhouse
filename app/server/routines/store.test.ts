@@ -107,6 +107,21 @@ describe('a write and its Activity line, in one batch', () => {
     ])
   })
 
+  it("the first store check's line names it", async () => {
+    const { id } = await insertRoutine(routine({ id: 'routine-first-check-test', name: 'Store check', creator_id: ALEX, checked_until_ms: NOW }))
+    await db.batch([recordActivity(db, { template: 'routine_failed', fields: { code: 'timeout' }, atMs: NOW }, { source: 'routine-slot', key: `first|${id}|1780000000000` })])
+    expect((await words(id)).map(l => l.text)).toEqual(['Store check failed'])
+  })
+
+  it('a refusal the client has no words for keeps the line\'s own reason', async () => {
+    const { id } = await insertRoutine(routine({ name: 'Weekly numbers', creator_id: ALEX, checked_until_ms: NOW }))
+    for (const [i, reason] of ['internal', 'forbidden', 'invalid', 'conflict'].entries()) {
+      const { slot_key } = await insertSlot({ routine_id: id, local_date: '2026-06-01', claimed_at_ms: NOW + i, state: 'refused', reason })
+      await db.batch([recordActivity(db, { template: 'routine_refused', fields: {}, atMs: NOW + i }, { source: 'routine-slot', key: `${slot_key}|refused` })])
+    }
+    expect((await words(id)).map(l => l.why)).toEqual(Array(4).fill('The agent was paused, at its spending limit or hit an error'))
+  })
+
   it('a failed update or delete batch leaves neither the change, the audit line nor the Activity line', async () => {
     const made = await createRoutine(db, NEW, by(ALEX), null)
     if (!('ok' in made)) throw new Error('not made')

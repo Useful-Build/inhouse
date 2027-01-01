@@ -67,7 +67,7 @@ describe('the tables (failure 2)', () => {
   const slotsOfRow = (texts: string[]) => new Set(texts.flatMap(slotsOf))
   it('every activity row fills only declared field slots, actor and subject; none declares a name slot', () => {
     for (const [id, t] of Object.entries(ACTIVITY_TEMPLATES)) {
-      const allowed = new Set([...Object.keys(t.fields), 'actor', 'subject', 'routine'])
+      const allowed = new Set([...Object.keys(t.fields), 'actor', 'subject', ...(t.source === 'routine' || t.source === 'routine-slot' ? ['routine'] : [])])
       for (const s of slotsOfRow([t.text, t.why, t.result, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
       for (const f of Object.keys(t.fields)) expect(['name', 'person', 'member', 'email', 'routine_name', 'title'], `${id}.${f}`).not.toContain(f)
     }
