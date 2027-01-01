@@ -122,7 +122,8 @@ describe('review round 1 (#919)', () => {
   ).map((c) => String.fromCodePoint(c)).filter((c) => !/[\s<>"'`]/.test(c))
   it.prop([ascii, outside, ascii])('any link with a character outside \\x21-\\x7e yields none', (a, bad, b) => {
     const link = `https://example.com/${a}${bad}${b}`
-    expect(typedLinksOf(link)).toEqual([])
+    // Bare, a closing dash or quote with only sentence punctuation after it is trimmed off like a full stop.
+    if (!('“”‘’«»…—。，、（）「」'.includes(bad) && /^[.?]*$/.test(b))) expect(typedLinksOf(link)).toEqual([])
     expect(typedLinksOf(`<${link}>`)).toEqual([])
     expect(typedLinkKey(link)).toBeNull()
   })
