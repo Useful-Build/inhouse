@@ -71,7 +71,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
 /** A card sent back for being over a limit that has been raised since: it can be approved again. */
 export const LIMIT_RAISED_TEXT = 'It was over the limit set on Shopify’s page in Plugins > Connectors and isn’t any more, so this needs your approval again.'
 
-/** A waiting whole fix with a step whose action was switched off since: unlike a single card, it can't be approved until that is on. */
+/** A waiting card whose action was switched off since: it can't be approved until that is on again. */
+export const ACTION_OFF_TEXT = 'This kind of action is turned off now, so this can’t be approved as it is. An Admin can turn it on again on the tool’s page in Plugins > Connectors.'
+/** The same of a whole fix, for a step of it. */
 export const STEP_OFF_TEXT = 'A step here is turned off now, so this can’t be approved as it is. An Admin can turn it on again on the tool’s page in Plugins > Connectors.'
 
 /** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
@@ -289,10 +291,12 @@ const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 /** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product change's variant or product ids and an order's hold ids. */
 const REF_REFUND_ID = /^refund \d+ on /
 const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|products?) \d+(?:, \d+)*\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
+/** Where a processed return's units went: its card names the place. */
+const REF_RETURN_PLACE = / restocked at location \d+(?=,)/
 const REF_COLLECTION = /\bcollection \d+$/
 
-/** A Slack post's message time, which only the machine reads ("#general (1712000000.000100)"). */
-const REF_SLACK_TIME = /^(#.+) \(\d+\.\d+\)$/
+/** A Slack post's ref, its channel and its message time ("#general (1712000000.000100)"): the title names the channel already, and only the machine reads the time. */
+const REF_SLACK_POST = /^#.+ \(\d+\.\d+\)$/
 
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
@@ -302,11 +306,11 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   const part = partDoneText('sent', resultJson, names)
   if (part !== null) return part
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
-  if (typeof ref !== 'string' || ref === '') return SENT_TEXT
+  if (typeof ref !== 'string' || ref === '' || REF_SLACK_POST.test(ref)) return SENT_TEXT
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
   const cut = ref.indexOf(': ')
   const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
-  const words = head.replace(REF_SLACK_TIME, '$1').replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '').replace(REF_COLLECTION, 'the collection')
+  const words = head.replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '').replace(REF_RETURN_PLACE, ' restocked').replace(REF_COLLECTION, 'the collection')
     .replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))
   return `${SENT_TEXT} ${words}${tail}`
 }

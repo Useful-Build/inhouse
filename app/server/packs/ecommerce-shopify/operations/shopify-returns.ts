@@ -13,7 +13,7 @@ import { z } from 'zod'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
 import type { ResolveFacts } from '../../../permissions/types.ts'
 import { orderNumber, shopScope } from './shopify-order-tags.ts'
-import { detailOf, orderRow } from '../../../outbox/detail.ts'
+import { orderRow, stockRows } from '../../../outbox/detail.ts'
 import type { CardFactsView } from '../../../outbox/detail.ts'
 
 const ORDER_ID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
@@ -51,7 +51,11 @@ const common = {
   connector: 'shopify',
   records: () => 1,
   facts: (a: Named) => ({ orderIds: [a.orderId], variantIds: [] }),
-  detail: (a: Named, f: CardFactsView) => detailOf([orderRow(f, a.orderId)]),
+  detail: (a: Named, f: CardFactsView) => {
+    const order = orderRow(f, a.orderId)
+    const rows = [...(order === undefined ? [] : [order]), ...stockRows(f)]
+    return rows.length === 0 ? null : { rows }
+  },
   memberMay: true,
   reversible: false,
   idempotent: false,
@@ -113,6 +117,7 @@ export const shopifyReturnProcess: OperationEntry<ReturnProcessArgs> & { key: 's
   pageLine: 'Mark a return\'s items received and put them back in stock in Shopify. No refund is issued. Can\'t be undone.',
   args: ReturnProcessArgsSchema,
   scope: (_a, f) => shopScope('shopify.return.process', f),
+  facts: a => ({ ...common.facts(a), stock: { locationId: a.locationId } }),
   units: a => a.units,
   unitsLabel: 'stock units',
   itemLine: (a, f) => `${ref(a)}${at(f)}: process it and restock ${unitsWords(a.units)} at location ${num(a.locationId)}, no refund, ${emailWords(a)}`,
