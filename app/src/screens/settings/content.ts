@@ -14,7 +14,7 @@ import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
-import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
+import { auditCsvHeader, csvCell } from '../../../shared/csv'
 import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
 import { MODEL_FACTS } from '../../../shared/modes'
 import { dataExportFileName } from '../../../shared/contract/data-access'
@@ -187,7 +187,7 @@ export interface Env {
   /** The theme saved in this browser, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
-  toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
+  toast: (text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }) => void
   /** Copies text, and says it did. */
   copy: (text: string, done: string) => void
   /** Hands the browser a file to save. */
@@ -207,7 +207,7 @@ export interface Env {
   /** The next page of the change history. */
   loadMore: (list: 'audit' | 'members') => void
   /** Downloads the change history from where the client says (`auditExportUrl()`), or null when the file is built here. */
-  exportFromServer: (() => void) | null
+  exportFromServer: (() => Promise<void>) | null
   /** The Slack channels listed for notices (Settings.tsx reads them while the page is open). */
   notify: NotifyView
   /**
@@ -331,6 +331,14 @@ function notifyPage(env: Env): Page {
 
 /** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
 const exportTooLarge = (e: unknown): boolean => e instanceof AgentError && e.code === CONFLICT && e.reason === REASON.tooLarge
+
+/** What the person reads when the change history's download fails: no file was saved, and the page stays. */
+export function historyRefused(e: unknown): string {
+  const code = e instanceof AgentError ? e.code : null
+  if (code === 'offline') return "You're offline, so the change history didn't download. Try again once you're connected."
+  if (code === FORBIDDEN) return "You can't download the change history."
+  return "The change history didn't download. Try again in a minute."
+}
 
 /** What the person reads when Export everything's check (route 96) refuses: the download never started. */
 export function exportRefused(e: unknown): string {
@@ -460,9 +468,13 @@ export function settingsPage(tab: string, env: Env): Page {
   const whenOf = (at: AuditLine['at']): string => (fmtAuditDay(at, now, d0) === 'Today' ? `Today, ${fmtTime(at, d0)}` : `${fmtDay(at, d0)}, ${fmtTime(at, d0)}`)
   const pausedRow = agent.paused ? [R(`${me.name} paused Inhouse`, 'Tasks, routines and jobs stopped', 'value', `Today, ${fmtTime(agent.paused, d0)}`, { who: me.name, avatar: { who: me.id, size: 32 } })] : []
   const downloadHistory = () => {
-    if (env.exportFromServer) return env.exportFromServer()
+    if (env.exportFromServer) {
+      // Clicks during a download share it, and each hears the same failure: one key, one toast.
+      env.exportFromServer().catch((e: unknown) => { env.toast(historyRefused(e), { icon: 'info', tier: 'error', key: 'change-history-csv' }) })
+      return
+    }
     // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.
-    const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${fmtAuditDay(e.at, now, d0)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
+    const lines = [auditCsvHeader(d0.timeZone), ...auditLog.map(e => [`${fmtAuditDay(e.at, now, d0)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
     env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
     env.toast('Change history downloaded')
   }

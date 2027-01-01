@@ -14,5 +14,5 @@ export function csvCell(value: string): string {
 /** One row, ending in CRLF. */
 export const csvRow = (cells: readonly string[]): string => `${cells.map(csvCell).join(',')}\r\n`
 
-/** The audit export's header row. */
-export const AUDIT_CSV_HEADER = ['When', 'Who', 'What', 'Detail'] as const
+/** The audit export's header row. It names the zone the times are in, since a cell of a time says none. */
+export const auditCsvHeader = (timeZone: string): string[] => [`When (${timeZone})`, 'Who', 'What', 'Detail']

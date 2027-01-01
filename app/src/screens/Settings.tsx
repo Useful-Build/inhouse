@@ -126,6 +126,8 @@ export function Settings() {
   // The export's check-then-download, one at a time: a second click while route 96 is still planning shares the first
   // click's promise, so it never starts a second export (and a second line in the change history).
   const exportInFlight = useRef<Promise<void> | null>(null)
+  // The change history's download, one at a time: a second click shares it, and one failure is told once.
+  const historyInFlight = useRef<Promise<void> | null>(null)
   const webWrites = useRef<Promise<void>>(Promise.resolve())
   const env: Env = {
     agent: st, data,
@@ -154,7 +156,12 @@ export function Settings() {
     removeMember: id => { tell(agent.removeMember(id)) },
     loadingMore,
     loadMore: list => { more(list) },
-    exportFromServer: agent.auditExportUrl() ? () => { window.location.assign(agent.auditExportUrl()!) } : null,
+    // Read as a file rather than navigated to: a refusal or a lost connection stays in the app (content.ts says so).
+    exportFromServer: agent.auditExportUrl() ? () => {
+      historyInFlight.current ??= agent.downloadAuditCsv().then(blob => saveBlob('inhouse-audit-log.csv', blob))
+        .finally(() => { historyInFlight.current = null })
+      return historyInFlight.current
+    } : null,
     // Route 96 first: a refusal stays in the app (content.ts says why) instead of replacing it with a JSON page. Then route
     // 95 streams its own download (Content-Disposition), so the page stays where it is while the file arrives.
     exportDataFromServer: agent.dataExportUrl() ? () => {

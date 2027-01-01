@@ -159,6 +159,7 @@ export const descNode = (desc: string): ReactNode => keepUnitsTogether(desc).rep
 const isAction = (row: Row) => row.kind === 'button' || row.kind === 'photo'
 
 /**
+ * In a narrow window the control goes under the words, at the row's end, instead of squeezing them.
  * `readOnly`: a team page on a phone, where settings are read. `denied`: this person's role can't change it. Either way the
  * value shows as text under the description. `known`: the row's person is on the team, so there is an avatar to draw.
  */
@@ -174,8 +175,8 @@ export function SettingRow({ row, on, phone, readOnly, denied, known, removable,
     <div data-setting={row.title} className={cn(
       'flex gap-x-7 gap-y-3.5 border-t border-divider px-5 first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl',
       photo ? 'py-5' : dense ? 'min-h-13 py-3' : 'min-h-16 py-3.75',
-      asText ? 'items-start' : 'items-center', phone && !asText && 'flex-wrap', row.warn && 'bg-warning-tint')}>
-      <div className={cn('flex min-w-0 grow items-center', photo ? 'gap-4.5' : 'gap-3.5', phone && !asText ? 'basis-65' : 'basis-0')}>
+      asText ? 'items-start' : 'items-center', !asText && 'flex-wrap', row.warn && 'bg-warning-tint')}>
+      <div className={cn('flex min-w-0 grow items-center', photo ? 'gap-4.5' : 'gap-3.5', asText ? 'basis-0' : 'basis-65')}>
         {row.avatar && known && <span className="flex flex-none"><Avatar who={row.avatar.who} size={row.avatar.size} /></span>}
         {row.logo && <LogoTile k={row.logo} size="md" />}
         <div className="min-w-0 flex-1">
@@ -193,7 +194,7 @@ export function SettingRow({ row, on, phone, readOnly, denied, known, removable,
         </div>
       </div>
       {control && (
-        <div className="flex max-w-full flex-none flex-wrap items-center gap-2.5 empty:hidden">
+        <div className={cn('flex max-w-full flex-none flex-wrap items-center gap-2.5 empty:hidden', !phone && 'ml-auto')}>
           {(row.kind === 'select' || row.kind === 'text' || row.kind === 'toggle') && !phone && <SavedMark of={row.key} />}
           <Control row={row} on={on} onAsk={onAsk} />
           {row.remove && removable && !readOnly && <RemoveMenu row={row} onAsk={onAsk} />}

@@ -87,6 +87,24 @@ test('In a half-screen window with the sidebar expanded, no page scrolls sideway
   }
 })
 
+test("In a half-screen window with the sidebar expanded, General's rows wrap instead of squeezing their words", async ({ fx, page }) => {
+  await page.setViewportSize({ width: 864, height: 900 })
+  await start(fx, '#/settings/team-general')
+  await expect(h1(page, 'General')).toBeVisible()
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await atRest(page)
+  // Each row's words keep a readable width, and no control runs past its row.
+  const rows = content(page).locator('[data-setting]')
+  await expect(rows).not.toHaveCount(0)
+  await expect.poll(() => rows.evaluateAll(els => els.filter(el => {
+    const box = el.getBoundingClientRect()
+    const words = el.firstElementChild!.getBoundingClientRect()
+    return words.width < 200 || [...el.querySelectorAll('button, input')].some(c => c.getBoundingClientRect().right > box.right + 1)
+  }).map(el => el.getAttribute('data-setting'))), { message: 'rows squeezed or overrun' }).toEqual([])
+  await page.screenshot({ path: test.info().outputPath('settings-general-864.png') })
+})
+
 test('The Settings menu stays where it is on every page, however far the page scrolls', async ({ fx, page }) => {
   await page.setViewportSize({ width: 1440, height: 600 })
   await start(fx, '#/settings/you-general')

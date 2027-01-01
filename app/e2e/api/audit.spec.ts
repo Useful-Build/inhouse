@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectConflict, expectError, imageBytes, me, newIdentity, parseCsv, personActor, putSetting, sampleValue, settingRev, someKey } from './kit.ts'
+import { csvClock } from '../../server/api/csv-clock.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import type { AuditRow } from './db.ts'
 
@@ -139,11 +140,14 @@ test('the CSV is the page: the same lines in the same order, every cell quoted',
   expect(res.headers['content-disposition']).toMatch(/^attachment; filename=/)
   expect(res.headers['x-content-type-options']).toBe('nosniff')
   const rows = parseCsv(res.text)
-  expect(rows[0]).toEqual(['When', 'Who', 'What', 'Detail'])
+  const zone = /^When \((.+)\)$/.exec(rows[0]![0]!)?.[1]
+  expect(zone, 'the header names the zone').toBeTruthy()
+  expect(rows[0]!.slice(1)).toEqual(['Who', 'What', 'Detail'])
+  const when = csvClock(zone!)
   // The page joins one refresh's tool changes on one connection into one line; the CSV keeps a row per change. Every
   // other line is the same in both.
   const tools = (what: string) => what.startsWith('a connected tool ')
-  expect(rows.slice(1).filter(r => !tools(r[2]!))).toEqual(page.filter(l => !tools(l.what)).map(l => [l.at.iso, l.who, l.what, l.detail].map(defuse)))
+  expect(rows.slice(1).filter(r => !tools(r[2]!))).toEqual(page.filter(l => !tools(l.what)).map(l => [when(l.at.ms), l.who, l.what, l.detail].map(defuse)))
   // Each page line names every tool it joins ("Connected tool linear: a, b"), so the CSV has exactly one row per name.
   const named = page.filter(l => tools(l.what)).reduce((n, l) => n + l.detail.slice(l.detail.indexOf(': ') + 2).split(', ').length, 0)
   expect(rows.slice(1).filter(r => tools(r[2]!))).toHaveLength(named)
