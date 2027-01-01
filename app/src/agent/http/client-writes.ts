@@ -630,6 +630,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   /** Row 64, on this page's origin. */
   fileDownloadUrl = (id: string): string | null => `${this.origin}${libraryDownloadPath(id)}`
+  taskFileUrl = (id: string): string | null => `${this.origin}/api/files/${encodeURIComponent(id)}`
   filePreviewUrl = (id: string): string | null => `${this.origin}${libraryPreviewPath(id)}`
   undoHandled = (_id: string) => this.refuse<string>()
   redoHandled = (_id: string) => this.refuse()

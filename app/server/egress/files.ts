@@ -57,7 +57,7 @@ export async function filesRoute(
   const chatId = grant.chatId
   if (urlPath === '/files/') {
     if (request.method !== 'GET') return jsonAnswer({ error: 'method' }, 405)
-    const files = await d.files.listCurrent(chatId)
+    const files = await d.files.listCurrent(chatId, true)
     // The runner brings files in in this order until its restore budget is spent. A video is the largest file a chat
     // holds and the one a run can use least, so videos go last: they are what's left out, not a sheet or a picture.
     const video = (f: { contentType: string }) => TOOL_VIDEO_TYPES.includes(f.contentType)

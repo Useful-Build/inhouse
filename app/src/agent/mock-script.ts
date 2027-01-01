@@ -14,6 +14,7 @@ import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario, isNoData } from './types'
 import type { MessagePart } from '../../shared/contract/chat'
+import type { TurnFile } from '../../shared/contract/runs'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
@@ -936,19 +937,25 @@ const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|ca
 /** A request to delete a file from the Library ("delete the price list from the Library"), not a question about how to. */
 export const isLibraryDeleteAsk = (q: string): boolean => /\b(?:delete|remove|bin|trash)\b/i.test(q) && /\blibrary\b/i.test(q) && !HOW_TO_ASK.test(q)
 const DELETE_LEAD = "I found the price list in the Library. Confirm below and I'll delete it."
+const DELETE_PRINTS_LEAD = "I found the prints in the Library. Confirm below and I'll delete them."
 
 /**
  * Asked to delete a Library file, the agent finds it and asks with a delete card (the product's library_delete): the
  * sample price list while it is in the demo's Library. Once it isn't there (deleted, or a scenario with no data), the
  * words library_search finding nothing gets. Null when `q` isn't a delete ask, or in a scenario that has the file but
  * doesn't show the agent's questions (they live with the demo's actions, in Normal): an ordinary off-script ask there.
+ * Asked for the prints this task made (`saved`: its files still in the Library), they are what the card lists: the last
+ * three when the ask says three, else all of them.
  */
-export function libraryDeleteScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string): Script | null {
+export function libraryDeleteScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, saved: readonly TurnFile[] = []): Script | null {
   const none = isNoData(h.demo.scenario)
   if (!isLibraryDeleteAsk(q) || (h.demo.scenario !== 'Normal' && !none)) return null
   const base = { thinking: ['mcp__inhouse__library_search'], delayMs: 900, trace: h.k.traceKey('generic') }
+  const card = (lead: string, ids: readonly string[]): Script => ({ ...base, thinking: [...base.thinking, 'mcp__inhouse__library_delete'], parts: [{ type: 'text', text: lead }, { type: 'question', questionId: pendingDelete(ids) }] })
+  const prints = /\bprints?\b/i.test(q) ? saved.filter(f => f.image !== undefined).map(f => f.fileId) : []
+  if (!none && prints.length > 0) return card(DELETE_PRINTS_LEAD, /\bthree\b/i.test(q) ? prints.slice(-3) : prints)
   if (none || h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return { ...base, parts: [{ type: 'text', text: "I couldn't find that file in the Library, so there's nothing to delete." }] }
-  return { ...base, thinking: [...base.thinking, 'mcp__inhouse__library_delete'], parts: [{ type: 'text', text: DELETE_LEAD }, { type: 'question', questionId: pendingDelete([SAMPLE_PRICE_LIST]) }] }
+  return card(DELETE_LEAD, [SAMPLE_PRICE_LIST])
 }
 
 /**
@@ -979,7 +986,7 @@ function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
 }
 
 /** `quote`: what the question was sent with (Today's Ask Inhouse sends the card's facts as its quote). */
-export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: string): Script {
+export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: string, saved: readonly TurnFile[] = []): Script {
   const sc = chatScript.scripted
   const pick = (match: string) => {
     const e = sc.find(x => x.match === match)
@@ -1186,7 +1193,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (the
   // library_search and library_get) comes first: "the price list I uploaded" names no other script's words. A delete
   // ask comes before it and never takes its reply: "delete the price list file from the Library" is a Library ask too.
-  const scripted = libraryDeleteScript(h, q) ?? (isLibraryDeleteAsk(q) ? null : libraryScript(h, q, () => plain('price list|uploaded|library', /./))) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
+  const scripted = libraryDeleteScript(h, q, saved) ?? (isLibraryDeleteAsk(q) ? null : libraryScript(h, q, () => plain('price list|uploaded|library', /./))) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
     ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script: what the agent can't answer from the tools, then the suggested questions as chips.

@@ -54,7 +54,7 @@ test('two pictures: the light opens each place onto its own picture, and no fram
   const chatId = await createChat(request, actor('memberA'), undefined, 'Pictures')
   for (const [i, file] of FILES.entries()) {
     const body = readFileSync(new URL(`../../public-demo/library/riviera-${i + 1}.webp`, import.meta.url))
-    await page.route(`**/api/library/${file}/download`, route => route.fulfill({ contentType: 'image/webp', body }))
+    await page.route(`**/api/files/${file}`, route => route.fulfill({ contentType: 'image/webp', body }))
   }
   const run = await fakeRun(page, chatId, RUN, TURN)
   const frame = (event: Record<string, unknown>) => run.frame(chatId, event)

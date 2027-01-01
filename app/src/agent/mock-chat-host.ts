@@ -5,6 +5,7 @@ import type { MockJobs } from './mock-jobs'
 import type { MockRun, RunInfo, ScriptedTurn } from './mock-saved'
 import type { AgentErrorCode, Instant, StoredMessage } from './types'
 import type { MessagePart } from '../../shared/contract/chat'
+import type { TurnFile } from '../../shared/contract/runs'
 
 /** What the engine takes from the mock: its state, the sample this.h.k.chats and the pieces it shares (scripts, saved run info, rejections). */
 export interface Host {
@@ -46,6 +47,10 @@ export interface Host {
   announceRun(run: { runId: string; chatId: string }): void
   /** A run ended: a fix it worked on may stand somewhere else now. */
   runEnded(): void
-  /** The demo Library's live files (a delete card lists the ones it is asked about). */
-  listFiles(): import('./types').LibraryFile[]
+  /** A file an answer saved, marked while it's in the Library's trash. */
+  asKept(f: TurnFile): TurnFile
+  /** The files a chat's answers saved, less the ones in the Library's trash. */
+  inLibrary(saved: readonly TurnFile[] | undefined): TurnFile[]
+  /** What a delete card can list: the demo Library's live files, and the ones this chat saved. */
+  deletable(saved: readonly TurnFile[] | undefined): Pick<import('./types').LibraryFile, 'id' | 'name' | 'type' | 'size'>[]
 }

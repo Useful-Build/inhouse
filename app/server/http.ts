@@ -3,7 +3,7 @@
 import headersFile from '../public/_headers?raw'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
 import { PAGE_CSP, PAGE_SANDBOX } from '../shared/files/safe-markup.ts'
-import type { AgentErrorCode } from '../shared/contract/index.ts'
+import type { AgentErrorCode, FilesMarked } from '../shared/contract/index.ts'
 
 /** The `/*` block of public/_headers, parsed once per isolate. */
 export const SECURITY_HEADERS = parseHeaders(headersFile)
@@ -121,5 +121,14 @@ export function changedNothing(response: Response): Response {
   unchanged.add(response)
   return response
 }
+/** The files a handler's write deleted or restored, by its answer (`markedFiles`): the request path's notice names them. */
+const marked = new WeakMap<Response, FilesMarked>()
+/** `response`, saying which Library files its write deleted or restored, so an open task that shows one follows. */
+export function markedFiles(response: Response, files: FilesMarked): Response {
+  marked.set(response, files)
+  return response
+}
+export const markedBy = (response: Response): FilesMarked | undefined => marked.get(response)
+
 /** Whether the handler marked its answer as changing nothing (`changedNothing`). */
 export const isUnchanged = (response: Response): boolean => unchanged.has(response)

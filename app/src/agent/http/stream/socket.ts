@@ -26,6 +26,7 @@ import type { AgentErrorCode, LinkState, LiveFrame, RunFrame } from '../../types
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
 import type { FeedParts } from './feed'
+import type { FilesMarked } from '../../../../shared/contract/runs'
 
 /** The part of a browser WebSocket this uses. */
 export interface SocketLike {
@@ -38,9 +39,9 @@ export interface SocketLike {
 
 /**
  * A live notice: lists to read again (names only, this build's own; `chats`: which of this person's chats it concerns, none
- * when it names none), or a run of this person's that started.
+ * when it names none; `files`: the Library files a write deleted or restored), or a run of this person's that started.
  */
-export type SocketNotice = { type: 'changed'; lists: string[]; chats?: string[] | undefined } | { type: 'run.started'; runId: string; chatId: string }
+export type SocketNotice = { type: 'changed'; lists: string[]; chats?: string[] | undefined; files?: FilesMarked | undefined } | { type: 'run.started'; runId: string; chatId: string }
 
 /** What the socket needs from the schemas chunk. */
 export interface SocketParts extends FeedParts {

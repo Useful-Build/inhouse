@@ -35,7 +35,7 @@ export function chatQuestion(n: number, chatId: string, nowMs: number, card = fa
  * question, the card of several, or a Library delete card for the files `library` lists live (the product's
  * library_delete card: Delete or Keep).
  */
-export function pendingQuestion(n: number, chatId: string, nowMs: number, pending: string, library: () => readonly LibraryFile[]): Question {
+export function pendingQuestion(n: number, chatId: string, nowMs: number, pending: string, library: () => readonly Pick<LibraryFile, 'id' | 'name' | 'type' | 'size'>[]): Question {
   const deletes = pendingDeleteIds(pending)
   if (deletes === null) return chatQuestion(n, chatId, nowMs, pending === '*')
   // Each file as the Library lists it now; one that is deleted or unknown is left out.

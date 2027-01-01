@@ -439,6 +439,18 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
   })
 })
 
+describe('route 41: an older version of an output', () => {
+  it('still opens as it was saved, so the answer that saved it can show it', async () => {
+    const chatId = await newChat()
+    const first = await savedOutput(chatId, 'outputs/logo.csv', 'v,1\n', 'text/csv')
+    const second = await savedOutput(chatId, 'outputs/logo.csv', 'v,2\n', 'text/csv')
+    expect(await db.prepare('SELECT replaced_at_ms IS NOT NULL AS replaced FROM chat_files WHERE id = ?').bind(first).first('replaced')).toBe(1)
+    const owner = personPrincipal(OWNER, 'member')
+    expect(await (await get(owner, first)).text()).toBe('v,1\n')
+    expect(await (await get(owner, second)).text()).toBe('v,2\n')
+  })
+})
+
 describe("route 41: an output its task made once it had read a customer's details", () => {
   it("opens for its chat's owner alone, an Admin included; an output from before the read, and another task's, still open for anyone on the brand", async () => {
     const chatId = await newChat()

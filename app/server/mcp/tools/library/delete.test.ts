@@ -12,6 +12,7 @@ import { questionStore } from '../../../questions/store.ts'
 import { QUESTION_TTL_MS } from '../../../questions/types.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
+import { markedFilesOf } from '../../server/tool.ts'
 import type { ToolDeps, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { DELETE_TEXTS, LIBRARY_DATA_TEXT } from './index.ts'
@@ -108,6 +109,7 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     const r = await remove3(kept.scope, ids)
     expect(r.isError).toBeUndefined()
     expect(dataOf(r)).toEqual({ question_id: kept.id, answer: 'Keep', deleted: [] })
+    expect(markedFilesOf(r)).toBeUndefined()
     expect(r.content[0]!.text).toBe(DELETE_TEXTS.kept)
 
     const expired = await card(MEMBER, chat, ids)
@@ -156,6 +158,8 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     const line = await db.prepare("SELECT actor_id, args_json FROM audit_log WHERE action = 'library.deleted' AND req_id = ?").bind(c.scope.requestId).first<{ actor_id: string; args_json: string }>()
     expect(line).toEqual({ actor_id: MEMBER, args_json: JSON.stringify({ fileIds: listed }) })
     expect(await db.prepare("SELECT COUNT(*) AS n FROM activity_lines WHERE source = 'library' AND template = 'library_deleted' AND actor_id = ? AND source_key IN (SELECT value || '|rev2' FROM json_each(?))").bind(MEMBER, JSON.stringify(listed)).first('n')).toBe(3)
+    // The files it deleted, for the notice to the tasks that show them.
+    expect(markedFilesOf(r)).toEqual({ ids: listed, deleted: true })
     // The same call run again (a resume that was retried) says the same and writes nothing more.
     const again = await remove3({ ...c.scope, requestId: `req-${uniq()}` }, listed)
     expect(dataOf(again)).toEqual(dataOf(r))

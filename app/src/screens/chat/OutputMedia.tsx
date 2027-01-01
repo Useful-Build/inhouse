@@ -18,7 +18,7 @@ type Inline = SavedFile & { src: string; kind: LargeMedia['kind'] }
 /** How a saved file shows under its answer, with the signed-in address of its bytes; null for a type that doesn't. */
 function inlineOf(f: SavedFile): Inline | null {
   const kind = f.contentType === 'image/svg+xml' ? 'svg' : RASTER_TYPES.has(f.contentType) ? 'image' : INLINE_VIDEO_TYPES.has(f.contentType) ? 'video' : null
-  const src = kind === null ? null : kind === 'svg' ? agent.filePreviewUrl(f.fileId) : agent.fileDownloadUrl(f.fileId)
+  const src = kind === null ? null : kind === 'svg' ? agent.filePreviewUrl(f.fileId) : agent.taskFileUrl(f.fileId)
   return kind === null || src === null ? null : { ...f, src, kind }
 }
 

@@ -16,7 +16,7 @@ export type AnswerCall = CallImages & { live: boolean }
 /**
  * The places in order: each call's as it was made, then those of calls only their files tell of (a turn whose trace is
  * gone). A picture that never came and has no reason, or that the person's Stop ended, has no place once the turn is over.
- * Nor has one that didn't come at first and is in the task now: a later call fetched it, under the name its place had.
+ * Nor has one deleted from the Library (its answer says so under what's left, AnswerFiles.tsx), or one that didn't come at first and is in the task now: a later call fetched it, under the name its place had.
  * `saved`: the task's files, where that call may be another answer's.
  */
 export function placesOf(files: readonly TurnFile[], calls: readonly AnswerCall[], saved: readonly TurnFile[] = files): Place[] {
@@ -26,12 +26,12 @@ export function placesOf(files: readonly TurnFile[], calls: readonly AnswerCall[
     const key = `${c.call}.${i + 1}`
     const shape = { key, width: c.width, height: c.height }
     const file = made.get(key)
-    if (file !== undefined) { made.delete(key); return [{ ...ownShape(file, shape), state: 'ready', file }] }
+    if (file !== undefined) { made.delete(key); return file.deleted ? [] : [{ ...ownShape(file, shape), state: 'ready', file }] }
     const miss = c.notMade.find(m => m.n === i + 1)
     if (miss !== undefined) return miss.why === 'stopped' || saved.some(f => f.image !== undefined && withoutEnding(f.name) === miss.name) ? [] : [{ ...shape, state: 'failed', name: miss.name, why: miss.why }]
     return c.live ? [{ ...shape, state: 'waiting' }] : []
   }).flat())
-  return [...places, ...[...made].map(([key, file]): Place => ({ ...ownShape(file, { key, width: 1, height: 1 }), state: 'ready', file }))]
+  return [...places, ...[...made].filter(([, f]) => !f.deleted).map(([key, file]): Place => ({ ...ownShape(file, { key, width: 1, height: 1 }), state: 'ready', file }))]
 }
 
 /** A place's name has no ending: its picture's file gets one from its bytes. */

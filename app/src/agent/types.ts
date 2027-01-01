@@ -24,7 +24,7 @@ import type { CreateChatInput, SendPriority } from '../../shared/contract/reques
 import type { ActiveRun, SendTurnResult } from '../../shared/contract/runs'
 import type { ChatList } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
-import type { LiveFrame } from '../../shared/contract/runs'
+import type { FilesMarked, LiveFrame } from '../../shared/contract/runs'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
@@ -48,6 +48,8 @@ export type LiveRead = LiveList | 'audit'
 export interface LiveHandlers {
   /** A run of this person's started (another tab, or a chat a question's answer resumed). */
   runStarted(run: { runId: string; chatId: string }): void
+  /** Files were deleted from the Library or restored to it, by anyone: the tasks that show them follow at once. */
+  filesMarked(files: FilesMarked): void
   /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
   caughtUp(): void
   /** A run can't be followed (the socket couldn't open or send, or the server refused the run). `what` is words of ours, `e` carries the detail. */
@@ -406,6 +408,11 @@ export interface AgentClient {
   uploadFiles(files: File[]): Promise<LibraryFile[]>
   /** Where a Library file downloads from, or null where it can't (the demo, but for the files its answers save). */
   fileDownloadUrl(id: string): string | null
+  /**
+   * Where a picture or video an answer saved shows from in its own task (route 41), or null where it can't. The Library's
+   * address answers only for a file's newest version; this one still has the version an earlier answer saved.
+   */
+  taskFileUrl(id: string): string | null
   /**
    * Where an HTML page or an SVG picture shows from (route 172: the page for the sandboxed frame, the picture for an
    * `<img>`), or null where it can't (the demo, but for the files its answers save).

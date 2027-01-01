@@ -11,7 +11,7 @@ import { recordSpans, stopRecordingSpans } from './testing/trace.ts'
 import { AccessRefusedError } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
 import { routes } from './routes.ts'
-import { changedNothing } from './http.ts'
+import { changedNothing, markedFiles } from './http.ts'
 
 afterEach(stopRecordingSpans)
 
@@ -77,6 +77,15 @@ describe('the live notice after a write', () => {
     expect((await back()).status).toBe(303)
     await Promise.all(after)
     expect(changed).not.toHaveBeenCalled()
+  })
+  test('a write that deleted or restored Library files names them in its notice, and only when it did', async () => {
+    const files = { ids: ['f_AAAAAAAAAAAAAAAAAAAAAA'], deleted: true }
+    handler.mockResolvedValueOnce(markedFiles(new Response('{}'), files))
+    await call({ method: 'POST' })
+    handler.mockResolvedValueOnce(markedFiles(new Response('{}', { status: 409 }), files))
+    await call({ method: 'POST' })
+    await Promise.all(after)
+    expect(changed.mock.calls.map(c => c.slice(1))).toEqual([[['chat', 'approvals'], 'm_probe', files]])
   })
   test("a person's first sign-in, which bound their invite, tells every tab Members changed; any other sign-in tells none", async () => {
     const first: ApiParts = { ...parts, authenticate: async (...a) => ({ ...(await parts.authenticate(...a) as { principal: never }), bound: true }) }

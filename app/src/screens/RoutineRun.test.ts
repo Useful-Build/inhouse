@@ -20,14 +20,14 @@ import type { RoutineRunChat, StoredMessage } from '../agent/types'
 const fake = vi.hoisted(() => ({
   routineRunChat: vi.fn(), go: vi.fn(),
   filePreviewUrl: (id: string) => `/api/library/${id}/preview`,
-  fileDownloadUrl: (id: string) => `/api/library/${id}/download`,
+  taskFileUrl: (id: string) => `/api/files/${id}`,
 }))
 vi.mock('../agent', () => ({
   agent: {
     me: () => ({ memberId: 'm_Me' }),
     routineRunChat: fake.routineRunChat,
     filePreviewUrl: fake.filePreviewUrl,
-    fileDownloadUrl: fake.fileDownloadUrl,
+    taskFileUrl: fake.taskFileUrl,
   },
 }))
 // The chat's part renderer is the chat's own (its tests are in chat/): here a part is its words.
@@ -226,6 +226,23 @@ describe('RoutineRun: files and approvals', () => {
     expect(previews).toEqual([PDF])
   })
 
+  test('a file deleted from the Library has no row and no count, its preview closes, and one line says it is gone', async () => {
+    const PDF = { ...FILE, fileId: 'f_CCCCCCCCCCCCCCCCCCCCCC', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341 }
+    const PNG = { ...FILE, fileId: 'f_EEEEEEEEEEEEEEEEEEEEEE', name: 'shot.png', contentType: 'image/png', bytes: 10, deleted: true as const }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved three.')]), files: [FILE, { ...PDF, deleted: true }, PNG] })
+    const previews: unknown[] = []
+    act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: PDF, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
+    }))))
+    await flush()
+    expect(host.querySelectorAll('[data-run-file]')).toHaveLength(1)
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Saved 1 file'])
+    expect(host.querySelector('[data-files-deleted]')?.textContent).toBe('1 image and 1 file deleted')
+    expect(host.textContent).not.toContain('weekly-summary.pdf')
+    expect(new Set(previews)).toEqual(new Set([null]))
+  })
+
   test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {
     const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
     // jsdom has none: the player waits for its card to come near the screen before it loads.
@@ -241,7 +258,7 @@ describe('RoutineRun: files and approvals', () => {
     expect(row.querySelector('[data-output-figure]')).not.toBeNull()
     expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge trail-shell-reel.mp4', 'Download trail-shell-reel.mp4'])
     act(() => near!([{ isIntersecting: true }]))
-    expect(row.querySelector<HTMLVideoElement>('[data-output-video]')?.getAttribute('src')).toBe('/api/library/f_DDDDDDDDDDDDDDDDDDDDDD/download#t=0.001')
+    expect(row.querySelector<HTMLVideoElement>('[data-output-video]')?.getAttribute('src')).toBe('/api/files/f_DDDDDDDDDDDDDDDDDDDDDD#t=0.001')
     vi.unstubAllGlobals()
   })
 })

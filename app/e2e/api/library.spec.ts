@@ -10,7 +10,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectConflict, expectError, imageBytes, me, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditMax, expectOneLine, writeSql } from './db.ts'
-import { answerOf, createChat, send } from './chat-kit.ts'
+import { answerOf, createChat, send, Tab } from './chat-kit.ts'
 import { needsLocalD1, needsWatchBuild } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 import { HTML_PREVIEW_STAMP } from '../../shared/files/safe-markup.ts'
@@ -364,14 +364,31 @@ test.describe('what a chat makes is the team\'s', () => {
     expect(viaLibrary.bytes.toString()).toBe('sku,qty\nA1,3\n')
     expect((await call(request, leo, 'GET', `/api/files/${id}`)).status, 'route 41 serves an output to any person').toBe(200)
 
+    // Two tabs of the owner's, open on the task: a teammate's delete and restore reach both, and the task's history says the same.
+    const tabs = [await Tab.open(dana), await Tab.open(dana)]
+    const told = (deleted: boolean) => Promise.all(tabs.map(t => t.until(
+      () => t.messages.some(m => m.type === 'changed' && m.files?.deleted === deleted && m.files.ids.includes(id)), `the notice that names the file, deleted: ${deleted}`)))
+    const inTask = async () => {
+      const read = await call(request, dana, 'GET', `/api/chats/${chat}`)
+      expect(read.status, read.text).toBe(200)
+      return (read.json.files as { fileId: string; deleted?: true }[]).find(f => f.fileId === id)
+    }
+    expect((await inTask())?.deleted).toBeUndefined()
+
     const gone = await write(request, leo, 'delete', [{ id, ifRev: 1 }])
     expect(gone.status, gone.text).toBe(200)
+    await told(true)
+    expect((await inTask())?.deleted).toBe(true)
     expectError(await call(request, leo, 'GET', `/api/files/${id}`), 404, 'not_found')
     expectError(await call(request, admin, 'GET', `/api/files/${id}`), 404, 'not_found')
     expect((await call(request, dana, 'GET', `/api/files/${id}`)).status, 'the owner still sees it in the chat').toBe(200)
     expectError(await call(request, dana, 'GET', `/api/library/${id}/download`), 404, 'not_found')
     const back = await write(request, dana, 'restore', [{ id, ifRev: gone.json.items[0].rev }])
     expect(back.status, back.text).toBe(200)
+    await told(false)
+    expect(await inTask(), 'back in its answer').toBeDefined()
+    expect((await inTask())?.deleted).toBeUndefined()
+    for (const t of tabs) t.close()
     expect((await call(request, leo, 'GET', `/api/files/${id}`)).status, 'a restore reopens it').toBe(200)
   })
 })

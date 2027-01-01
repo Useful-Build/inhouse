@@ -17,7 +17,7 @@ import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.t
 import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
-import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
+import type { ActiveRun, FilesMarked, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
 import type { ProposedRule, RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { CallImages } from '../../../../shared/contract/images.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
@@ -173,7 +173,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('checkBack', turnId, ask)
     return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer
   }
-  async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> { this.log('listsChanged', [...lists], ownerId) }
+  async listsChanged(lists: readonly string[], ownerId: string | null, files?: FilesMarked): Promise<void> { this.log('listsChanged', [...lists], ownerId, ...(files === undefined ? [] : [files])) }
   async beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer> {
     this.log('beginAskWait', turnId, actionId)
     return typeof this.askWaitAnswer === 'function' ? this.askWaitAnswer(turnId, actionId) : this.askWaitAnswer

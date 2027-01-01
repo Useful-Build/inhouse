@@ -47,7 +47,7 @@ test('a reload keeps the files an answer saved: their chips, the picture, and th
     headers: { 'Content-Security-Policy': `${PAGE_CSP}; frame-ancestors 'self'; sandbox allow-scripts` },
   }))
   await page.route(`**/api/files/${FILES[1]!.fileId}`, route => route.fulfill({ status: 200, contentType: 'text/csv', body: 'Day,Orders\nMon,12\nTue,9\n' }))
-  await page.route(`**/api/library/${FILES[2]!.fileId}/download`, route => route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }))
+  await page.route(`**/api/files/${FILES[2]!.fileId}`, route => route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }))
 
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chatId}`)
