@@ -97,6 +97,21 @@ describe('TraceWindow failed tool step', () => {
   })
 })
 
+describe('TraceWindow step with nothing recorded', () => {
+  test('says so in Technical view, with no lone dash and nothing to copy', async () => {
+    const bare: Trace = { id: 'r_bare', title: 'Store check', durationMs: 1000, cost: { minor: 1, currency: 'USD' }, tokens: '10', steps: [{ label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 1000, depth: 0, detail: '' }] }
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValue(bare)
+    await openTrace(bare.id)
+    await act(async () => { ([...document.body.querySelectorAll('[role="radio"]')].find(r => r.textContent?.trim() === 'Technical') as HTMLElement).click() })
+    await act(async () => { document.body.querySelector<HTMLElement>('[data-testid="trace-row"]')!.click() })
+    const block = document.body.querySelector('[data-slot="code-block"]')!
+    expect(block.textContent).toContain('Nothing else was recorded for this step.')
+    expect(block.textContent).not.toContain('—')
+    expect(block.querySelector('button')).toBeNull()
+    read.mockRestore()
+  })
+})
+
 describe('TraceWindow for a routine run', () => {
   const run: Trace = {
     id: 'r_run', title: 'Store check', ranAtMs: nowOf(), durationMs: 2000, cost: { minor: 4, currency: 'USD' }, tokens: '1.2k',

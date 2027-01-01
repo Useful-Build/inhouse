@@ -1533,7 +1533,9 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         const parts: string[] = []
         let bare = false
         const read = (n: DrawnNode) => {
-          if (n.value !== undefined) parts.push(n.value)
+          // The chat draws a table cell's `<br>` as space, which a label is trimmed of. Leaving every tag's characters out
+          // only errs towards reading an address, so towards checking more.
+          if (n.value !== undefined && n.type !== 'html') parts.push(n.value)
           if (n.type === 'image' || n.type === 'imageReference') {
             if (n.alt) parts.push(n.alt)
             else bare = true

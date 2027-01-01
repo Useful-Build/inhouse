@@ -1216,6 +1216,17 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(ledger(h).at(-1)).toEqual(['settle', 130_000])
   }))
 
+  it('a declined turn nobody typed (a follow-up, a routine) asks nobody to rephrase it', () => inAgent(async h => {
+    for (const [chat, set] of [['c1', "source = 'check_back'"], ['c2', "owner_id = 'm_system'"]] as const) {
+      const a = await liveTurn(h, chat, `key-untyped-${chat}`)
+      h.sql.exec(`UPDATE turns SET ${set} WHERE turn_id = ?`, a.turnId)
+      h.push(a.turnId, ev.started(), { type: 'sdk', truncated: false, message: { type: 'result', subtype: 'success', is_error: true, stop_reason: 'refusal' } })
+      await settle()
+      expect(h.sql.exec('SELECT parts_n FROM turns WHERE turn_id = ?', a.turnId).one().parts_n).toBe(1)
+      expect(h.events(a.runId).filter(e => e.type === 'part')).toMatchObject([{ part: { text: 'The AI model declined this request.' } }])
+    }
+  }))
+
   it('a clamped step posts the close-to-cap notice once in the turn, and a step sent as asked posts none', () => inAgent(async h => {
     tightCap(h, 9_700_000)
     const a = await liveTurn(h)

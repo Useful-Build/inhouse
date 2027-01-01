@@ -164,3 +164,12 @@ test('a listed picture is never loaded: its words link to it, its address with n
   expect(out.match(/data-md-picture/g)).toHaveLength(2)
   expect(out).not.toMatch(/<a [^>]*>[^<]*<a\b/)
 })
+
+test('a <br> in a table cell breaks the line; anywhere else, and any other HTML, shows as written', () => {
+  const out = html('| Items |\n| --- |\n| Cap (A)<br>**Bottle<br/>(B)** <b>x</b> |\n\nWrite `a`<br>b')
+  const table = out.slice(out.indexOf('<table'), out.indexOf('</table>'))
+  expect(table.match(/<br\/?>/g)).toHaveLength(2)
+  expect(table).not.toContain('&lt;br')
+  expect(table).toContain('&lt;b&gt;')
+  expect(out.slice(out.indexOf('</table>'))).toContain('&lt;br&gt;')
+})

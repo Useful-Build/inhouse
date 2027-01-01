@@ -829,6 +829,7 @@ describe('review round 1', () => {
     expect(h.core.chatJob(CHAT)).toMatchObject({ outcome: 'budget', cause: 'month_cap' })
     const notice = jobNoticeInput(deps.sent[0])
     expect(notice.body).toBe(MONTH_CAP_BODY)
+    expect(MONTH_CAP_BODY).toContain('The workspace reached')
     expect(() => checkNotice(NOTICE_TEMPLATES, notice)).not.toThrow()
   }))
 })
