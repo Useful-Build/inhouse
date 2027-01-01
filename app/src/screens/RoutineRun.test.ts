@@ -10,6 +10,7 @@
 //    approval shows no status, or not in the card's own words (a teammate's card reads as the viewer's), or a card the
 //    report draws in full is listed again as a row;
 //  - a file deleted while the run is being read comes back with the older answer;
+//  - a run's drafts each take a row at full width, or are counted as what it saved, or can't be reached;
 //  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -242,6 +243,23 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('[data-files-deleted]')?.textContent).toBe('1 image and 1 file deleted')
     expect(host.textContent).not.toContain('weekly-summary.pdf')
     expect(new Set(previews)).toEqual(new Set([null]))
+  })
+
+  test("a run's results are its rows, in the order the agent chose, and its drafts one closed row under them", async () => {
+    const png = (n: string, pick?: number) => ({ ...FILE, fileId: `f_${n.repeat(22)}`, name: `${n}.png`, contentType: 'image/png', bytes: 10, ...(pick === undefined ? {} : { pick }) })
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Made two banners.')]), files: [png('A', 0), png('B', 2), FILE, png('C', 1), png('D', 0), { ...png('E', 0), deleted: true }] })
+    act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} }))))
+    await flush()
+    const images = (list: string) => [...host.querySelectorAll(`${list} img`)].map(i => i.getAttribute('src'))
+    expect([...host.querySelectorAll('[data-run-file]')].map(r => r.querySelector('button[aria-label^="Download "]')!.getAttribute('aria-label'))).toEqual(['Download C.png', 'Download B.png', `Download ${FILE.name}`])
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Saved 3 files'])
+    const row = host.querySelector<HTMLButtonElement>('[data-drafts] > button')!
+    expect(row.textContent).toContain('Show 2 drafts')
+    expect(images('[data-drafts]')).toEqual([])
+    act(() => row.click())
+    expect(images('[data-drafts]')).toEqual(['A', 'D'].map(n => `/api/files/f_${n.repeat(22)}`))
+    expect(host.querySelector('button[aria-label="Download A.png"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label^="Edit "]')).toBeNull()
   })
 
   test.each(['before', 'after'] as const)('a file deleted while the run is first read stays gone when the read after the notice answers %s the first one', async when => {

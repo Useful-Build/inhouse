@@ -26,7 +26,8 @@ import { KICKER_TONE } from './chat/ask-look'
 import { CardLogo } from './chat/card-logo'
 import { ComposerAsksContext } from './chat/composer-asks'
 import { INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, downloadSaved } from './chat/FileChip'
-import { OutputImage } from './chat/OutputMedia'
+import { arranged } from './chat/made-images'
+import { OutputImage, OutputMedia } from './chat/OutputMedia'
 import { reportParts, reportQuote, withNewestPage } from './routine-run'
 import { runChips, runMeta } from './routine-lines'
 import type { RunRow } from './routine-lines'
@@ -182,7 +183,8 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
   const parts = page && page !== 'failed' ? reportParts(page.messages) : []
   const quote = reportQuote(parts)
   const saved = page && page !== 'failed' ? page.files : []
-  const files = saved.filter(f => !f.deleted)
+  const { results, drafts } = arranged(saved, [])
+  const files = results.flatMap(s => (s.state === 'saved' ? [s.file] : []))
   // The preview beside the report goes with its file.
   const previewGone = preview != null && saved.some(f => f.deleted && f.fileId === preview.fileId)
   useEffect(() => { if (previewGone) onPreview?.(null) }, [previewGone, onPreview])
@@ -246,7 +248,7 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
                 </div>
               )}
 
-            {files.length > 0 && (
+            {files.length + drafts.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
                 <div className="flex items-baseline gap-3 px-0.5">
                   <h3 id="run-files" className="flex-1 text-xs font-semibold text-muted-foreground uppercase">Saved files</h3>
@@ -258,9 +260,10 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
                       onOpen={onPreview && previewable(f) ? () => onPreview(preview?.fileId === f.fileId ? null : f) : undefined} />
                   ))}
                 </ul>
+                {drafts.length > 0 && <div className="mt-3"><OutputMedia files={saved} downloads draftsOnly /></div>}
               </section>
             )}
-            <DeletedFiles files={saved} className={files.length > 0 ? 'mt-2.5' : 'mt-7'} />
+            <DeletedFiles files={saved} className={files.length + drafts.length > 0 ? 'mt-2.5' : 'mt-7'} />
 
             <RunCards id="run-approvals" title="Drafted approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
             <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />

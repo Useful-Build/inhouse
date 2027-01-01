@@ -4,7 +4,8 @@
 //  - the line miscounts, says "1 images", calls a video or a sheet an image, or shows when nothing is deleted;
 //  - an answer whose every file is deleted shows nothing at all, so nobody knows it had any;
 //  - a restore puts the picture somewhere else, or an answer with nothing deleted is drawn another way than before;
-//  - a picture that's there but can't be read loses its file row.
+//  - a picture that's there but can't be read loses its file row;
+//  - pictures made for a page show above it as results, or can't be reached from the task at all.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -81,4 +82,17 @@ test("a picture that exists but can't be read keeps its file row, beside the lin
   expect([...host.querySelectorAll('[data-file-card]')]).toHaveLength(1)
   expect(host.querySelector('[data-file-card]')!.textContent).toContain(files[0]!.name)
   expect(line()).toBe('1 image deleted')
+})
+
+test('the pictures made for a page are drafts in a row under its card, and pictures the agent chose stay above the cards', async () => {
+  vi.spyOn(agent, 'taskFileUrl').mockImplementation(id => `/${id}`)
+  const order = () => [...host.querySelectorAll('[data-file-card], [data-drafts], ol[aria-label="Images"]')].map(e => (e.hasAttribute('data-file-card') ? 'card' : e.hasAttribute('data-drafts') ? 'drafts' : 'images'))
+  const material = files.slice(0, 2).map(f => ({ ...f, pick: 0 }))
+  await answer([...material, sheet])
+  expect(order()).toEqual(['card', 'drafts'])
+  expect(host.querySelector('[data-drafts]')!.textContent).toContain('Show 2 drafts')
+  act(() => root.unmount())
+  root = createRoot(host)
+  await answer([...material, { ...files[2]!, pick: 1 }, sheet])
+  expect(order()).toEqual(['images', 'drafts', 'card'])
 })

@@ -1,6 +1,7 @@
 // What an answer saved, under it: its pictures (and the places of those still being made) and videos, then a card for each
-// other file. A picture has its own Download where it shows, so it has a card only when it can't be shown. A file deleted
-// from the Library is neither: one line says how many are gone.
+// other file. A picture has its own Download where it shows, so it has a card only when it can't be shown. The drafts the
+// agent left behind sit in a row under its pictures, or under the card when that's what they were made for. A file deleted
+// from the Library is none of these: one line says how many are gone.
 import { useState } from 'react'
 import type { TurnFile } from '../../../shared/contract/runs'
 import { panelKindOf } from '../../state/side-panel'
@@ -24,25 +25,30 @@ export function AnswerFiles({ files, places, live, phone, shownFileId, canWrite,
 }) {
   const [unshown, setUnshown] = useState<readonly string[]>([])
   const kept = files.filter(f => !f.deleted)
-  const hasMedia = places.length > 0 || kept.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType))
+  const isMedia = (f: TurnFile) => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType)
+  const hasMedia = places.length > 0 || kept.some(isMedia)
   const media = useChunk(mediaChunk, hasMedia)
   if (files.length === 0 && places.length === 0) return null
   const cards = kept.filter(f => !INLINE_IMAGE_TYPES.has(f.contentType) || unshown.includes(f.fileId))
+  const onlyDrafts = places.every(p => p.state === 'ready' && p.file.pick === 0) && kept.every(f => f.pick === 0 || !isMedia(f))
+  const shown = [
+    hasMedia && media && (
+      <div key="media" className={cn('flex w-full flex-col gap-3', onlyDrafts && cards.length > 0 ? 'mt-3' : 'mt-1.5')}>
+        <media.OutputMedia files={files} places={places} downloads onUnshown={id => setUnshown(ids => [...ids, id])}
+          onEdit={canWrite ? f => { void media.attachPicture(f) } : undefined} onRetry={canWrite && !live ? onRetry : undefined} />
+      </div>
+    ),
+    cards.length > 0 && (
+      <div key="cards" className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
+        {cards.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} parts={f.parts} tap={phone} open={f.fileId === shownFileId}
+          deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live }}
+          onOpen={onOpen && panelKindOf(f) !== null ? () => onOpen(f) : undefined} />)}
+      </div>
+    ),
+  ]
   return (
     <>
-      {hasMedia && media && (
-        <div className="mt-1.5 flex w-full flex-col gap-3">
-          <media.OutputMedia files={kept} places={places} downloads onUnshown={id => setUnshown(ids => [...ids, id])}
-            onEdit={canWrite ? f => { void media.attachPicture(f) } : undefined} onRetry={canWrite && !live ? onRetry : undefined} />
-        </div>
-      )}
-      {cards.length > 0 && (
-        <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
-          {cards.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} parts={f.parts} tap={phone} open={f.fileId === shownFileId}
-            deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live }}
-            onOpen={onOpen && panelKindOf(f) !== null ? () => onOpen(f) : undefined} />)}
-        </div>
-      )}
+      {onlyDrafts ? shown.reverse() : shown}
       <DeletedFiles files={files} className="mt-2" />
     </>
   )

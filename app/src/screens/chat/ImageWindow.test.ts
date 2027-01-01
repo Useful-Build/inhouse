@@ -3,7 +3,8 @@
 //  - a button goes back to the library's bare glyph, or loses its name;
 //  - the ground the stylesheet gives the counter and the buttons no longer reaches one of them;
 //  - Zoom out looks and acts as if it had somewhere to go on a picture that isn't zoomed;
-//  - a picture that arrives earlier in the list puts another one on screen, under Download and "Use as reference".
+//  - a picture that arrives earlier in the list puts another one on screen, under Download and "Use as reference";
+//  - what opened it isn't told which picture was paged to, so it can't tell when that one goes.
 // @ts-expect-error node types are not in the app tsconfig; this test only reads the app's stylesheet.
 import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
@@ -46,7 +47,8 @@ test('a picture that arrives earlier leaves the open one open, with Download and
   const done: string[] = []
   const [one, two, three] = ['one', 'two', 'three'].map((n): LargeMedia => ({ kind: 'image', name: `${n}.png`, src: `/${n}.png`, download: () => { done.push(`download ${n}`) }, edit: () => { done.push(`edit ${n}`) } }))
   const onClose = vi.fn()
-  const show = (list: LargeMedia[], index: number) => act(async () => { root.render(createElement(TooltipProvider, null, createElement(ImageWindow, { items: list, index, onClose }))) })
+  const onShown = vi.fn()
+  const show = (list: LargeMedia[], index: number) => act(async () => { root.render(createElement(TooltipProvider, null, createElement(ImageWindow, { items: list, index, onShown, onClose }))) })
   const open = () => [document.querySelector('[role="dialog"]')!.getAttribute('aria-label'), document.querySelector('.media-viewer .yarl__slide_current img')!.getAttribute('src')]
   const press = (find: (b: HTMLButtonElement) => boolean) => act(async () => { [...document.querySelectorAll('button')].find(find)!.click() })
 
@@ -60,6 +62,7 @@ test('a picture that arrives earlier leaves the open one open, with Download and
   onClose.mockClear()
   await press(b => b.getAttribute('aria-label') === 'Next')
   expect(open()).toEqual(['Image: three.png', '/three.png'])
+  expect(onShown).toHaveBeenLastCalledWith(2)
   expect(onClose).not.toHaveBeenCalled()
   await show([one!, two!], 1)
   expect(onClose).toHaveBeenCalled()

@@ -3,12 +3,14 @@
 // leaves empty places; two calls mix; a turn with its trace gone loses its pictures; the ratio's words say another shape;
 // Retry offers what can't help, or sends a refused prompt as it was; a picture made for a file takes a place in the chat, or
 // one that ended up in no file is hidden for good; a picture fetched after all leaves its empty place with a Retry that
-// would buy it again, or one that truly failed loses its own.
+// would buy it again, or one that truly failed loses its own. Once the agent chose its results: they show out of its order, or a
+// draft among them; a draft, a late picture or a failed one is nowhere; a deleted result lets a draft up; an old answer
+// changes; the live answer and the stored one differ.
 import { describe, expect, it, test } from 'vitest'
 import { IMAGE_NOT_MADE } from '../../../shared/contract/images'
 import type { ChatEvent, TurnFile } from '../../../shared/contract/runs'
 import type { StepsSummary } from '../../../shared/contract/trace'
-import { placesOf, quietCalls, readyWords, type AnswerCall } from './made-images'
+import { arranged, choiceOf, placesOf, quietCalls, readyWords, type AnswerCall } from './made-images'
 import { NOT_MADE_TEXT, retryWords, shapeWords } from './made-words'
 import { drawnOf, emptyView, reduce, type ChatView } from './view'
 
@@ -140,11 +142,106 @@ describe('a picture that was not saved at first and is fetched later, under the 
   })
 })
 
+describe('the results the agent chose, and its drafts', () => {
+  const RUN = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
+  const AT = { iso: '2026-12-10T10:00:00.000Z', ms: Date.UTC(2026, 11, 10, 10) }
+  const [A, B] = ['t_Aaaaaaaaaaaaaaaaaaaaaa', 't_Bbbbbbbbbbbbbbbbbbbbbb']
+  const view = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, RUN), emptyView())
+  const begun = (t: string): ChatEvent[] => [{ type: 'turn.queued', turnId: t, messageId: `${t}.u`, text: 'Eight product pictures', attachments: [], priority: 'next', by: 'm_sam' }, { type: 'turn.started', turnId: t, model: 'sonnet' }]
+  const start: ChatEvent[] = [{ type: 'run.started', runId: RUN, chatId: 'c_1' }, ...begun(A)]
+  const images = (id: string, count: number, over: Partial<AnswerCall> = {}): ChatEvent => { const { live: _, ...c } = call(id, count, over); return { type: 'images', turnId: A, ...c } }
+  const saved = (f: TurnFile): ChatEvent => ({ type: 'file', ...f, turnId: A })
+  const plain = (name: string, contentType = 'image/png'): TurnFile => ({ turnId: A, fileId: `f_${name}`, name, bytes: 1, contentType })
+  const chosen = (results: TurnFile[], drafts: TurnFile[], turnId = A): ChatEvent => ({ type: 'images.chosen', turnId, results: results.map((f, i) => ({ ...f, turnId, pick: i + 1 })), drafts: drafts.map(f => f.fileId) })
+  const done: ChatEvent[] = [{ type: 'turn.finished', turnId: A, outcome: 'done' }, { type: 'run.finished', runId: RUN, turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }]
+
+  const groups = (v: ChatView | undefined, stored: TurnFile[] | undefined, steps: ReadonlyMap<string, StepsSummary>, turns: string[]) => {
+    const d = drawnOf(v, stored, steps, new Set(turns))
+    const { results, drafts } = arranged(d.files, placesOf(d.files, d.calls, d.saved))
+    const say = (l: typeof results) => l.map(x => ('file' in x ? x.file.fileId.slice(2) : `${x.key} ${x.state}`)).join(' ')
+    return [say(results), say(drafts)]
+  }
+  /** The live view's groups; the same files and calls read from the history give the same once nothing is still to come. */
+  const shown = (v: ChatView, ...turns: string[]) => {
+    const live = groups(v, undefined, new Map(), turns.length > 0 ? turns : [A])
+    if (v.live === null) {
+      const steps = new Map(Object.entries(v.images).map(([id, c]) => [id, { images: c } as unknown as StepsSummary]))
+      expect(groups(undefined, v.files, steps, turns.length > 0 ? turns : [A]), 'read from the history').toEqual(live)
+    }
+    return live
+  }
+  const four = [...start, images('a', 4), saved(file('a', 1)), saved(file('a', 2)), saved(file('a', 3)), saved(file('a', 4))]
+  const pick = chosen([file('a', 3), plain('final'), file('a', 1)], [file('a', 2), file('a', 4)])
+
+  it('before a choice everything shows as it was made, and so does an answer with none or one stopped before it', () => {
+    expect(shown(view(...four))).toEqual(['a1 a2 a3 a4', ''])
+    expect(shown(view(...four, saved(plain('chart')), ...done))).toEqual(['a1 a2 a3 a4 chart', ''])
+    expect(shown(view(...start, images('a', 3), saved(file('a', 2)), { type: 'turn.finished', turnId: A, outcome: 'stopped' }))).toEqual(['a2', ''])
+  })
+  it("after it the results show in the agent's order, one the chat hadn't heard of among them, and the rest are drafts", () => {
+    expect(shown(view(...four, pick))).toEqual(['a3 final a1', 'a2 a4'])
+    expect(shown(view(...four, pick, ...done))).toEqual(['a3 final a1', 'a2 a4'])
+  })
+  it('a second choice replaces the first', () => {
+    const again = chosen([file('a', 2), file('a', 3)], [file('a', 1), file('a', 4), plain('final')])
+    expect(shown(view(...four, pick, again, ...done))).toEqual(['a2 a3', 'a1 a4 final'])
+  })
+  it('a picture made or saved after the choice joins after the results', () => {
+    expect(shown(view(...four, pick, images('b', 2), saved(file('b', 1))))).toEqual(['a3 final a1 b1 b.2 waiting', 'a2 a4'])
+    expect(shown(view(...four, pick, ...done, saved(plain('left-out'))))).toEqual(['a3 final a1 left-out', 'a2 a4'])
+  })
+  it('a place that failed goes with the drafts, and after the results when there are none; the line that image making is off stays out', () => {
+    const failed = images('b', 2, { notMade: [{ n: 1, name: 'b-1', why: 'late' }, { n: 2, name: 'b-2', why: 'setup' }] })
+    expect(shown(view(...four, failed, pick, ...done))).toEqual(['a3 final a1 b.2 failed', 'a2 a4 b.1 failed'])
+    expect(shown(view(...start, images('a', 2), saved(file('a', 1)), saved(file('a', 2)), failed, chosen([file('a', 2), file('a', 1)], []), ...done))).toEqual(['a2 a1 b.1 failed b.2 failed', ''])
+  })
+  it('a deleted result leaves its place to nobody, and a deleted draft is out of the drafts', () => {
+    const v = view(...four, pick, ...done)
+    const gone = (...ids: string[]) => ({ ...v, files: v.files.map(f => (ids.includes(f.fileId) ? { ...f, deleted: true as const } : f)) })
+    expect(shown(gone('f_a3', 'f_a2'))).toEqual(['final a1', 'a4'])
+    expect(shown(gone('f_a3', 'f_final', 'f_a1'))).toEqual(['', 'a2 a4'])
+    expect(choiceOf(gone('f_a3').files)).toBe(choiceOf(v.files))
+  })
+  it('a turn that saved only drafts shows them as results', () => {
+    const made = [...start, images('m', 2, { forFile: true }), saved({ ...file('m', 1), pick: 0 }), saved({ ...file('m', 2), pick: 0 })]
+    expect(shown(view(...made))).toEqual(['', ''])
+    expect(shown(view(...made, ...done))).toEqual(['m1 m2', ''])
+  })
+  it('pictures made for a file are its drafts once it is there, and nothing before that, unless the agent chose one', () => {
+    const made = [...start, images('m', 2, { forFile: true }), saved({ ...file('m', 1), pick: 0 }), saved({ ...file('m', 2), pick: 0 })]
+    const page = plain('page', 'text/html')
+    expect(shown(view(...made, saved(page)))).toEqual(['page', 'm1 m2'])
+    expect(shown(view(...made, saved(page), ...done))).toEqual(['page', 'm1 m2'])
+    expect(shown(view(...made, chosen([file('m', 2)], [file('m', 1)])))).toEqual(['m2', ''])
+  })
+  it("each turn's choice orders its own pictures, in a block of two turns", () => {
+    const next = [...begun(B), { type: 'file' as const, ...file('b', 1), turnId: B }, { type: 'file' as const, ...file('b', 2), turnId: B }]
+    const v = view(...four, pick, done[0]!, ...next, chosen([file('b', 2), file('b', 1)], [], B), { type: 'turn.finished', turnId: B, outcome: 'done' }, done[1]!)
+    expect(shown(v, A, B)).toEqual(['a3 final a1 b2 b1', 'a2 a4'])
+  })
+  it('a tab that read the history before the choice follows the live word, and one that read it after shows it before the live word comes', () => {
+    const before = view(...four).files
+    const after = view(...four, pick).files
+    expect(groups(view(...four, pick), before, new Map(), [A])).toEqual(['a3 final a1', 'a2 a4'])
+    expect(groups(view(...four), after, new Map(), [A])).toEqual(['a3 final a1', 'a2 a4'])
+  })
+  it('a result deleted before the choice is told stays deleted', () => {
+    const v = view(...four)
+    const marked = { ...v, files: v.files.map(f => (f.fileId === 'f_a3' ? { ...f, deleted: true as const } : f)) }
+    expect(shown(reduce(marked, pick, AT, RUN))).toEqual(['final a1', 'a2 a4'])
+  })
+})
+
 test('readyWords counts only while some are there and others still come', () => {
   const words = (files: TurnFile[], c: AnswerCall) => readyWords(placesOf(files, [c]))
   expect(words([], call('a', 4))).toBeNull()
   expect(words([file('a', 2), file('a', 4)], call('a', 4))).toBe('2 of 4 ready')
   expect(words([file('a', 2)], call('a', 2, { notMade: [{ n: 1, name: 'a-1', why: 'late' }] }))).toBeNull()
+  // The calls that are over aren't counted with the one still running.
+  const calls = [call('a', 4), call('b', 3)]
+  const first = [1, 2, 3, 4].map(n => file('a', n))
+  expect(readyWords(placesOf(first, calls))).toBeNull()
+  expect(readyWords(placesOf([...first, file('b', 2)], calls))).toBe('1 of 3 ready')
 })
 
 test('every reason has its words, and Retry changes what the model refused', () => {

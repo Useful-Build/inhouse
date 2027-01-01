@@ -360,12 +360,14 @@ const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes fr
  */
 // Built-in image making: four prints, one of which doesn't come, or ten; the one the person asks for again; and two
 // made for a page (the call says so), which the answer works on after they have come: the chat shows the page, not them.
+// Asked for the best eight, it makes fourteen in three calls (one doesn't come) and chooses eight: the rest are drafts.
 const IMAGES_ASK = /\briviera prints?\b/i
 const IMAGES_PAGE_ASK = /\bon a page\b/i
+const IMAGES_BEST_ASK = /\bbest (eight|8)\b/i
 const IMAGES_PAGE = 'weekly-numbers-dashboard.html'
 const IMAGE_AGAIN_ASK = /^Try the image "[^"]+" again/
 export const IMAGES_STEPS: readonly string[] = ['Skill', 'mcp__inhouse__make_image']
-export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again.", page: "I put two Riviera prints at the top of this week's numbers page." } as const
+export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again.", page: "I put two Riviera prints at the top of this week's numbers page.", best: "Here are the eight best Riviera prints, in the order I'd hang them." } as const
 const MEDIA_ASK = /\bproduct shots?\b/i
 export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
 export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
@@ -1109,6 +1111,16 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   if (IMAGES_ASK.test(q)) {
     if (IMAGES_PAGE_ASK.test(q)) {
       return { thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.page)], images: { call: 3, make: 2, order: [2, 1], then: ['Write'], forFile: true }, files: DEMO_FILES.filter(f => f.name === IMAGES_PAGE) }
+    }
+    if (IMAGES_BEST_ASK.test(q)) {
+      return {
+        thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.best)],
+        images: {
+          call: 4, make: 5, order: [2, 1, 4, 3, 5],
+          next: { call: 5, make: 5, order: [1, 3, 2, 5, 4], missed: { n: 3, why: 'late' }, next: { call: 6, make: 4, order: [1, 2, 3, 4] } },
+          chosen: [[4, 1], [5, 2], [6, 2], [5, 5], [4, 4], [6, 3], [5, 1], [5, 4]],
+        },
+      }
     }
     const ten = /\b(ten|10)\b/i.test(q)
     return {

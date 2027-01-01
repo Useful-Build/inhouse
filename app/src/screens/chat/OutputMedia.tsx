@@ -1,18 +1,20 @@
 // The pictures and videos an answer saved, shown under it and large in the viewer. Its own chunk with the grid
 // (media-chunk.ts): Today's first load carries only the file cards.
-import { Suspense, lazy, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { scrollParent, useNear } from '@/lib/use-near'
 import { IconButton } from '../../ui'
 import { INLINE_VIDEO_TYPES, RASTER_TYPES, downloadSaved } from './FileChip'
 import type { LargeMedia } from './ImageWindow'
-import type { Place } from './made-images'
+import { arranged, choiceOf } from './made-images'
+import type { Place, SavedFile, Shown } from './made-images'
 import { shapeWords } from './made-words'
-import PictureGrid from './PictureGrid'
+import PictureGrid, { DraftsRow, FOLD_OVER } from './PictureGrid'
+import { useSettle } from './settle'
+import type { Picture } from './settle'
 
 export { attachPicture } from './attach-picture'
 
-type SavedFile = { fileId: string; name: string; contentType: string }
 type Inline = SavedFile & { src: string; kind: LargeMedia['kind'] }
 
 /** How a saved file shows under its answer, with the signed-in address of its bytes; null for a type that doesn't. */
@@ -69,53 +71,68 @@ function VideoFigure({ file, onEnlarge, onFail }: { file: Inline; onEnlarge: (fr
   )
 }
 
+type Large = LargeMedia & { fileId: string }
+
 /**
  * The pictures and videos among the files an answer saved, under the answer, from the same signed-in file routes the
  * Library shows them from: same origin, so no CSP change and no outside host. An answer's pictures are cards in a grid
- * (PictureGrid.tsx), one alone a little larger; a video, and a file row's one picture (it has its own Download), take the
- * column's width in a framed card. A click on a picture, or a video's Enlarge, opens the viewer on it, and the viewer pages
- * through the rest. One that can't be read or played is left out (`onUnshown`: its file card offers it instead).
+ * (PictureGrid.tsx), one alone a little larger, the results the agent chose first and its drafts behind a row under them;
+ * a video, and a file row's one picture (it has its own Download), take the column's width in a framed card. A click on a
+ * picture, or a video's Enlarge, opens the viewer on it. The viewer pages through the results, or through the drafts from
+ * one of them, so its count is of what the person is looking through. One that can't be read or played is left out
+ * (`onUnshown`: its file card offers it instead).
  */
-export function OutputMedia({ files, places = [], downloads = false, onUnshown, onEdit, onRetry }: {
+export function OutputMedia({ files, places = [], downloads = false, draftsOnly = false, onUnshown, onEdit, onRetry }: {
   files: readonly SavedFile[]
   places?: readonly Place[]
   /** Each picture has its own Download: no card below offers it. */
   downloads?: boolean
+  /** What isn't a draft is shown elsewhere (a run's sheet has a row for each file). */
+  draftsOnly?: boolean
   onUnshown?: (fileId: string) => void
   onEdit?: (file: { fileId: string; name: string }) => void
   onRetry?: (words: string) => void
 }) {
   const [failed, setFailed] = useState<readonly string[]>([])
-  const [large, setLarge] = useState<{ fileId: string; from?: { width: number; height: number; at: number } } | null>(null)
+  /** The viewer is open, and the clip it was opened from with the second it had reached. */
+  const [large, setLarge] = useState<{ from?: { fileId: string; width: number; height: number; at: number } } | null>(null)
+  /** The picture on screen in the viewer. Not state: paging draws nothing here, or the viewer's slide would be cut short. */
+  const onScreen = useRef<string>(undefined)
+  const enlarge = (fileId: string, from?: { width: number; height: number; at: number }) => { onScreen.current = fileId; setLarge(from ? { from: { fileId, ...from } } : {}) }
+  const [all, setAll] = useState(false)
+  const [draftsOpen, setDraftsOpen] = useState(false)
   const fail = (fileId: string) => { setFailed(ids => [...ids, fileId]); onUnshown?.(fileId) }
   const inline = (f: SavedFile) => { const m = inlineOf(f); return m && !failed.includes(f.fileId) ? [m] : [] }
-  const made = places.flatMap((place): { place: Place; src?: string }[] => (place.state === 'ready' ? inline(place.file).map(m => ({ place, src: m.src })) : [{ place }]))
-  const madeIds = new Set(places.flatMap(p => (p.state === 'ready' ? [p.file.fileId] : [])))
-  const rest = files.filter(f => !madeIds.has(f.fileId)).flatMap(inline)
-  const pictures = rest.filter(m => m.kind !== 'video')
-  const videos = rest.filter(m => m.kind === 'video')
-  const grid = made.length > 0 || pictures.length > (downloads ? 0 : 1)
-  const items: (LargeMedia & { fileId: string })[] = [
-    ...places.flatMap(p => (p.state === 'ready' ? inline(p.file).map(m => ({
-      ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const, note: `${shapeWords(p.width, p.height)} · ${p.file.image.model}`, ...(onEdit ? { edit: () => onEdit(p.file) } : {}),
-    })) : [])),
-    ...[...pictures, ...videos].map(m => (m.kind === 'video'
-      ? { ...viewed(m), kind: m.kind, contentType: m.contentType, ...(large?.fileId === m.fileId ? large.from : {}) }
-      : { ...viewed(m), kind: m.kind, ...(onEdit ? { edit: () => onEdit({ fileId: m.fileId, name: m.name }) } : {}) })),
-  ]
-  const index = large === null ? -1 : items.findIndex(m => m.fileId === large.fileId)
+  const drawn = (shown: Shown): Picture[] => ('file' in shown ? inline(shown.file).flatMap(m => (m.kind === 'video' ? [] : [{ shown, src: m.src }])) : [{ shown }])
+  const { results: chosen, drafts: left } = arranged(files, places)
+  const { results, drafts, moved, times } = useSettle(choiceOf(files), { results: draftsOnly ? [] : chosen.flatMap(drawn), drafts: left.flatMap(drawn) }, all ? Infinity : FOLD_OVER,
+    // Everything was in view: it stays so, the drafts now behind their row.
+    (from, to) => { if (all && from.drafts.length === 0 && to.drafts.length > 0) setDraftsOpen(true) })
+  const videos = draftsOnly ? [] : files.filter(f => !f.deleted).flatMap(inline).filter(m => m.kind === 'video')
+  const grid = results.some(p => p.shown.state !== 'saved') || results.length > (downloads ? 0 : 1)
+
+  const largeOf = ({ shown }: Picture): Large[] => ('file' in shown ? inline(shown.file).map(m => ({
+    ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const,
+    ...(shown.state === 'ready' ? { note: `${shapeWords(shown.width, shown.height)} · ${shown.file.image.model}` } : {}),
+    ...(onEdit ? { edit: () => onEdit({ fileId: m.fileId, name: m.name }) } : {}),
+  })) : [])
+  const clips = videos.map((m): Large => ({ ...viewed(m), kind: 'video', contentType: m.contentType, ...(large?.from?.fileId === m.fileId ? large.from : {}) }))
+  const items = large === null ? undefined : [[...results.flatMap(largeOf), ...clips], drafts.flatMap(largeOf)].find(l => l.some(m => m.fileId === onScreen.current))
+  const gone = large !== null && items === undefined
+  // Closed for good: a picture that comes back (a restore) never opens the viewer by itself.
+  useEffect(() => { if (gone) setLarge(null) }, [gone])
+
+  const on = { onOpen: (fileId: string) => enlarge(fileId), onFail: fail, onDownload: downloads ? (f: { fileId: string; name: string }) => downloadSaved(f.fileId, f.name) : undefined, onEdit, onRetry }
   return (
     <>
       {grid
-        ? (
-          <PictureGrid places={made} saved={pictures} onOpen={fileId => setLarge({ fileId })} onFail={fail} onDownload={downloads ? f => downloadSaved(f.fileId, f.name) : undefined}
-            onEdit={onEdit} onRetry={onRetry} />
-        )
-        : pictures.map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => setLarge({ fileId: m.fileId })} onFail={() => fail(m.fileId)} />)}
-      {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => setLarge({ fileId: m.fileId, from })} onFail={() => fail(m.fileId)} />)}
-      {index >= 0 && (
+        ? <PictureGrid pictures={results} moved={moved} all={all} onAll={setAll} {...on} />
+        : results.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
+      {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => enlarge(m.fileId, from)} onFail={() => fail(m.fileId)} />)}
+      {drafts.length > 0 && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={times > 0} {...on} />}
+      {items !== undefined && (
         <Suspense fallback={null}>
-          <ImageWindow items={items} index={index} onClose={() => setLarge(null)} />
+          <ImageWindow items={items} index={items.findIndex(m => m.fileId === onScreen.current)} onShown={i => { onScreen.current = items[i]!.fileId }} onClose={() => setLarge(null)} />
         </Suspense>
       )}
     </>

@@ -9,22 +9,27 @@
 //  - where image making isn't set up nobody reads who can fix it, a Member is told an Admin can turn it on (it is on), or is offered the Admin's link;
 //  - a tool's one picture is laid out another way, or its file shows a second time beside it;
 //  - ten pictures don't fold, or a folded one can't be reached;
-//  - with less motion asked for, a picture waits for a light that never opens.
+//  - with less motion asked for, a picture waits for a light that never opens;
+//  - past ten, the strip keeps showing the same pictures, so nobody sees the new ones;
+//  - the agent's choice changes the grid twice, or before its results can be drawn, or never when one can't be; a draft or a
+//    picture nobody asked to move fades; an answer opened later moves; the drafts can't be reached or what's open closes;
+//  - a picture the agent's code saved, chosen as a result, is drawn smaller than the drafts it replaces;
+//  - the viewer closes on a picture that's still there, or opens by itself when one is restored.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
 import postcss from 'postcss'
 // @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet.
 import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
 import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { LargeMedia } from './ImageWindow'
 import { placesOf, type AnswerCall } from './made-images'
 
 vi.hoisted(() => { window.matchMedia = (() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia })
-const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number }[] }))
-vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number }) => { fake.viewer.push(p); return null } }))
+const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number; onShown?: (index: number) => void; onClose: () => void }[] }))
+vi.mock('./ImageWindow', () => ({ default: (p: (typeof fake.viewer)[number]) => { fake.viewer.push(p); return createElement('div', { 'data-viewer': '' }) } }))
 const { OutputMedia } = await import('./OutputMedia')
 const { AnswerFiles } = await import('./AnswerFiles')
 const { rivieraFiles } = await import('../../agent/demo-files')
@@ -219,6 +224,7 @@ test("a made SVG opens in the viewer as one, from the address that shows it safe
 
 const chart: TurnFile = { turnId: 't_1', fileId: 'f_demoRefundsByProduct01', name: 'refunds-by-product.svg', bytes: 2020, contentType: 'image/svg+xml' }
 const copy: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketShotPng00001', name: 'jacket.png', bytes: 2048, contentType: 'image/png' }
+const copy2: TurnFile = { ...copy, fileId: 'f_demoWeeklyNumbersCsv01' }
 const clip: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketColoursMp401', name: 'clip.mp4', bytes: 2048, contentType: 'video/mp4' }
 /** An answer as the chat draws it, which decides from whether the person can write in the task. */
 const answer = async (shown: TurnFile[], canWrite: boolean) => {
@@ -267,4 +273,156 @@ test('Edit is there without a pointer on the picture: nothing hides it until the
     if (['0', 'hidden', 'none'].includes(d.value) && rule.parent?.type === 'root') hiding.push(rule.selector)
   })
   for (let el: Element | null = edit; el !== null && el !== host; el = el.parentElement) expect(hiding.filter(s => !s.includes('::') && el!.matches(s))).toEqual([])
+})
+
+describe('once the agent chose its results', () => {
+  const pick = (f: TurnFile, n: number): TurnFile => ({ ...f, pick: n })
+  /** Ten made, the results in this order (by place, from 1) and the rest drafts. */
+  const chose = (order: number[], of = files): TurnFile[] => of.map((f, i) => pick(f, order.indexOf(i + 1) + 1))
+  const calls = [call(10, { live: false })]
+  const names = (list: string) => [...host.querySelectorAll(`ol[aria-label="${list}"] > li`)].map(t => t.querySelector('img')?.alt.match(/-(\d+)\.webp$/)?.[1] ?? t.getAttribute('data-picture'))
+  const fading = () => [...host.querySelectorAll('.animate-step-in')].map(e => (e.hasAttribute('data-drafts') ? 'drafts' : e.querySelector('img')!.alt.match(/-(\d+)\.webp$/)![1]))
+  const row = () => host.querySelector<HTMLButtonElement>('[data-drafts] > button')
+  const press = (b: HTMLElement | null | undefined) => act(async () => { b!.click(); await vi.dynamicImportSettled() })
+  const showAll = () => [...host.querySelectorAll('button')].find(b => /^Show all/.test(b.textContent ?? ''))
+  /** Every result not drawn yet can be now. */
+  const draw = () => act(async () => { decoded.splice(0).forEach(d => d()) })
+  const ORDER = [1, 7, 9, 4]
+
+  test('the grid keeps what it shows until every result can be drawn, then changes once: in order, the rest in the drafts row', async () => {
+    await render(files, calls)
+    const before = host.innerHTML
+    await render(chose(ORDER), calls)
+    expect(host.innerHTML).toBe(before)
+    await act(async () => { decoded.slice(1).forEach(d => d()) })
+    expect(host.innerHTML, 'one result still to come').toBe(before)
+    await draw()
+    expect(names('Images')).toEqual(['1', '7', '9', '4'])
+    expect(row()!.textContent).toContain('Show 6 drafts')
+    expect(host.querySelector('ol[aria-label="Drafts"]')).toBeNull()
+    // The first and the fourth were in their spots already.
+    expect(fading()).toEqual(['7', '9', 'drafts'])
+    for (const e of host.querySelectorAll('.animate-step-in')) expect(e.className).toContain('motion-reduce:animate-none')
+  })
+
+  test('a result that never loads holds the grid for 2 seconds at most, and what comes meanwhile waits for the one change', async () => {
+    await render(files, calls)
+    const before = host.innerHTML
+    await render(chose(ORDER), calls)
+    await render([...chose(ORDER), { ...files[0]!, image: undefined, fileId: 'f_demoJacketShotPng00001', name: 'late-11.webp' }], calls)
+    await act(async () => { vi.advanceTimersByTime(1900) })
+    expect(host.innerHTML).toBe(before)
+    await act(async () => { vi.advanceTimersByTime(100) })
+    expect(names('Images')).toEqual(['1', '7', '9', '4', '11'])
+  })
+
+  test('a second choice settles once more, moving only what changed; the same choice told again moves nothing', async () => {
+    await render(files, calls)
+    await render(chose(ORDER), calls)
+    await draw()
+    const settled = tiles()
+    await render(chose(ORDER), calls)
+    expect(tiles()).toEqual(settled)
+    await render(chose([1, 7, 3, 4]), calls)
+    expect(names('Images')).toEqual(['1', '7', '9', '4'])
+    await draw()
+    expect(names('Images')).toEqual(['1', '7', '3', '4'])
+    expect([0, 1, 3].map(i => tiles()[i])).toEqual([0, 1, 3].map(i => settled[i]))
+  })
+
+  test('an answer opened later is settled at once, with nothing fading', async () => {
+    await render(chose(ORDER), calls)
+    expect(names('Images')).toEqual(['1', '7', '9', '4'])
+    expect(row()).not.toBeNull()
+    expect(fading()).toEqual([])
+    expect(decoded).toEqual([])
+  })
+
+  test('the drafts row opens and closes, and a draft opens large, edits and downloads as any picture, paged among the drafts', async () => {
+    const failed = [call(10, { live: false }), { ...call(1, { live: false, notMade: [{ n: 1, name: 'beach-1', why: 'late' as const }] }), call: 'demo_2' }]
+    await render(chose(ORDER), failed)
+    expect([row()!.getAttribute('aria-expanded'), row()!.textContent]).toEqual(['false', expect.stringContaining('Show 6 draftsPictures made along the way')])
+    await press(row())
+    expect([row()!.getAttribute('aria-expanded'), row()!.textContent]).toEqual(['true', expect.stringContaining('Hide 6 drafts')])
+    expect(row()!.getAttribute('aria-controls')).toBe(host.querySelector('ol[aria-label="Drafts"]')!.id)
+    expect(names('Drafts')).toEqual(['2', '3', '5', '6', '8', '10', 'failed'])
+    edited.length = 0; retried.length = 0
+    await press(button('Edit draft 2'))
+    await press(button('Retry draft 7'))
+    expect([edited, retried]).toEqual([[files[2]!.fileId], ['Try the image "beach-1" again.']])
+    expect(button(`Download ${files[2]!.name}`)).not.toBeNull()
+    await press(button(`Enlarge ${files[2]!.name}`))
+    expect([fake.viewer.at(-1)!.index, fake.viewer.at(-1)!.items.length]).toEqual([1, 6])
+    await press(button(`Enlarge ${files[6]!.name}`))
+    expect([fake.viewer.at(-1)!.index, fake.viewer.at(-1)!.items.length]).toEqual([1, 4])
+    await press(row())
+    expect(host.querySelector('ol[aria-label="Drafts"]')).toBeNull()
+  })
+
+  test('one draft is a draft, and the row goes when none is left', async () => {
+    const two = files.slice(0, 2)
+    await render(chose([2], two), [call(2, { live: false })])
+    expect(row()!.textContent).toContain('Show 1 draftPictures')
+    await render([{ ...pick(two[0]!, 0), deleted: true }, pick(two[1]!, 1)], [call(2, { live: false })])
+    expect(row()).toBeNull()
+  })
+
+  test('with Show all open, the drafts start open, so nothing in view goes away', async () => {
+    await render(files, calls)
+    await press(showAll())
+    await render(chose(ORDER), calls)
+    await draw()
+    expect([...names('Images'), ...names('Drafts')].sort()).toEqual(files.map((_, i) => String(i + 1)).sort())
+  })
+
+  test('the picture open large stays open through the settle, among its own once it is a draft', async () => {
+    await render(files, calls)
+    await press(button(`Enlarge ${files[1]!.name}`))
+    await render(chose(ORDER), calls)
+    await draw()
+    const { items, index } = fake.viewer.at(-1)!
+    expect([(items[index] as LargeMedia).name, items.length]).toEqual([files[1]!.name, 6])
+    expect(host.querySelector('[data-viewer]')).not.toBeNull()
+  })
+
+  test("a chosen picture the agent's code saved is drawn at its own shape, filling its tile; one of no known size stays whole in a square", async () => {
+    await render([{ ...copy, pick: 1, pixels: { width: 1200, height: 1500 } }, { ...chart, pick: 2 }, copy2], [])
+    expect(tiles().map(t => [t.style.aspectRatio, t.hasAttribute('data-whole')])).toEqual([['1200 / 1500', false], ['', true], ['', true]])
+  })
+})
+
+test.each([[7, [7]], [10, [7, 8, 9, 10]], [11, [8, 9, 10, 11]], [14, [11, 12, 13, 14]]])('of %i pictures, the strip beside Show all has the newest', async (count, wide) => {
+  const many: TurnFile[] = rivieraFiles(1, count).map(({ fileId, name, bytes, contentType, image }) => ({ turnId: 't_1', fileId, name, bytes, contentType, image }))
+  vi.spyOn(agent, 'taskFileUrl').mockImplementation(id => `/${id}`)
+  await render(many, [call(10, { live: false })])
+  const strip = [...host.querySelectorAll('.picture-strip > * > img')].map(i => many.findIndex(f => `/${f.fileId}` === i.getAttribute('src')) + 1)
+  // A wide answer hides the first two (picture-grid.css): they're among the six large ones, or older.
+  expect(strip.slice(2)).toEqual(wide)
+  expect(strip).toHaveLength(Math.min(6, count - 4))
+})
+
+describe('the viewer follows the picture on screen', () => {
+  const three = files.slice(0, 3)
+  const gone = (...ns: number[]) => three.map((f, i) => (ns.includes(i + 1) ? { ...f, deleted: true as const } : f))
+  const viewer = () => (host.querySelector('[data-viewer]') === null ? null : (fake.viewer.at(-1)!.items[fake.viewer.at(-1)!.index] as LargeMedia).name)
+  const calls = [call(3, { live: false })]
+  const open = async (n: number) => { await render(three, calls); await act(async () => { button(`Enlarge ${files[n - 1]!.name}`)!.click(); await vi.dynamicImportSettled() }) }
+
+  test('it stays on the one paged to when the one it was opened on is deleted, and closes when that one goes', async () => {
+    await open(1)
+    act(() => { fake.viewer.at(-1)!.onShown!(1) })
+    await render(gone(1), calls)
+    expect(viewer()).toBe(files[1]!.name)
+    await render(gone(1, 2), calls)
+    expect(viewer()).toBeNull()
+  })
+
+  test('once it closed on a deleted picture, a restore opens nothing', async () => {
+    await open(2)
+    await render(gone(2), calls)
+    expect(viewer()).toBeNull()
+    await render(three, calls)
+    expect(button(`Enlarge ${files[1]!.name}`)).not.toBeNull()
+    expect(viewer()).toBeNull()
+  })
 })

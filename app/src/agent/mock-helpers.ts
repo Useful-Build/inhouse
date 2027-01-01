@@ -42,4 +42,4 @@ export async function playHelpers(turnId: string, plan: Script['helpers'], o: {
   if (kept.length > 0) o.keep(kept)
 }
 
-export { playImages } from './mock-images'
+export { imagesSaid, playImages } from './mock-images'

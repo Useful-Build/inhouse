@@ -13,17 +13,26 @@
 .picture-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; align-items: center; justify-content: flex-end; gap: 5px; pointer-events: none; }
 .picture-actions > * { pointer-events: auto; }
 
+/* The drafts: small tiles, with Edit as its pencil alone. A reason and its Retry need two of them. */
+.picture-grid[data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.picture-grid[data-small] .picture-actions { inset: auto 6px 6px; }
+.picture-grid[data-small] .picture-edit { width: 28px; padding: 0; }
+.picture-grid[data-small] [data-edit-word], .picture-grid[data-small] [data-failed-mark] { display: none; }
+.picture-grid[data-small] > [data-picture="failed"] { grid-column: span 2; align-self: stretch; min-height: 96px; }
+
 .picture-grid[data-folded] > :nth-child(n+7), .picture-strip > :nth-child(-n+2) { display: none; }
 .picture-strip { display: flex; align-items: center; gap: 3px; }
 .picture-thumb { display: block; width: 28px; aspect-ratio: 1; border-radius: var(--radius-sm); }
 
 @container (width < 520px) {
-  .picture-grid:not([data-single]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picture-grid:not([data-single], [data-small]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picture-grid[data-small] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .picture-grid[data-folded] > :nth-child(n+5) { display: none; }
   .picture-strip > :nth-child(-n+2) { display: block; }
   .picture-thumb { width: clamp(22px, 7cqw, 28px); }
 }
 @container (width < 335px) {
+  .picture-grid[data-small] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .picture-edit { width: 28px; padding: 0; }
   .picture-edit [data-edit-word] { display: none; }
 }
