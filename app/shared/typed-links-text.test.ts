@@ -129,6 +129,14 @@ describe('review round 1 (#919)', () => {
     expect(typedLinkKey(link)).toBeNull()
   })
 
+  // The property above seldom draws a closing mark, so its trimmed branch is pinned here.
+  it.each([
+    ['a closing quote', 'https://example.com/a”'],
+    ['a dash and a full stop', 'https://example.com/a—.'],
+  ])('a bare link ending in %s is trimmed to the link itself', (_n, link) => {
+    expect(typedLinksOf(`See ${link}`)).toEqual(['https://example.com/a'])
+  })
+
   it('a Markdown quote line, a fenced block and inline code mint no link; a plain link in the same message does', () => {
     const text = [
       'Please read https://plain.example.com/news and compare.',
