@@ -92,8 +92,8 @@ const INTERNAL_ERROR = -32603
 
 type Id = string | number
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const rpcError = (id: Id | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result })
 

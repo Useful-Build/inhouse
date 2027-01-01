@@ -112,6 +112,3 @@ export const customerLookup: ToolDef<Input> = {
     return err('invalid_args')
   },
 }
-
-export const customerByEmailParser = byEmailParser
-export const customerByOrderParser = byOrderParser

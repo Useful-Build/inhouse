@@ -175,7 +175,6 @@ export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
  * setting, which the page reads and writes as any brand switch).
  */
 export const ToolReadSchema = z.object({ key: z.string(), title: z.string(), text: z.string(), customerDetails: z.literal(true).optional() })
-export type ToolRead = z.infer<typeof ToolReadSchema>
 
 /**
  * `GET /api/tools/shopify/tools`: what the agent does in Shopify, for the tool's page. `reads`: the pack's reads. `writes`:

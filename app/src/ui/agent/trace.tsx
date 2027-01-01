@@ -60,17 +60,16 @@ export function StepToolTile({ logo, icon, size = 'md', iconSize = 14, className
 }
 
 /** Icon slot for a Trace row: the round logo of the tool it used when it has one, else the row's icon. */
-export function TraceRowMark({ logo, icon, status, tileSize = 'xs', iconSize = 15, className }: {
+export function TraceRowMark({ logo, icon, tileSize = 'xs', iconSize = 15, className }: {
   logo: string | null
   icon: string
-  status?: 'done' | 'running' | 'error' | 'pending'
   tileSize?: 'xs' | 'sm' | 'md'
   iconSize?: number
   className?: string
 }) {
   if (logo !== null) return <LogoTile k={logo} size={tileSize} round className={className} />
   return (
-    <TraceIcon className={cn(status === 'running' && icon === 'progress_activity' && 'animate-spin motion-reduce:animate-none', className)}>
+    <TraceIcon className={className}>
       <Icon name={icon} size={iconSize} />
     </TraceIcon>
   )

@@ -121,4 +121,3 @@ export function createSlackStore({ slack: client, toast, leave }: SlackDeps) {
     restored: () => set({ busy: null }),
   }
 }
-export type SlackStore = ReturnType<typeof createSlackStore>

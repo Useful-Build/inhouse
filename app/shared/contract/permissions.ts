@@ -27,7 +27,6 @@ export const PermissionHolderSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('member'), memberId: MemberIdSchema }),
   z.object({ kind: z.literal('brand') }),
 ])
-export type PermissionHolder = z.infer<typeof PermissionHolderSchema>
 
 /**
  * A permission's limits, in the person's words. `perDay`: the grant's own daily count;

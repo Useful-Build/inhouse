@@ -12,7 +12,6 @@ import { ActionCardSchema } from './actions.ts'
 import { QuestionSchema } from './questions.ts'
 
 export { ChatIdSchema }
-export type { ChatId } from './chat-ids.ts'
 
 /** A chat's title: 1 to 200 characters. */
 export const ChatTitleSchema = z.string().min(1).max(200)

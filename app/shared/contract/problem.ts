@@ -12,11 +12,9 @@ export const BandSchema = z.enum(BANDS)
 export type Band = z.infer<typeof BandSchema>
 
 export const ProblemSourceSchema = z.object({ n: z.string(), logo: z.string().optional(), icon: z.string().optional(), name: z.string(), text: z.string() })
-export type ProblemSource = z.infer<typeof ProblemSourceSchema>
 
 /** One line of a structured purchase order: the panel draws these as its item table. */
 export const DraftItemSchema = z.object({ name: z.string(), qty: z.number().int().positive(), each: MoneySchema })
-export type DraftItem = z.infer<typeof DraftItemSchema>
 
 /**
  * One fact in the panel's facts strip ("Stock left · 9 days · 190 at 21 a day", source 1). `bad` marks the bad news.

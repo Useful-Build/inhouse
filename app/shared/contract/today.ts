@@ -184,7 +184,6 @@ export const TodayProgressSourceSchema = z.strictObject({
   reads: z.string().nullable(),
   state: z.enum(['done', 'reading', 'waiting']),
 })
-export type TodayProgressSource = z.infer<typeof TodayProgressSourceSchema>
 
 /** Tools an Admin had switched off for one run of the check (the routine sheet's "Reads" list), by key and name, in `CHECK_TOOLS` order. */
 const OffToolsSchema = z.array(z.strictObject({ tool: z.string(), name: z.string() }))

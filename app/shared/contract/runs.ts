@@ -16,7 +16,6 @@ import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_REASON_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
-export type { RunId, TurnId } from './chat-ids.ts'
 
 // ---------- the socket's frames ----------
 
@@ -118,7 +117,6 @@ export const ADMIT_ANSWERS = [
 export type AdmitAnswer = (typeof ADMIT_ANSWERS)[number]
 /** How a placement ended (`RunnerPoolPort.place`). */
 export const PLACE_OUTCOMES = ['admitted', 'queued', 'ambiguous', 'pool_full', 'files', 'draining', 'rejected'] as const
-export type PlaceOutcome = (typeof PLACE_OUTCOMES)[number]
 /** Why a placement queued the turn: other turns wait ahead of it, no runner could take it, or its chat is still live on the runner. */
 export const PLACE_QUEUED_WHYS = ['behind', 'no_runner', 'chat_live'] as const
 export type PlaceQueuedWhy = (typeof PLACE_QUEUED_WHYS)[number]
@@ -314,7 +312,6 @@ export type ChatEvent = z.infer<typeof ChatEventSchema>
  * A tool in use is the stored `step`, never a live state.
  */
 export const LiveStateSchema = z.enum(['starting', 'thinking', 'writing'])
-export type LiveState = z.infer<typeof LiveStateSchema>
 
 /**
  * One live frame: never stored, never given a seq, never thinking text. `text`: the next words of the turn's `block`

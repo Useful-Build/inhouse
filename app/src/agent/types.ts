@@ -55,21 +55,21 @@ export interface LiveHandlers {
   /** A run can't be followed (the socket couldn't open or send, or the server refused the run). `what` is words of ours, `e` carries the detail. */
   trouble(what: string, e: unknown): void
 }
-export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
+export type { ProblemFact, Draft, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 export type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
-export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
+export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
 import type { BrandSkillVisibility } from '../../shared/contract/skill'
-export type { StepOutcome, StepsSummary, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
+export type { StepsSummary, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
 export type { ProposalStanding, WaitingMemory } from '../../shared/contract/memory-approvals'
 export type { UsageRow, UsageData } from '../../shared/contract/usage'
-export type { PeopleData, ApprovalRule, Approver } from '../../shared/contract/people'
-export type { MemberRecord, MemberRole, MemberId, InviteInput } from '../../shared/contract/members'
+export type { ApprovalRule } from '../../shared/contract/people'
+export type { MemberRecord, MemberRole, InviteInput } from '../../shared/contract/members'
 export type { Me, Role, Can, CanKey } from '../../shared/contract/me'
 export type { CreateChatInput, DemoContext, SendPriority } from '../../shared/contract/requests'
 export type { ActiveRun, SendTurnResult, TurnFailure, PauseState } from '../../shared/contract/runs'
@@ -77,12 +77,12 @@ export type { ChatSummary, ChatList } from '../../shared/contract/chats'
 export type { AttachmentRef } from '../../shared/contract/attachments'
 export type { ActivityLine } from '../../shared/contract/activity'
 export type { AuditEntry, AuditLine } from '../../shared/contract/audit'
-export type { Attachment, TablePart, ProposedRule, RoutineCard, SkillCard, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
+export type { Attachment, TablePart, ProposedRule, RoutineCard, SkillCard, SeedTurn, ChatThread } from '../../shared/contract/chat'
 export type { ChatEvent, ChatMessage, ChatPage, MessagePart, RoutineRunChat, RunEvent, RunFrame, StoredMessage } from './read-parts'
 import type { ChatPage, RoutineRunChat, RunFrame } from './read-parts'
 export type { LiveFrame } from '../../shared/contract/runs'
 export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } from '../../shared/contract/library'
-export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
+export type { ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
 export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, ActionStep, AnswerFrom } from '../../shared/contract/actions'
@@ -94,10 +94,10 @@ export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPag
 export interface BatchCovers { upTo: number; totals: ActionAnswerTotals }
 /** What an answer says the card showed: a batch's items, or how many steps a whole fix has. */
 export type AnswerCovers = BatchCovers | { steps: number }
-export type { Guardrail, Permission, PermissionHolder } from '../../shared/contract/permissions'
-export type { CeilingList, CeilingMeasure, CeilingRow, CeilingValues, UpdateCeilingInput } from '../../shared/contract/ceiling'
+export type { Guardrail, Permission } from '../../shared/contract/permissions'
+export type { CeilingList, CeilingRow, CeilingValues, UpdateCeilingInput } from '../../shared/contract/ceiling'
 export type { Question } from '../../shared/contract/questions'
-export type { Job, JobOutcome, JobProgress, JobState } from '../../shared/contract/jobs'
+export type { Job, JobOutcome } from '../../shared/contract/jobs'
 export type {
   ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDestinations, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer,
   DetectAnswer, PrepareConnectionInput, UpdateConnectionInput,

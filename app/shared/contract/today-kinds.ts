@@ -59,7 +59,6 @@ export const GAP_AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns
 export type GapArea = (typeof GAP_AREAS)[number]
 /** What a result's `gaps` may name: a Shopify area by its bare name, or any read unit. */
 export const GAPS = [...GAP_AREAS, ...READ_UNITS] as const
-export type Gap = (typeof GAPS)[number]
 /** A gap as it is stored and worded: a Shopify area bare, any other tool's unit as `<tool>:<area>`. */
 export type StoredGap = GapArea | 'stock' | Exclude<UnitKey, `shopify:${string}`>
 

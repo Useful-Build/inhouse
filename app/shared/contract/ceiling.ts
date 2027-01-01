@@ -26,7 +26,6 @@ export const CeilingMeasureSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('count'), label: z.string() }),
   z.object({ kind: z.literal('money'), currency: z.string().regex(/^[A-Z]{3}$/).nullable() }),
 ])
-export type CeilingMeasure = z.infer<typeof CeilingMeasureSchema>
 
 /**
  * One operation's ceiling (`permission_ceiling`, 0720 and 0760). `perDayMax`: the most units any one permission may use

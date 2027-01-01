@@ -15,7 +15,6 @@ export const CAP_04_WINDOW_END = '2026-11-20T00:00:00Z'
 export const CAP_04_WINDOW_DAYS = 19
 export const CAP_04_THRESHOLD_WEEKS = 3
 export const CAP_04_COVER_WEEKS = 6
-export const CAP_04_MARGIN_FRACTION = 0.25
 
 const PATH = 'outputs/restock-plan.csv'
 

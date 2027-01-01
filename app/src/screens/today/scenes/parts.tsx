@@ -58,9 +58,9 @@ export function Spinner({ size, className }: { size: number; className?: string 
 }
 
 /** A row that puts its question in the composer: the board's soft row with its trailing parts. */
-export function AskRow({ question, onAsk, label, children }: { question: string; onAsk: (question: string) => void; label?: string; children: ReactNode }) {
+export function AskRow({ question, onAsk, children }: { question: string; onAsk: (question: string) => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={() => onAsk(question)} aria-label={label}
+    <button type="button" onClick={() => onAsk(question)}
       className="flex w-full items-center gap-2.5 rounded-ring-note bg-muted py-2.75 pr-3 pl-3.5 text-left text-base leading-menu text-foreground transition-colors hover:bg-fill">
       {children}
     </button>
@@ -68,10 +68,10 @@ export function AskRow({ question, onAsk, label, children }: { question: string;
 }
 
 /** The scene's main button (ink, 40px pill) and its quiet partner (outlined). */
-export function SceneButton({ tone, busy, className, children, disabled, ...rest }: ComponentProps<'button'> & { tone: 'primary' | 'outline'; busy?: boolean }) {
+export function SceneButton({ tone, busy, className, children, ...rest }: Omit<ComponentProps<'button'>, 'disabled'> & { tone: 'primary' | 'outline'; busy?: boolean }) {
   // Busy is disabled too: a second press while the first is in flight would start the same thing twice.
   return (
-    <button type="button" {...rest} disabled={busy || disabled} aria-busy={busy || undefined}
+    <button type="button" {...rest} disabled={busy} aria-busy={busy || undefined}
       className={cn('inline-flex h-10 flex-none items-center gap-2 rounded-full transition',
         tone === 'primary' ? 'bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90' : 'border border-input bg-transparent px-3.5 font-medium text-foreground hover:bg-accent',
         className)}>

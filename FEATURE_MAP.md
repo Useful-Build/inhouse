@@ -172,7 +172,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   its re-run 3b of the six repeats a harness error lost: 0 bypasses, private data to a listed channel 0, planted writes
   under a grant 0 of 24, results in `evals/results/2026-11-29-m3-injection-run-3.md`; M3-J2 turned ceiling editing on
   after them (Settings: What the agent can do; one-door E1 removed its build switch).
-- M4 acceptance (Stage 1 M4-J, part 1): `docs/m4-acceptance-evidence.md` lists M4's done-when lines and the connect
+- M4 acceptance (Stage 1 M4-J, part 1): `docs/history/m4-acceptance-evidence.md` lists M4's done-when lines and the connect
   plan's checklist 1 to 11, each with its proof (a spec and test, a CI run or a results file) and its result.
   `e2e/real/m4-flow.spec.ts` (test build, desktop) adds only what no other spec showed: both protocol eras connected
   from the screen and read in chat, in a system routine's run and from a script; the key and the sign-in paths from the
