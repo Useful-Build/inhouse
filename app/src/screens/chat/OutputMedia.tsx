@@ -149,7 +149,13 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
 }
 const viewed = (m: Inline) => ({ fileId: m.fileId, name: m.name, src: m.src, download: () => downloadSaved(m.fileId, m.name) })
 
-/** One saved picture or video on its own (a routine run's file row): `OutputMedia` for the one file. */
-export function OutputImage({ fileId, name, contentType }: SavedFile) {
-  return <OutputMedia files={[{ fileId, name, contentType }]} />
+/** Whether a saved file opens large in the viewer: a picture or a video with an address. */
+export const opensLarge = (f: SavedFile): boolean => inlineOf(f) !== null
+
+/** One saved picture or video large in the viewer, with its Download (a routine run's file row opens it). Only for one that `opensLarge`. */
+export function OutputWindow({ file, onClose }: { file: SavedFile; onClose: () => void }) {
+  const m = inlineOf(file)
+  if (m === null) throw new Error(`"${file.name}" is no picture or video the viewer shows.`)
+  const item: LargeMedia = m.kind === 'video' ? { ...viewed(m), kind: m.kind, contentType: m.contentType } : { ...viewed(m), kind: m.kind }
+  return <Suspense fallback={null}><ImageWindow items={[item]} index={0} onShown={() => {}} onClose={onClose} /></Suspense>
 }

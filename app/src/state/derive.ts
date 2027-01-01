@@ -311,7 +311,8 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   }
 }
 
-const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const uncap = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /** Names as a sentence lists them: "Shopify, Amazon and Meta Ads" (no Oxford comma). */
@@ -719,11 +720,11 @@ export const whenOf = (r: { freq?: string; day?: string; time?: ClockTime; times
   return `${days} at ${clocksOf(r.times && r.times.length > 1 ? r.times : [r.time])}`
 }
 
-/** A routine's last run: "Last run today at 6:00 AM · found 6 things", "Last run Fri, Nov 13 · saved to Library". */
+/** A routine's last run: "Last run today at 6:00 AM. Found 6 things", "Last run Fri, Nov 13. Saved to Library". */
 export const lastRunLine = (last: { at: Instant; result?: string }, now: number): string => {
   const d0 = display()
   const day = fmtDayWord(last.at, now, d0)
-  return `Last run ${day === 'today' ? `today at ${fmtTime(last.at, d0)}` : day}${last.result ? ` · ${last.result}` : ''}`
+  return `Last run ${day === 'today' ? `today at ${fmtTime(last.at, d0)}` : day}${last.result ? `. ${cap1(last.result)}` : ''}`
 }
 
 /** Up to two capital letters from a name. */
@@ -806,14 +807,14 @@ export interface RoutineRunLine { key: string; when: string; text: string; outco
 
 /**
  * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today, 6:00 AM" or "Fri, Nov 13,
- * 6:00 AM", and the result. A Run now reads "Run now · <result>", or plain "Run now" while it runs.
+ * 6:00 AM", and the result. A Run now reads "Run now. <Result>", or plain "Run now" while it runs.
  */
 export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number): RoutineRunLine[] {
   const d0 = display()
   return runs.map((x, i): RoutineRunLine => {
     const t = fmtTime(x.at, d0)
     // A Run now with no result of its own ("It finished", the words for a run with nothing to report) reads plain "Run now".
-    const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now · ${x.result}`
+    const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now. ${cap1(x.result)}`
     return {
       key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today, ${t}` : `${fmtWeekday(x.at, d0)}, ${t}`, text, outcome: x.outcome,
       ...(x.trace ? { trace: x.trace } : {}), ...(x.chatId ? { chatId: x.chatId } : {}),

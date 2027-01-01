@@ -6,7 +6,7 @@
 //  - "Show earlier" drops the page shown, or puts the older one after it;
 //  - Ask about this is offered for a run with no words, or hands over anything but the report;
 //  - a step line offers its steps to someone route 33 would refuse them to;
-//  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a saved video isn't a player; a drafted
+//  - a saved file's row offers no way to it, or Open doesn't ask for its preview; a drafted
 //    approval shows no status, or not in the card's own words (a teammate's card reads as the viewer's), or a card the
 //    report draws in full is listed again as a row;
 //  - a file deleted while the run is being read comes back with the older answer;
@@ -78,7 +78,7 @@ describe('RoutineRun', () => {
     fake.routineRunChat.mockResolvedValue(page([said(4, 'It can be claimed back.'), between(3), said(2, 'The payout is $1,240 short.'), said(1, 'Plain JS needed.'), prompt]))
     await show()
     expect(fake.routineRunChat).toHaveBeenCalledWith('rt_a', LINE.chatId)
-    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished')
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM. Finished')
     expect(report()).toEqual(['The payout is $1,240 short.', 'It can be claimed back.'])
     expect(host.textContent).not.toContain('Compare each payout with Xero')
     expect(host.textContent).not.toContain('Plain JS')
@@ -147,10 +147,12 @@ describe('RoutineRun: files and approvals', () => {
       preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
     })))
     await flush()
-    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished · Took 3 min')
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM. Finished. Took 3 min')
     expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Saved 1 file'])
     const file = host.querySelector('[data-run-file]')!
-    expect([...file.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open Reorder list.csv', 'Download Reorder list.csv'])
+    expect([...file.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open Reorder list.csv'])
+    expect(file.textContent).toContain('CSV sheet, 2 KB')
+    expect(host.querySelector('#run-files')!.parentElement!.textContent).toBe('Saved FilesIn Library')
     act(() => file.querySelector<HTMLButtonElement>('button')!.click())
     expect(previews).toEqual([FILE])
     const approval = host.querySelector('[data-run-approval]')!
@@ -210,8 +212,8 @@ describe('RoutineRun: files and approvals', () => {
     })))
     await flush()
     const picture = host.querySelector('[data-run-file]')!
-    expect([...picture.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge refunds-by-product.svg', 'Download refunds-by-product.svg'])
-    expect(host.textContent).not.toContain('Open one to preview it')
+    expect([...picture.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open refunds-by-product.svg'])
+    expect(picture.querySelector('img')).toBeNull()
 
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved both.')]), files: [SVG, PDF] })
     act(() => root.unmount()); root = createRoot(host)
@@ -222,8 +224,7 @@ describe('RoutineRun: files and approvals', () => {
     })))
     await flush()
     const rows = [...host.querySelectorAll('[data-run-file]')]
-    expect([...rows[1]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open weekly-summary.pdf', 'Download weekly-summary.pdf'])
-    expect(host.textContent).toContain('Open one to preview it')
+    expect([...rows[1]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open weekly-summary.pdf'])
     act(() => rows[1]!.querySelector<HTMLButtonElement>('button')!.click())
     expect(previews).toEqual([PDF])
   })
@@ -251,7 +252,7 @@ describe('RoutineRun: files and approvals', () => {
     act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} }))))
     await flush()
     const images = (list: string) => [...host.querySelectorAll(`${list} img`)].map(i => i.getAttribute('src'))
-    expect([...host.querySelectorAll('[data-run-file]')].map(r => r.querySelector('button[aria-label^="Download "]')!.getAttribute('aria-label'))).toEqual(['Download C.png', 'Download B.png', `Download ${FILE.name}`])
+    expect([...host.querySelectorAll('[data-run-file]')].map(r => r.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Open C.png', 'Open B.png', `Download ${FILE.name}`])
     expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Saved 3 files'])
     const row = host.querySelector<HTMLButtonElement>('[data-drafts] > button')!
     expect(row.textContent).toContain('Show 2 drafts')
@@ -290,9 +291,6 @@ describe('RoutineRun: files and approvals', () => {
 
   test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {
     const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
-    // jsdom has none: the player waits for its card to come near the screen before it loads.
-    let near: ((entries: { isIntersecting: boolean }[]) => void) | null = null
-    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof near) { near = cb } observe() {} disconnect() {} })
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the video.')]), files: [MP4] })
     act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {
       routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
@@ -300,10 +298,19 @@ describe('RoutineRun: files and approvals', () => {
     }))))
     await flush()
     const row = host.querySelector('[data-run-file]')!
-    expect(row.querySelector('[data-output-figure]')).not.toBeNull()
-    expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge trail-shell-reel.mp4', 'Download trail-shell-reel.mp4'])
-    act(() => near!([{ isIntersecting: true }]))
-    expect(row.querySelector<HTMLVideoElement>('[data-output-video]')?.getAttribute('src')).toBe('/api/files/f_DDDDDDDDDDDDDDDDDDDDDD#t=0.001')
-    vi.unstubAllGlobals()
+    // The row reads no bytes of it; the viewer does, once Open asks.
+    expect(row.querySelector('video')).toBeNull()
+    expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open trail-shell-reel.mp4'])
+  })
+
+  test('a file no window shows has Download in its row instead of Open', async () => {
+    const ZIP = { ...FILE, fileId: 'f_FFFFFFFFFFFFFFFFFFFFFF', name: 'photos.zip', contentType: 'application/zip', bytes: 82_000 }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the photos.')]), files: [ZIP] })
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    expect([...host.querySelectorAll('[data-run-file] button')].map(b => b.getAttribute('aria-label'))).toEqual(['Download photos.zip'])
   })
 })

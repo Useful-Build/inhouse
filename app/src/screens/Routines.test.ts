@@ -37,6 +37,9 @@ const open = async () => {
 }
 const deleted = () => [...host.querySelectorAll('[data-deleted-routine]')].map(e => e.getAttribute('data-deleted-routine'))
 const listed = () => [...host.querySelectorAll('[data-routine-open]')].map(e => e.getAttribute('data-routine-open'))
+const fold = () => [...host.querySelectorAll<HTMLButtonElement>('h2 button')].find(b => b.textContent!.startsWith('Deleted')) ?? null
+/** Opens the Deleted section, which is folded on arrival. */
+const openDeleted = () => act(async () => fold()!.click())
 const restore = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Restore ${name}"]`)
 const aTeamRoutine = () => agent.read().routines.find(r => !r.builtIn)!
 
@@ -46,6 +49,7 @@ test('a deleted routine is listed under Deleted with no Undo showing, and Restor
   expect(host.textContent).not.toContain('Deleted')
   await act(async () => { await agent.deleteRoutine(r.id) })
   expect(listed()).not.toContain(r.id)
+  await openDeleted()
   expect(deleted()).toEqual([r.id])
   const back = vi.spyOn(agent, 'restoreRoutine')
   await act(async () => restore(r.name)!.click())
@@ -100,27 +104,55 @@ test('the deleted routines the real client keeps apart are listed once each, and
   vi.spyOn(agent, 'read').mockReturnValue(data)
   vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
   await open()
+  await openDeleted()
   expect(deleted()).toEqual(['rt_b', 'rt_a'])
   expect(restore('Returns')).not.toBeNull()
   expect(restore('Payouts')).toBeNull()
-  expect(host.querySelector('[data-deleted-routine="rt_a"]')!.textContent).toContain('Only Sam or an admin can restore it.')
+  expect(host.querySelector('[data-deleted-routine="rt_a"]')!.textContent).toContain('Only Sam Mercer or an admin can restore it.')
 })
 
-test('the five latest deleted routines show, and the rest come on Show all, focus on the first of them', async () => {
-  const gone = Array.from({ length: 8 }, (_, i) => ({ ...aTeamRoutine(), id: `rt_${i}`, name: `Gone ${i}`, canManage: i === 5 ? false : true }))
+test('Deleted is folded on arrival; opened, the ten latest show, and the rest come on Show all, focus on the first of them', async () => {
+  const gone = Array.from({ length: 12 }, (_, i) => ({ ...aTeamRoutine(), id: `rt_${i}`, name: `Gone ${i}`, canManage: i === 10 ? false : true }))
   const from = agent.read(), snap = agent.getSnapshot()
   const data = { ...from, deletedRoutines: gone }
   const state = { ...snap, routinesDeleted: Object.fromEntries(gone.map(r => [r.id, true as const])) }
   vi.spyOn(agent, 'read').mockReturnValue(data)
   vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
   await open()
-  expect(deleted()).toEqual(['rt_0', 'rt_1', 'rt_2', 'rt_3', 'rt_4'])
-  const more = [...host.querySelectorAll<HTMLButtonElement>('[data-show-more]')].find(b => b.textContent === 'Show all 8')!
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  expect(fold()!.textContent).toContain('Deleted 12')
+  expect(deleted()).toEqual([])
+  // What the section is for is said folded or open.
+  expect(host.textContent).toContain("They don't run. Restore one within 30 days.")
+  await openDeleted()
+  expect(fold()!.getAttribute('aria-expanded')).toBe('true')
+  expect(deleted()).toEqual(gone.slice(0, 10).map(r => r.id))
+  const more = [...host.querySelectorAll<HTMLButtonElement>('[data-show-more]')].find(b => b.textContent === 'Show all 12')!
   await act(async () => more.click())
-  expect(deleted()).toHaveLength(8)
-  // The sixth is one this person may not restore: its row takes the focus itself.
-  expect(document.activeElement).toBe(host.querySelector('[data-deleted-routine="rt_5"]'))
-  expect(host.textContent).toContain('Deleted routines can be restored for 30 days.')
+  expect(deleted()).toHaveLength(12)
+  // The eleventh is one this person may not restore: its row takes the focus itself.
+  expect(document.activeElement).toBe(host.querySelector('[data-deleted-routine="rt_10"]'))
+  await act(async () => fold()!.click())
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  expect(deleted()).toEqual([])
+})
+
+test.each([[20, null], [21, 'Show all 21']])('with %i team routines, paused ones counted, 20 show and the button reads %s', async (n, words) => {
+  const team = Array.from({ length: n }, (_, i) => ({ ...aTeamRoutine(), id: `rt_${i}`, name: `Team ${i}` }))
+  const snap = agent.getSnapshot()
+  const data = { ...agent.read(), routines: team }
+  const state = { ...snap, routinesExtra: [], toggles: { ...snap.toggles, 'r:rt_0': false } }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
+  await open()
+  expect(listed()).toHaveLength(20)
+  const more = host.querySelector<HTMLButtonElement>('[data-show-more]')
+  expect(more?.textContent ?? null).toBe(words)
+  if (!more) return
+  await act(async () => more.click())
+  expect(listed()).toHaveLength(n)
+  expect(document.activeElement).toBe(host.querySelector('[data-routine-open="rt_20"]'))
+  expect(host.querySelector('[data-show-more]')).toBeNull()
 })
 
 test('a built-in check says it stays restorable, in the delete confirm and under the list', async () => {
@@ -144,6 +176,7 @@ test('Remove now asks first, and only then takes the deleted routine off the pag
   const r = aTeamRoutine()
   await agent.deleteRoutine(r.id)
   await open()
+  await openDeleted()
   // Only a live routine's menu is "Actions for" it.
   expect(host.querySelector(`button[aria-label="Actions for ${r.name}"]`)).toBeNull()
   const purge = vi.spyOn(agent, 'purgeRoutine')
@@ -171,6 +204,7 @@ test('a deleted built-in check, or one this person may not manage, has no Remove
   vi.spyOn(agent, 'read').mockReturnValue(data)
   vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
   await open()
+  await openDeleted()
   expect(deleted().sort()).toEqual([check.id, 'rt_a'].sort())
   expect(await menuOf(check.name)).toBeNull()
   expect(await menuOf('Payouts')).toBeNull()

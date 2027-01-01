@@ -217,7 +217,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             server/permissions/grants.test.ts (the row's tags from its card), server/permissions/decide.property.test.ts
             and server/permissions/claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
             e2e/real/actions-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
-            e2e/ship/approval-card.spec.ts (the demo: Allow once and No in chat, Approvals, and a run report's Drafted approvals),
+            e2e/ship/approval-card.spec.ts (the demo: Allow once and No in chat, Approvals, and a run report's Drafted Approvals),
             e2e/ship/must-fix.spec.ts (the reel: S1 stops the rest of a bulk change, S2 an edited question's card is taken back),
             src/agent/mock.asking.test.ts and e2e/asking-demo-phone.spec.ts (the demo: the ask cards, the nudge, Needs a
             check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),

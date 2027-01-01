@@ -4,9 +4,11 @@
 // in the Library and All chats, the Library's file viewer and an open Help guide.
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import type { SavedDemo } from './support/fx.js'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
 import { draftRows, openDraft } from './support/approvals.js'
+import { MANY_ROUTINES } from './support/many-routines.js'
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -27,6 +29,10 @@ export type UiState = {
   a11y?: boolean
   /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
   settings?: Record<string, string>
+  /** Anything else the demo saved before the page opens, as `seedSaved` takes it. */
+  saved?: SavedDemo
+  /** Shot at the page's whole height, though it has an `act` (a state without one always is). */
+  whole?: boolean
 }
 
 // Opens the sidebar drawer on a phone; on desktop the sidebar is always there.
@@ -83,6 +89,15 @@ const newTask = (name: string, scenario: string, note: string): UiState => ({
   name, scenario, hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
   act: async page => { await ideasShown(page, note); await pointerAway(page) },
 })
+
+/** The Monday reorder list's sheet, opened from its row, with its last runs in. */
+async function openReorderList(page: Page) {
+  await page.locator('main').getByRole('button', { name: 'Monday reorder list', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Monday reorder list' })
+  await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await pointerAway(page)
+  return sheet
+}
 
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
@@ -363,10 +378,48 @@ export const STATES: UiState[] = [
       // The toast sits over the menu: close it first.
       await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
       await expect(page.locator('[data-toast]')).toHaveCount(0)
+      await main.getByRole('button', { name: 'Deleted 1', exact: true }).click()
       const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
       await gone.scrollIntoViewIfNeeded()
       await gone.getByRole('button', { name: `More for ${name}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Remove now' })).toBeVisible()
+    },
+  },
+  // A team with many routines: 20 show, then Show all, and Deleted is folded.
+  { ...page_('act-routines-many', 'Normal', '#/routines', 'Show all 24'), saved: MANY_ROUTINES },
+  {
+    // The same page with Deleted opened: its latest 10, each with Restore, then Show all.
+    name: 'act-routines-deleted-open', scenario: 'Normal', hash: '#/routines', ready: 'Show all 24', a11y: true, saved: MANY_ROUTINES, whole: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Deleted 12', exact: true }).click()
+      await expect(page.locator('main [data-deleted-routine]')).toHaveCount(10)
+      await pointerAway(page)
+    },
+  },
+  {
+    // A team routine's sheet as it opens: on, with its next run.
+    name: 'act-routine-panel', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => { await openReorderList(page) },
+  },
+  {
+    // The same sheet switched off: it says it won't run.
+    name: 'act-routine-panel-off', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => {
+      const sheet = await openReorderList(page)
+      await sheet.getByRole('switch', { name: 'Monday reorder list on or off' }).click()
+      await expect(sheet).toContainText("Off. It won't run until you turn it on.")
+      await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
+      await expect(page.locator('[data-toast]')).toHaveCount(0)
+      await pointerAway(page)
+    },
+  },
+  {
+    // A run's report with a chart in it, drawn in place.
+    name: 'act-routine-report-chart', scenario: 'Normal', hash: '#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0', ready: 'Every day beat last week', a11y: true,
+    before: page => page.emulateMedia({ reducedMotion: 'reduce' }),
+    act: async page => {
+      await expect(page.getByRole('dialog', { name: 'Weekly numbers report' }).locator('[data-md-chart]')).toHaveAttribute('data-state', 'ready')
+      await pointerAway(page)
     },
   },
   {
@@ -653,7 +706,7 @@ export async function approvalsCounted(page: Page, scenario: string) {
 export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
   const client = mockClient(page)
-  if (s.settings) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { settings: s.settings })
+  if (s.settings || s.saved) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { ...s.saved, ...(s.settings ? { settings: s.settings } : {}) })
   else await client.seed({ scenario: s.scenario, theme, once: false })
   if (s.before) await s.before(page)
   await client.open(s.hash)

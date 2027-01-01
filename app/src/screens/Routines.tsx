@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, userName } from '../state/derive'
+import { flags, uncap, userName } from '../state/derive'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import type { Ctx } from '../state/derive'
 import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuContent, MenuItem, Page, PageHeader } from '../ui'
@@ -25,11 +26,12 @@ import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowO
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
-/** How many deleted routines show before Show all. */
-const DELETED_SHOWN = 5
+/** How many team routines, and how many deleted ones, show before Show all. */
+const TEAM_SHOWN = 20
+const DELETED_SHOWN = 10
 /** A built-in check stays restorable; a team routine is listed for 30 days. */
-const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? 'Deleted routines can be restored for 30 days.'
-  : gone.every(r => r.builtIn) ? 'Built-in checks can be restored at any time.' : 'Deleted routines can be restored for 30 days, built-in checks at any time.'
+const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? "They don't run. Restore one within 30 days."
+  : gone.every(r => r.builtIn) ? 'Built-in checks can be restored at any time.' : "They don't run. Restore one within 30 days. Built-in checks can be restored at any time."
 
 export function Routines() {
   const ctx = useCtx()
@@ -74,7 +76,7 @@ export function Routines() {
   }, [missing, showToast])
   const builtIn = list.filter(it => it.r.builtIn)
   const team = list.filter(it => !it.r.builtIn)
-  const teamList = useReveal<Item, HTMLUListElement>(team)
+  const teamList = useReveal<Item, HTMLUListElement>(team, { first: TEAM_SHOWN })
   // A few of the latest deletes are what anyone comes back for.
   const goneList = useReveal<RoutineDef, HTMLUListElement>(gone, { first: DELETED_SHOWN })
 
@@ -128,36 +130,49 @@ export function Routines() {
         {list.length === 0 && <EmptyState className="mt-6">No routines yet. Ask for one in a task.</EmptyState>}
       </ListGate>
       {builtIn.length > 0 && (
-        <section aria-labelledby="routines-built-in" className="mt-7.5">
-          <SectionHead id="routines-built-in" title="Built-in checks" note="Set up by Inhouse" />
+        <section aria-labelledby="routines-built-in" className="mt-7">
+          <SectionHead id="routines-built-in" title="Built-in Checks" note="Set up by Inhouse" />
           <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">{builtIn.map(row)}</ul>
           <p className="mx-1.5 mt-2 text-sm text-muted-foreground">Admins can change its times in a task. It never changes your tools.</p>
         </section>
       )}
       {team.length > 0 && (
         <section aria-labelledby="routines-team" className="mt-7">
-          <SectionHead id="routines-team" title="Team routines" note="Made by people on your team" />
+          <SectionHead id="routines-team" title="Team Routines" note="Made by people on your team" />
           <ul ref={teamList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">{teamList.shown.map(row)}</ul>
           <ShowMore of={teamList} />
         </section>
       )}
       {gone.length > 0 && (
         <section aria-labelledby="routines-deleted" className="mt-7">
-          <SectionHead id="routines-deleted" title="Deleted" note="They don't run" />
-          <ul ref={goneList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
-            {goneList.shown.map(r => (
-              <li key={r.id} data-deleted-routine={r.id} data-reveal={r.canManage === false ? true : undefined} tabIndex={r.canManage === false ? -1 : undefined} className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 rounded-xl px-4.5 py-2 text-md">
-                <span className="min-w-0 flex-1 text-foreground-3 wrap-anywhere">{r.name}</span>
-                {r.canManage === false
-                  ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
-                  : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
-                {/* A built-in check has none: nothing but its Restore brings one back. */}
-                {r.canManage !== false && !r.builtIn && <DeletedMenu name={r.name} phone={phone} onRemove={() => setPurging(r)} />}
-              </li>
-            ))}
-          </ul>
-          <ShowMore of={goneList} />
-          <p className="mx-1.5 mt-2 text-sm text-muted-foreground">{restoreWords(gone)}</p>
+          <Collapsible>
+            <div className="relative mb-2 flex min-h-7 items-center gap-2.5 px-1">
+              <h2 id="routines-deleted" className="m-0 flex-none text-sm font-medium text-muted-foreground">
+                {/* The whole row presses it. */}
+                <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 rounded-sm transition-colors after:absolute after:inset-0 hover:text-foreground">
+                  Deleted <span className="ml-0.5 font-book tabular-nums">{gone.length}</span>
+                  <Icon name="expand_more" size={16} className="flex-none -rotate-90 text-faint transition-transform group-aria-expanded:rotate-0 motion-reduce:transition-none" />
+                </CollapsibleTrigger>
+              </h2>
+              <span className="min-w-0 flex-1 text-right text-sm text-muted-foreground">{restoreWords(gone)}</span>
+            </div>
+            {/* The room under the list is for Show all's focus ring, which the closing height would cut. */}
+            <CollapsibleContent className="overflow-hidden pb-1 data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none">
+              <ul ref={goneList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
+                {goneList.shown.map(r => (
+                  <li key={r.id} data-deleted-routine={r.id} data-reveal={r.canManage === false ? true : undefined} tabIndex={r.canManage === false ? -1 : undefined} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl py-1.5 pr-2.5 pl-4.5 text-md">
+                    <span className="min-w-0 flex-1 text-foreground-3 wrap-anywhere">{r.name}</span>
+                    {r.canManage === false
+                      ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
+                      : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
+                    {/* A built-in check has none: nothing but its Restore brings one back. */}
+                    {r.canManage !== false && !r.builtIn && <DeletedMenu name={r.name} phone={phone} onRemove={() => setPurging(r)} />}
+                  </li>
+                ))}
+              </ul>
+              <ShowMore of={goneList} />
+            </CollapsibleContent>
+          </Collapsible>
         </section>
       )}
       {open && <RoutineSheet item={open} chatId={route?.chatId ?? null} phone={phone} paused={paused} actions={actions} />}
@@ -178,8 +193,8 @@ export function Routines() {
 
 function SectionHead({ id, title, note }: { id: string; title: string; note: string }) {
   return (
-    <div className="flex items-baseline gap-3 px-1 pb-2.5">
-      <h2 id={id} className="m-0 flex-1 text-xs font-semibold text-muted-foreground uppercase">{title}</h2>
+    <div className="flex items-center gap-2.5 px-1 pb-2">
+      <h2 id={id} className="m-0 flex-1 text-sm font-medium text-muted-foreground">{title}</h2>
       <span className="text-sm text-muted-foreground">{note}</span>
     </div>
   )
@@ -193,7 +208,9 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   const personal = personalNote(r, me)
   const { keys: reads, names: readNames, logos } = toolsOf(ctx, r)
   const last = keepUnitsTogether(lastOf(ctx.agent.routineRuns, r, nowOf()) || 'Not run yet')
-  const words = [reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'}` : '', doesWord(r)].filter(Boolean).join(' · ')
+  const does = doesWord(r)
+  const tools = reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'}` : ''
+  const words = tools && does ? `${tools}, ${uncap(does)}` : tools || does
   return (
     // The row whose sheet is open keeps its fill; its muted lines step up so they keep 4.5:1 on it in dark.
     <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'picked-muted bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
@@ -207,7 +224,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
           {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
         </div>
         {r.what !== '' && <div data-routine-what className="mt-px text-sm text-foreground-3">{r.what}</div>}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted-foreground">
           <Badge variant="secondary" data-schedule-chip>
             <Tooltip>
               {/* The clock is the trigger's slot: a later trigger (a tool's event) takes its place. */}
@@ -224,7 +241,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
             </span>
           )}
           {words && <span>{words}</span>}
-          {!r.builtIn && r.by && <>{words && <span aria-hidden="true" className="text-faint">·</span>}<span>{r.by === me ? 'Made by you' : `Made by ${r.by}`}</span></>}
+          {!r.builtIn && r.by && <span>{r.by === me ? 'Made by you' : `Made by ${r.by}`}</span>}
         </div>
         {personal && <div data-personal className="mt-2 flex items-center gap-1.75 text-sm text-foreground-3"><Icon name="person" size={16} className="flex-none" />{personal}</div>}
         {!phone && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}

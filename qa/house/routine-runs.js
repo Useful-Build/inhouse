@@ -14,7 +14,7 @@ const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1
 // Two or more quiet runs in a row fold into one line that names their days, with no time ("Wed, Dec 23 to Tue, Dec 22").
 const DAY = "(?:Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \\d{1,2})?)";
 const FOLDED = new RegExp(`^${DAY}(?: to ${DAY})?$`);
-const isFolded = (r) => FOLDED.test(r.when) && /^\d+ quiet runs · Nothing to report$/.test(r.text);
+const isFolded = (r) => FOLDED.test(r.when) && /^\d+ quiet runs\. Nothing to report$/.test(r.text);
 const since = Date.now() - 24 * 3600 * 1000;
 function runTime(day, h, m, ap) {
   const d = new Date();

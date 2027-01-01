@@ -1,0 +1,1 @@
+node|src/screens/Routines.test.ts|the five latest deleted routines show, and the rest come on Show all, focus on the first of them -- renamed: Deleted is folded on arrival and shows ten, and the same test covers it as "Deleted is folded on arrival; opened, the ten latest show, and the rest come on Show all, focus on the first of them"

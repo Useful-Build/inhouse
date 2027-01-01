@@ -126,12 +126,12 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
     // The last run sits on its own line under the chips, and the row fits the screen.
     const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Morning check', exact: true }) })
-    await expect(row).toContainText('Last run today at 7:30 AM · found 5 things')
+    await expect(row).toContainText('Last run today at 7:30 AM. Found 5 things')
     await expect.poll(() => noSideways(page)).toBe(true)
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await shot(page, `pages-polish-${size}-routines`)
 
-    for (const [name, result] of [['Morning check', 'found 5 things'], ['Amazon payout check', 'found a $1,240 gap']] as const) {
+    for (const [name, result] of [['Morning check', 'Found 5 things'], ['Amazon payout check', 'Found a $1,240 gap']] as const) {
       await page.getByRole('button', { name, exact: true }).click()
       const sheet = page.getByRole('dialog', { name })
       await expect(sheet).toBeVisible()
@@ -142,16 +142,16 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await sheet.getByRole('button', { name: 'Run now' }).click()
       await expect(runs.getByRole('listitem')).toHaveCount(before + 1)
       const runAt = (await runs.getByRole('listitem').first().locator('.tabular-nums').innerText()).trim().replace(/^Today, /, '')
-      await expect(runs.getByRole('listitem').first()).toContainText(`Run now · ${result}`)
+      await expect(runs.getByRole('listitem').first()).toContainText(`Run now. ${result}`)
       // The row agrees with the sheet once it closes.
       await shot(page, `pages-polish-${size}-routine-run-${name.split(' ')[0].toLowerCase()}`)
       await page.keyboard.press('Escape')
       await expect(sheet).toHaveCount(0)
-      await expect(page.getByRole('listitem').filter({ has: page.getByRole('button', { name, exact: true }) })).toContainText(`Last run today at ${runAt} · ${result}`)
+      await expect(page.getByRole('listitem').filter({ has: page.getByRole('button', { name, exact: true }) })).toContainText(`Last run today at ${runAt}. ${result}`)
     }
     await page.reload()
     await page.getByRole('button', { name: 'Amazon payout check', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: 'Amazon payout check' }).getByRole('list', { name: 'Last runs' }).getByRole('listitem').first()).toContainText('Run now · found a $1,240 gap')
+    await expect(page.getByRole('dialog', { name: 'Amazon payout check' }).getByRole('list', { name: 'Last runs' }).getByRole('listitem').first()).toContainText('Run now. Found a $1,240 gap')
   })
 
   test(`Routines (${size}): with no last-run note a run says plain "Run now", on the row and in the sheet`, async ({ page }) => {
@@ -163,7 +163,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await sheet.getByRole('button', { name: 'Run now' }).click()
     const first = sheet.getByRole('list', { name: 'Last runs' }).getByRole('listitem').first()
     await expect(first).toContainText('Run now')
-    await expect(first).not.toContainText('Run now ·')
+    await expect(first).not.toContainText('Run now.')
     await page.keyboard.press('Escape')
     await expect(row.getByText(/^Last run today at \d{1,2}:\d\d\s?[AP]M$/)).toBeVisible()
     await expect(row).not.toContainText('Not run yet')

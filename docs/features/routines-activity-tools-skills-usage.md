@@ -4,20 +4,20 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Routines: the list (Wave 4)
   Path:     Routines
-  Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
-            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
+  Selector: section "Built-in Checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
+            "Team Routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
             schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
-            "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
+            "<n> tools, read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
-            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
-            "Restore <name>", and "More for <name>" with Remove now)
+            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted <n>", folded (a button, `aria-expanded`;
+            `data-deleted-routine`, "Restore <name>", and "More for <name>" with Remove now)
   Expected: a row and its sheet say what a team routine does in the plain sentence written with it
             (`routines.description`, migration 0965), never its instruction, which is written for the agent and stands
             folded in the sheet (below); one with none
             (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
             say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
-            member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
+            member's left out); the chip reads "7:30 AM daily, and 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
             for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
@@ -40,9 +40,11 @@ Routines: the list (Wave 4)
             people get Remove now (route 194) in its "···" menu, never on a built-in check: it asks "Remove <name> for
             good?", then the routine leaves the section and can't be restored, while its past runs stay in Activity and
             a task's card for it still says Deleted; the
-            section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
-            most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
-            for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
+            section is folded on arrival under "Deleted" and how many there are; opened, by click or keyboard, it shows
+            the 10 latest with the rest behind Show more; "Team Routines" shows 20 (paused ones count), the rest behind
+            Show more; who can't restore one reads "Only <full name> or an admin can restore it."; it lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
+            most; the rows stay, so their runs and Activity lines still read) and says, folded or open, "They don't run.
+            Restore one within 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
@@ -54,10 +56,11 @@ Routines: the list (Wave 4)
             reads (`argsCharProblem`) has a warning line under the fold's button, with the fold closed too, on the sheet
             and on the task's card (`data-hidden-characters`); the text stays as stored.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
+            src/screens/Routines.test.ts (the 20 and 10 limits, the Deleted fold, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
             ("route 52: the list", the instruction only to its maker and Admins; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now, who is sent the instruction),
-            e2e/states.ts `act-routine-remove` and `act-routine-instruction`
+            e2e/routines-lists.spec.ts (Show all on both lists, the fold by keyboard), e2e/states.ts `act-routines-many`,
+            `act-routines-deleted-open`, `act-routine-panel`, `act-routine-panel-off`, `act-routine-remove` and `act-routine-instruction`
   Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
             a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
@@ -75,7 +78,7 @@ Routines: runs that miss their time
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
             its end is still to run (after 8 days it is, whatever is due);
             Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
-            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
+            it ("Last run today at 6:00 AM. It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
             server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
@@ -85,9 +88,9 @@ Routines: details and actions
   Path:     Routines -> a routine
   Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
             "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
-            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last runs"
+            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last Runs"
             (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
-            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
+            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made By
   Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
             run until you turn it on." when off (paused or at the cap too, and the row's next run says "Off") and agrees with the row's status; while the agent is paused the switch
             still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
@@ -95,8 +98,8 @@ Routines: details and actions
             Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
             one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
-            or more quiet runs in a row fold into "<n> quiet runs · Nothing to report", which opens in place to list
-            them; a run only its maker reads shows "Finished · Private to Sam" with a lock, opens nothing and never
+            or more quiet runs in a row fold into "<n> quiet runs. Nothing to report", which opens in place to list
+            them; a run only its maker reads shows "Finished. Private to Sam" with a lock, opens nothing and never
             folds (route 86 sends `quiet`, `summary` and `durationMs` only beside `chatId`, `privateTo` otherwise); a run
             with an open question reads "Waiting on Sam to answer a question" (route 86's `openQuestion`: who it waits
             on, never the question or an answer) and "Waiting for your answer" for the one it asks; a routine with none
@@ -106,7 +109,7 @@ Routines: details and actions
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
             damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing
-            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now. <Result>", or "Run now" while
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
@@ -251,12 +254,12 @@ Routines: the agent switches a tool off or on for the store check, when an Admin
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
-            routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
+            routine's name, `data-run-meta` ("<when>. Finished. Took 3 min", "Stopped before it finished", "Skipped"
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
-            parts as a chat draws them), "Saved files" (`data-run-file`: a picture drawn inline, click to enlarge in its
-            own window over the sheet, and Download; a video plays in place as the chat's video card does
-            (`data-output-video`, with Enlarge), and Download; a document has Open and Download, and Open shows `data-run-preview`
-            beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
+            parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box under "In Library", one compact row each: icon, name,
+            "Excel sheet, 3 sheets, 24 KB" and one "Open"; a picture or a video opens in its own window over the sheet, with
+            Download there; a document opens `data-run-preview` beside the run, the sheet widening from 540 to 940px,
+            with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
             "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
@@ -270,7 +273,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
             chat) has no row too, so one card shows once (#2291);
             a saved file deleted from the Library has no row, no Download and no place in "Saved 3 files", its preview
-            closes, and one line under Saved files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
+            closes, and one line under Saved Files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
             a restore brings it back (docs/features/chats.md, "Chat: a file deleted from the Library");
             pictures the agent kept as drafts have no row of their own and no place in that count: one closed row under the
             files, "Show 2 drafts", opens them as small tiles (docs/features/chats.md, "Chat: the results the agent chose, and its drafts");
@@ -330,12 +333,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
-            loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
+            can read neither the open question nor how it ended); a run's saved picture or video opens large
             above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
-            shape), and Escape, Close or a click outside closes only the picture and returns focus to
-            its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
-            shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
+            shape), and Escape, Close or a click outside closes only that window and returns focus to its
+            Open button; a document's Open shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
@@ -351,7 +352,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/Routines.test.ts (a deleted routine's run opens with its line),
-            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out, a deleted file's row, count,
+            e2e/routines-lists.spec.ts and e2e/states.ts `act-routine-report-chart` (a chart block in the report draws),
+            src/screens/RoutineRun.test.ts (each saved file's one button, a working note left out, a deleted file's row, count,
             preview and line, and a delete while the run is being read),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the

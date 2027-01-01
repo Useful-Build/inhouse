@@ -8,7 +8,7 @@ import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
 import type { RoutineHistoryRun, RoutineRunOutcome } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
-import { checkOffValue, checkReads, userName } from '../state/derive'
+import { cap1, checkOffValue, checkReads, userName } from '../state/derive'
 import type { CheckRead } from '../state/derive'
 import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import { fmtNextRun } from '../lib/format'
@@ -42,7 +42,7 @@ const howOf = (r: RoutineDef): [icon: string, text: string] =>
 /** A run's outcome as a sentence: "Morning check: read 5 tools, found 3 things" reads "Read 5 tools, found 3 things" under its name. */
 const outcomeOf = (text: string, name: string) => {
   const t = text.toLowerCase().startsWith(`${name.toLowerCase()}:`) ? text.slice(name.length + 1).trim() : text
-  return t.charAt(0).toUpperCase() + t.slice(1)
+  return cap1(t)
 }
 
 /**
@@ -229,7 +229,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
           )}
 
           <div className="mt-7.5 mb-1 flex items-baseline gap-3">
-            <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
+            <h3 className="flex-1 text-sm font-semibold">Last Runs</h3>
             {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
           </div>
           {history === 'failed' ? (
@@ -260,7 +260,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
 
           {r.by && (
             <>
-              <h3 className="mt-7 mb-1.5 text-sm font-semibold">Made by</h3>
+              <h3 className="mt-7 mb-1.5 text-sm font-semibold">Made By</h3>
               <p className="text-base text-foreground-2">{r.by === me ? 'You' : r.by}</p>
             </>
           )}
