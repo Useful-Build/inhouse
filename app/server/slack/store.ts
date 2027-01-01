@@ -95,6 +95,14 @@ export function slackStore({ db }: { db: D1Database }) {
       ))
     },
 
+    /** Whether whoever last linked this Slack account was since removed. Their link went with them, so only the audit log knows. */
+    async wasRemoved(userId: string): Promise<boolean> {
+      return (await first<{ status: string }>(db, stmt(
+        `SELECT m.status AS status FROM audit_log a JOIN members m ON m.id = a.actor_id
+         WHERE a.action = 'slack.linked' AND json_extract(a.args_json, '$.slackUserId') = ? ORDER BY a.id DESC LIMIT 1`, userId,
+      )))?.status === 'removed'
+    },
+
     async startLink(memberId: string, nonce: string, nowMs: number): Promise<void> {
       await runBatch(db, [
         stmt('DELETE FROM slack_link_starts WHERE member_id = ? OR expires_at_ms <= ?', memberId, nowMs),

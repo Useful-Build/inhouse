@@ -34,6 +34,7 @@ const nothing = async () => {
 }
 const NOT_HERE = 'Inhouse isn’t on in this channel. An Admin can add it, or you can message Inhouse directly.'
 const LINK = 'Link your Slack account first, so Inhouse knows it’s you. Then ask again.'
+const REMOVED = 'You’re not on the team in Inhouse any more. If an Admin adds you back, link Slack again.'
 
 describe('the signature', () => {
   it.each(['events', 'actions'] as const)('a forged, changed, old or unsigned %s request is 401, with nothing read or kept', async path => {
@@ -91,7 +92,7 @@ describe('who is asking', () => {
     await linked()
     await env.DB.prepare("UPDATE members SET status = 'removed' WHERE id = (SELECT member_id FROM slack_links WHERE user_id = 'U0TESTADA1')").run()
     await w.deliver('events', w.message())
-    expect(said()).toEqual([['C0TEST0001', 'U0TESTADA1', LINK]])
+    expect(said()).toEqual([['C0TEST0001', 'U0TESTADA1', REMOVED]])
   })
 
   it('a guest is told no privately, linked or not', async () => {

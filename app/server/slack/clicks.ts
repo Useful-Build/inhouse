@@ -80,12 +80,13 @@ export async function takePress(c: Pick<WebhookContext, 'env' | 'requestId' | 'n
 }
 
 async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, stores: Stores, d: Pick<Parameters<typeof whoIs>[0], 'bot' | 'store'>, p: Press, at: Spot): Promise<void> {
-  const [{ on, channels }, row] = await Promise.all([d.store.setup(), cardRow(c.env.DB, p.shown.id)])
+  const [{ on, channels }, row, linked] = await Promise.all([d.store.setup(), cardRow(c.env.DB, p.shown.id), d.store.personFor(p.teamId, p.userId)])
   if (on === null || p.teamId !== on.teamId || row === null) return
-  const thread = await d.store.threadOf(row.chat_id)
+  const [thread, { appOnly }] = await Promise.all([d.store.threadOf(row.chat_id), shownCard(c.env.DB, row, c.nowMs)])
   if (thread === null || thread.channelId !== p.channelId || thread.threadTs !== p.threadTs) return
-  // Together: Slack takes a form only within three seconds of the press.
-  const [person, { appOnly }] = await Promise.all([whoIs(d, on, channels, at), shownCard(c.env.DB, row, c.nowMs)])
+  // Slack takes a form only within three seconds of the press. So before it opens, only our own tables say who may answer,
+  // and Slack is asked about the person and the channel after. An answer, the form's too, always waits for Slack's word.
+  const person = 'form' in p.what && linked !== null ? linked : await whoIs(d, on, channels, at)
   if (person === null) return
   const notTheirs = () => privately(d, at, row.approver_kind === 'admins' ? words.adminsOnlyText() : words.notYoursText())
   if (row.approver_kind === 'admins' ? person.role !== 'admin' : row.approver !== person.memberId) return notTheirs()
@@ -106,6 +107,8 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
   if (row.rev !== p.shown.rev) return changed()
   if ('form' in p.what) {
     must(await d.bot('form', { triggerId: p.what.form, view: changeForm(JSON.stringify({ shown: p.shown, channelId: p.channelId, messageTs: p.messageTs, threadTs: p.threadTs } satisfies z.infer<typeof KeptSchema>)) }))
+    // Tells someone Slack no longer vouches for before they write. The form is up, so a failure here is no press to repeat.
+    await whoIs(d, on, channels, at).catch((err: unknown) => console.error({ event: 'slack_form_unchecked', requestId: c.requestId, actionId: p.shown.id, error: safeError(err) }))
     return
   }
   const { shown, what } = p
@@ -117,6 +120,7 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
   const { code, reason, detail } = change.refused
   if (code !== 'conflict') return notTheirs()
   if (reason === 'paused') return privately(d, at, words.pausedAnswerText())
-  if (reason === 'over_limit') return privately(d, at, words.overLimitText(detail))
+  // The card was drawn before the limit changed: drawn again, it offers only what still works.
+  if (reason === 'over_limit') return redraw().then(() => privately(d, at, words.overLimitText(detail)))
   if (!(await over(await cardRow(c.env.DB, shown.id)))) return changed()
 }

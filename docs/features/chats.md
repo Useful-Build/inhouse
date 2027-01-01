@@ -1294,7 +1294,7 @@ Chat: a task in Slack (product; the demo shows one)
             does an earlier ask that never reached the task, such as one from before its writer linked their account. In a thread with
             over 500 messages before the ask, the quote says the messages just before it are missing.
             Who asks comes only from their own Slack link (Plugins > Connectors > Slack), looked up on every message: someone not
-            linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
+            linked gets the private link and nothing else, someone removed from the team is told that, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
             person privately that it isn't on there. A

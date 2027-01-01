@@ -68,7 +68,9 @@ Approvals: a card in its Slack thread (product)
   Selector: Slack's buttons Approve, No and Change something; "Open in Inhouse"
   Expected: the card says exactly what changes, as the app's card does. Approve covers only the version and the items it
             showed: an outdated one is redrawn and the presser told so, and items added since wait on a new card. Change
-            something opens a small form, and the agent reads what was typed. Once answered the buttons go and the card
+            something opens a small form, and the agent reads what was typed. The form opens once our own tables say the
+            presser may answer and the card still waits; Slack is asked about the person and the channel after, so a slow
+            Slack can't outlast the three seconds it takes a form in. Anyone else gets a private line and no form. Once answered the buttons go and the card
             says who answered and what came of it, counted ("38 of 40 done"). Refunds, spending, messages to customers
             and connected tools' changes show only that they wait, with "Open in Inhouse". Who may answer is the
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
@@ -79,14 +81,15 @@ Approvals: a card in its Slack thread (product)
             An order is named as the store does (#1042), by its id only when its name isn't known.
             A waiting card past a limit follows the app's card: it says why it can't be approved as it is and has no Approve,
             only No, Change something and "Open in Inhouse". A card sent back to wait says why too. An Approve drawn before
-            the limit was lowered approves nothing, and whoever presses it is told why, privately.
+            the limit was lowered approves nothing, and whoever presses it is told why, privately, and the card is redrawn.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
+            a removed one, the form before any call to Slack,
             a refund, a card, a list and a fix past a limit and back within it), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
             nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
             one keeps its buttons until someone presses one. Changing a limit doesn't redraw the cards already in Slack: one
-            drawn before keeps its Approve (a press is refused with why), and one drawn without it gets it back only when it's
+            drawn before keeps its Approve until someone presses it (refused with why), and one drawn without it gets it back only when it's
             next drawn, so until then it's approved in Inhouse.
 
 Approvals: Slack posts follow the post card (demo)
