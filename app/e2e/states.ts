@@ -387,7 +387,10 @@ export const STATES: UiState[] = [
       await expect(page.locator('[data-toast]')).toHaveCount(0)
       await main.getByRole('button', { name: 'Deleted 1', exact: true }).click()
       const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
-      await gone.scrollIntoViewIfNeeded()
+      await expect(gone).toBeVisible()
+      // The list opens over a moment and the page grows with it: a scroll made on the way rests wherever the growth had got to.
+      await atRest(page)
+      await gone.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
       await gone.getByRole('button', { name: `More for ${name}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Remove now' })).toBeVisible()
     },
