@@ -179,6 +179,11 @@ describe('saved files (the `file` event)', () => {
     ])
   })
 
+  test("a file event keeps the picture's size and its place among the results, as a reload reads them", () => {
+    const v = run(queued, { type: 'file', turnId: T, fileId: F1, name: 'banner.png', bytes: 10, contentType: 'image/png', pixels: { width: 1200, height: 1500 }, pick: 1 })
+    expect(v.files).toEqual([{ turnId: T, fileId: F1, name: 'banner.png', bytes: 10, contentType: 'image/png', pixels: { width: 1200, height: 1500 }, pick: 1 }])
+  })
+
   test('filesOfTurns gives each turn its own files, and a block of two turns gets both', () => {
     const v = run(queued, file(T, F1), file(T2, F2, 'b.pdf'))
     expect(filesOfTurns(v, undefined, new Set([T])).map(f => f.fileId)).toEqual([F1])

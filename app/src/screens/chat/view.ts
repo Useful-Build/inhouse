@@ -311,7 +311,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
-      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }), ...(ev.pick === undefined ? {} : { pick: ev.pick }) }] }
+      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }), ...(ev.pixels === undefined ? {} : { pixels: ev.pixels }), ...(ev.pick === undefined ? {} : { pick: ev.pick }) }] }
     case 'images.chosen': {
       const results = new Map(ev.results.map(f => [f.fileId, f]))
       const had = new Set(v.files.map(f => f.fileId))
