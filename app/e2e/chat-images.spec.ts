@@ -208,7 +208,7 @@ test('Images: pictures deleted from the Library leave their answer at once, and 
 
 interface Frame { line: string; tiles: string[]; drafts: boolean; blank: string[]; asked: number; grid: number }
 type Sampled = Window & { __frames: Frame[]; __stop: boolean }
-/** From now on, each frame of the newest answer's pictures: what the line says, which stand where, any shown with nothing drawn, and where the question and the grid are. */
+/** From now on, each frame of the newest answer's pictures, one with no grid at all too (no tiles): what the line says, which stand where, any shown with nothing drawn, and where the question and the grid are. */
 const sample = (page: Page) => page.evaluate(() => {
   const w = window as unknown as Sampled
   w.__frames = []
@@ -216,15 +216,13 @@ const sample = (page: Page) => page.evaluate(() => {
   const nameOf = (li: Element) => li.querySelector('img[data-output-image]')?.getAttribute('alt')?.match(/7c1e4(\d-\d+)/)?.[1] ?? ''
   const tick = () => {
     const list = document.querySelector('ol[aria-label="Images"]')
-    if (list !== null) {
-      const tiles = [...list.querySelectorAll<HTMLElement>(':scope > li')]
-      const seen = tiles.filter(t => t.getClientRects().length > 0 && t.dataset.picture === 'ready')
-      w.__frames.push({
-        line: document.querySelector('[data-thinking]')?.textContent ?? '', tiles: tiles.map(nameOf), drafts: document.querySelector('[data-drafts]') !== null,
-        blank: seen.filter(t => { const i = t.querySelector('img'); return i === null || !i.complete || i.naturalWidth === 0 }).map(nameOf),
-        asked: Math.round(document.querySelector('[role="log"] [data-chat-msg]:not([data-answer])')!.getBoundingClientRect().top), grid: Math.round(list.getBoundingClientRect().top),
-      })
-    }
+    const tiles = [...(list?.querySelectorAll<HTMLElement>(':scope > li') ?? [])]
+    const seen = tiles.filter(t => t.getClientRects().length > 0 && t.dataset.picture === 'ready')
+    w.__frames.push({
+      line: document.querySelector('[data-thinking]')?.textContent ?? '', tiles: tiles.map(nameOf), drafts: document.querySelector('[data-drafts]') !== null,
+      blank: seen.filter(t => { const i = t.querySelector('img'); return i === null || !i.complete || i.naturalWidth === 0 }).map(nameOf),
+      asked: Math.round(document.querySelector('[role="log"] [data-chat-msg]:not([data-answer])')!.getBoundingClientRect().top), grid: Math.round(list?.getBoundingClientRect().top ?? 0),
+    })
     if (!w.__stop) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -239,7 +237,10 @@ test('Images: when the agent chooses its results the grid changes once, with no 
   await ask(page, BEST)
   await expect(tiles(page)).toHaveCount(5)
   await sample(page)
+  // Someone is on the fourth picture by keyboard; the agent makes it the fifth.
+  await log(page).getByRole('button', { name: 'Edit image 4', exact: true }).focus()
   await expect(row).toContainText('Show 5 drafts', { timeout: 60_000 })
+  await expect(log(page).getByRole('button', { name: 'Edit image 5', exact: true })).toBeFocused()
   await answered(page, DONE.best)
   const frames = await page.evaluate(() => { const w = window as unknown as Sampled; w.__stop = true; return w.__frames })
   const settled = frames.findIndex(f => f.drafts)
@@ -249,6 +250,10 @@ test('Images: when the agent chooses its results the grid changes once, with no 
   expect([...counts].filter(c => !/ of [45] ready$/.test(c))).toEqual([])
   expect([...counts]).toContain('1 of 4 ready')
   expect(frames.slice(0, settled).some(f => f.line.includes('Choosing your images'))).toBe(true)
+  // The grid is there in every frame, and loses no place before the change.
+  const places = frames.map(f => f.tiles.length)
+  expect(places.filter(n => n === 0), 'frames with no grid').toEqual([])
+  expect(places.slice(0, settled).filter((n, i) => i > 0 && n < places[i - 1]!), 'frames that lost a place').toEqual([])
   // Before: each picture in the place it was made in. After: the results, in every frame to the end.
   expect(frames.slice(0, settled).filter(f => f.tiles.some((t, i) => t !== '' && t !== made[i])), 'frames out of the old order').toEqual([])
   expect(frames.slice(settled).filter(f => !f.drafts || f.tiles.join() !== results.join()), 'frames out of the new order').toEqual([])

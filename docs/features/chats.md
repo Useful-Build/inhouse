@@ -767,22 +767,26 @@ Chat: the results the agent chose, and its drafts
             Live, the grid changes once: it stays as it is until every result can be drawn, 2 s at most, then
             the results take their order and the rest go behind the row. A result that wasn't in that spot fades up where it
             stands (with less motion asked for it's simply there), one that was stays still, and nothing above the grid
-            moves. With Show all open the drafts start open. A second choice changes it once more, and only what it moved. A
+            moves. With Show all open the drafts start open. A choice that is the first thing to draw (only pictures
+            made for a file, or saved by the agent's own code) waits the same way, with nothing there until then. A second choice
+            changes it once more, and only what it moved; a drafts row already there stays still. The keyboard stays on the same
+            control of the same picture, or goes to the first result when that picture is behind the row or folded away. A
             reload, another tab or coming back to the task shows the same at once, with no motion. In the large viewer the
             results are one set and the drafts another, each with its own count, and a picture open through the change stays open.
             A chosen picture no image model made fills its tile at its own shape, as a made one does, once the server has
             its size; without one it's whole inside a square. A routine run's sheet lists the results in order, each with its row, then
             the same drafts row (no Edit there), and "Saved 3 files" leaves the drafts out
   Covered:  e2e/chat-images.spec.ts (every frame of the demo's fourteen pictures: the old order, then the new one, no result
-            blank, nothing above moving; the row, axe; the task opened again), e2e/visual.spec.ts (chat-images-drafts: working, settled, closed,
+            blank, the grid never gone, nothing above moving, the keyboard kept; the row, axe; the task opened again), e2e/visual.spec.ts (chat-images-drafts: working, settled, closed,
             open), src/screens/chat/made-images.test.ts (who is a result and who a draft at each moment, live and stored),
-            src/screens/chat/PictureGrid.test.ts (the wait, the one change, what fades, a second choice, the row, the strip,
+            src/screens/chat/PictureGrid.test.ts (the wait, what it loads held until drawn, the one change, what fades, a second choice, the keyboard, the row, the strip,
             a saved picture's shape), src/screens/chat/live-to-stored.test.ts (the demo's answer read back),
-            src/screens/chat/AnswerFiles.test.ts (under a page's card), src/screens/RoutineRun.test.ts (a run's sheet)
+            src/screens/chat/AnswerFiles.test.ts (under a page's card; a choice with nothing drawn before it), src/screens/RoutineRun.test.ts (a run's sheet)
   Gaps:     the demo keeps an answer's pictures in the page only, so its browser spec opens the task again and doesn't load the
             page again. A draft that can't be read gets a file card among the answer's, as any picture does. A picture the agent
-            turned (a phone photo's own rotation) has no stored size, so it's the one in a square. The tile that had the
-            keyboard's focus loses it if the change moves it
+            turned (a phone photo's own rotation) has no stored size, so it's the one in a square. Closing the large
+            viewer after the change puts the keyboard back on the picture it was opened from only if that one didn't move. The demo's
+            pictures are static files, so that a saved file's loaded picture is reused and not fetched again at the change is unit-tested only
 
 Chat: a file deleted from the Library
   Path:     an answer that saved pictures or files -> one is deleted on the Library page, by the agent's Delete card or by a

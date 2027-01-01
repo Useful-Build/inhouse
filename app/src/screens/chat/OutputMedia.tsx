@@ -82,13 +82,15 @@ type Large = LargeMedia & { fileId: string }
  * one of them, so its count is of what the person is looking through. One that can't be read or played is left out
  * (`onUnshown`: its file card offers it instead).
  */
-export function OutputMedia({ files, places = [], downloads = false, draftsOnly = false, onUnshown, onEdit, onRetry }: {
+export function OutputMedia({ files, places = [], downloads = false, draftsOnly = false, before, onUnshown, onEdit, onRetry }: {
   files: readonly SavedFile[]
   places?: readonly Place[]
   /** Each picture has its own Download: no card below offers it. */
   downloads?: boolean
   /** What isn't a draft is shown elsewhere (a run's sheet has a row for each file). */
   draftsOnly?: boolean
+  /** The agent's choice when the answer was first drawn, for one still coming (settle.ts). */
+  before?: string
   onUnshown?: (fileId: string) => void
   onEdit?: (file: { fileId: string; name: string }) => void
   onRetry?: (words: string) => void
@@ -101,13 +103,20 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
   const enlarge = (fileId: string, from?: { width: number; height: number; at: number }) => { onScreen.current = fileId; setLarge(from ? { from: { fileId, ...from } } : {}) }
   const [all, setAll] = useState(false)
   const [draftsOpen, setDraftsOpen] = useState(false)
+  /** The last settle brought the drafts row: it fades in with the results. */
+  const [rowCame, setRowCame] = useState(false)
   const fail = (fileId: string) => { setFailed(ids => [...ids, fileId]); onUnshown?.(fileId) }
   const inline = (f: SavedFile) => { const m = inlineOf(f); return m && !failed.includes(f.fileId) ? [m] : [] }
   const drawn = (shown: Shown): Picture[] => ('file' in shown ? inline(shown.file).flatMap(m => (m.kind === 'video' ? [] : [{ shown, src: m.src }])) : [{ shown }])
   const { results: chosen, drafts: left } = arranged(files, places)
-  const { results, drafts, moved, times } = useSettle(choiceOf(files), { results: draftsOnly ? [] : chosen.flatMap(drawn), drafts: left.flatMap(drawn) }, all ? Infinity : FOLD_OVER,
-    // Everything was in view: it stays so, the drafts now behind their row.
-    (from, to) => { if (all && from.drafts.length === 0 && to.drafts.length > 0) setDraftsOpen(true) })
+  const choice = choiceOf(files)
+  const { results, drafts, moved } = useSettle(choice, before ?? choice, { results: draftsOnly ? [] : chosen.flatMap(drawn), drafts: left.flatMap(drawn) }, all ? Infinity : FOLD_OVER,
+    (from, to) => {
+      const came = from.drafts.length === 0 && to.drafts.length > 0
+      setRowCame(came)
+      // Everything was in view: it stays so, the drafts now behind their row.
+      if (all && came) setDraftsOpen(true)
+    })
   const videos = draftsOnly ? [] : files.filter(f => !f.deleted).flatMap(inline).filter(m => m.kind === 'video')
   const grid = results.some(p => p.shown.state !== 'saved') || results.length > (downloads ? 0 : 1)
 
@@ -129,7 +138,7 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
         ? <PictureGrid pictures={results} moved={moved} all={all} onAll={setAll} {...on} />
         : results.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
       {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => enlarge(m.fileId, from)} onFail={() => fail(m.fileId)} />)}
-      {drafts.length > 0 && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={times > 0} {...on} />}
+      {drafts.length > 0 && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={rowCame} {...on} />}
       {items !== undefined && (
         <Suspense fallback={null}>
           <ImageWindow items={items} index={items.findIndex(m => m.fileId === onScreen.current)} onShown={i => { onScreen.current = items[i]!.fileId }} onClose={() => setLarge(null)} />

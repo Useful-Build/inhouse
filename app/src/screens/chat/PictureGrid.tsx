@@ -85,7 +85,7 @@ export default function PictureGrid({ pictures, moved = {}, all: open = false, o
 
 /**
  * The drafts of an answer, closed until asked for: "Show 13 drafts". Opened, they're small tiles with what any picture has
- * on it, and the places that failed among them. `settled`: it came with a settle, so it fades in with the results.
+ * on it, and the places that failed among them. `settled`: the last settle brought it, so it fades in with the results.
  */
 export function DraftsRow({ drafts, open, onToggle, settled, ...on }: { drafts: readonly Picture[]; open: boolean; onToggle: () => void; settled: boolean } & On) {
   const list = useId()

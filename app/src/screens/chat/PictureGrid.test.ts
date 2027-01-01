@@ -13,6 +13,8 @@
 //  - past ten, the strip keeps showing the same pictures, so nobody sees the new ones;
 //  - the agent's choice changes the grid twice, or before its results can be drawn, or never when one can't be; a draft or a
 //    picture nobody asked to move fades; an answer opened later moves; the drafts can't be reached or what's open closes;
+//  - a result loaded during the wait is let go before the change, or asked for twice, so its tile comes up blank;
+//  - whoever is on a picture by keyboard is thrown back to the top of the page when it moves; a drafts row already there fades again;
 //  - a picture the agent's code saved, chosen as a result, is drawn smaller than the drafts it replaces;
 //  - the viewer closes on a picture that's still there, or opens by itself when one is restored.
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -20,6 +22,10 @@ import { act, createElement } from 'react'
 import postcss from 'postcss'
 // @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet.
 import { readFileSync } from 'node:fs'
+// @ts-expect-error as above: only to have unused pictures collected on demand.
+import { setFlagsFromString } from 'node:v8'
+// @ts-expect-error as above.
+import { runInNewContext } from 'node:vm'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
@@ -288,6 +294,9 @@ describe('once the agent chose its results', () => {
   /** Every result not drawn yet can be now. */
   const draw = () => act(async () => { decoded.splice(0).forEach(d => d()) })
   const ORDER = [1, 7, 9, 4]
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) { return (this.isConnected && !this.closest('[data-folded] > :nth-child(n+7)') ? [new DOMRect()] : []) as unknown as DOMRectList })
+  })
 
   test('the grid keeps what it shows until every result can be drawn, then changes once: in order, the rest in the drafts row', async () => {
     await render(files, calls)
@@ -328,6 +337,95 @@ describe('once the agent chose its results', () => {
     await draw()
     expect(names('Images')).toEqual(['1', '7', '3', '4'])
     expect([0, 1, 3].map(i => tiles()[i])).toEqual([0, 1, 3].map(i => settled[i]))
+  })
+
+  /** Every picture loaded out of sight from here on, held weakly, so what nothing else holds can go. */
+  const loads = () => {
+    const made: { src: () => string | undefined; ref: WeakRef<HTMLImageElement> }[] = []
+    const Real = Image
+    vi.stubGlobal('Image', class extends Real { constructor() { super(); const ref = new WeakRef<HTMLImageElement>(this); made.push({ ref, src: () => ref.deref()?.getAttribute('src') ?? undefined }) } })
+    return made
+  }
+  const collect = async () => {
+    setFlagsFromString('--expose-gc')
+    // A picture read in this task is kept to its end, so the collection is in the next one.
+    await new Promise<void>(next => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); next() }; c.port2.postMessage(null) })
+    ;(runInNewContext('gc') as () => void)()
+  }
+
+  test('the results loaded during the wait are held until the grid has drawn them, and then let go', async () => {
+    const made = loads()
+    await render(files, calls)
+    await render(chose(ORDER), calls)
+    expect(made).toHaveLength(4)
+    await act(async () => { decoded.splice(1).forEach(d => d()) })
+    await collect()
+    expect(made.map(m => m.ref.deref() !== undefined), 'one still to come, the others loaded').toEqual([true, true, true, true])
+    await draw()
+    expect(names('Images')).toEqual(['1', '7', '9', '4'])
+    await collect()
+    expect(made.map(m => m.ref.deref() !== undefined)).toEqual([false, false, false, false])
+  })
+
+  test('another choice during the wait loads only the results that are new to it', async () => {
+    vi.spyOn(agent, 'taskFileUrl').mockImplementation(id => `/${id}`)
+    const made = loads()
+    await render(files, calls)
+    await render(chose(ORDER), calls)
+    await render(chose([1, 7, 3, 4]), calls)
+    expect(made.map(m => m.src())).toEqual([1, 7, 9, 4, 3].map(n => `/${files[n - 1]!.fileId}`))
+    await draw()
+    expect(names('Images')).toEqual(['1', '7', '3', '4'])
+  })
+
+  test('the keyboard stays on the same control of the same picture when it moves, and goes to the first result when it left for the closed drafts', async () => {
+    const at = () => document.activeElement?.getAttribute('aria-label')
+    await render(files, calls)
+    button('Edit image 7')!.focus()
+    await render(chose(ORDER), calls)
+    await draw()
+    expect(at()).toBe('Edit image 2')
+    expect(document.activeElement!.closest('li')!.dataset.pictureFile).toBe(files[6]!.fileId)
+    await render(chose([1, 9, 4]), calls)
+    await draw()
+    expect(at()).toBe(`Enlarge ${files[0]!.name}`)
+    // One that didn't move keeps its element, and what's elsewhere on the page is left alone.
+    const first = document.activeElement
+    await render(chose([1, 4, 9]), calls)
+    await draw()
+    expect(document.activeElement).toBe(first)
+    row()!.focus()
+    await render(chose([9, 4, 1]), calls)
+    await draw()
+    expect(document.activeElement).toBe(row())
+  })
+
+  test.each([[7, 'moved into the fold'], [1, 'pushed into it without moving']])('a picture that is folded away after the choice (%i, %s) gives the keyboard to the first result', async n => {
+    // jsdom lays nothing out: what the fold's rule hides (picture-grid.css) has no boxes.
+    await render(files, calls)
+    button(`Edit image ${n}`)!.focus()
+    const order = [2, 3, 4, 5, 6, 8, n, 9]
+    await render(chose(order), calls)
+    await draw()
+    expect(names('Images')).toEqual(order.map(String))
+    expect(document.activeElement).toBe(button(`Enlarge ${files[1]!.name}`))
+  })
+
+  test('with the drafts open, the keyboard follows a picture in among them', async () => {
+    await render(files, calls)
+    await press(showAll())
+    button('Edit image 2')!.focus()
+    await render(chose(ORDER), calls)
+    await draw()
+    expect(document.activeElement).toBe(button('Edit draft 1') ?? 'no such button')
+    expect(document.activeElement!.closest('ol')!.getAttribute('aria-label')).toBe('Drafts')
+  })
+
+  test('a drafts row that was there before a choice stays as it is', async () => {
+    await render(chose(ORDER), calls)
+    await render(chose([1, 7, 3, 4]), calls)
+    await draw()
+    expect(fading()).toEqual(['3'])
   })
 
   test('an answer opened later is settled at once, with nothing fading', async () => {

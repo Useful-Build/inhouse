@@ -8,6 +8,7 @@ import { panelKindOf } from '../../state/side-panel'
 import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { FileCard, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES } from './FileChip'
+import { choiceOf } from './made-images'
 import type { Place } from './made-images'
 import { mediaChunk } from './media-chunk'
 
@@ -24,6 +25,8 @@ export function AnswerFiles({ files, places, live, phone, shownFileId, canWrite,
   onRetry: (words: string) => void
 }) {
   const [unshown, setUnshown] = useState<readonly string[]>([])
+  // An answer is here from its start, before it has any file: a choice it opened with was made before, any other is new.
+  const [before] = useState(() => choiceOf(files))
   const kept = files.filter(f => !f.deleted)
   const isMedia = (f: TurnFile) => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType)
   const hasMedia = places.length > 0 || kept.some(isMedia)
@@ -34,7 +37,7 @@ export function AnswerFiles({ files, places, live, phone, shownFileId, canWrite,
   const shown = [
     hasMedia && media && (
       <div key="media" className={cn('flex w-full flex-col gap-3', onlyDrafts && cards.length > 0 ? 'mt-3' : 'mt-1.5')}>
-        <media.OutputMedia files={files} places={places} downloads onUnshown={id => setUnshown(ids => [...ids, id])}
+        <media.OutputMedia files={files} places={places} downloads before={live ? before : undefined} onUnshown={id => setUnshown(ids => [...ids, id])}
           onEdit={canWrite ? f => { void media.attachPicture(f) } : undefined} onRetry={canWrite && !live ? onRetry : undefined} />
       </div>
     ),
