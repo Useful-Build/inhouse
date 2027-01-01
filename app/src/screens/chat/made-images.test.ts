@@ -24,6 +24,16 @@ describe('placesOf', () => {
   it('waits only while the turn runs, and a Stop leaves no empty place', () => {
     expect(said([file('a', 1)], [call('a', 3, { live: false, notMade: [{ n: 2, name: 'a-2', why: 'stopped' }] })])).toEqual(['a.1 f_a1'])
   })
+  it("one deleted from the Library has no place, live or stored, and comes back to its own; a try that failed before it doesn't come back in its stead", () => {
+    const gone = { ...file('a', 2), deleted: true as const }
+    for (const live of [true, false]) {
+      expect(said([file('a', 1), gone, file('a', 3)], [call('a', 3, { live })])).toEqual(['a.1 f_a1', 'a.3 f_a3'])
+      expect(said([file('a', 1), file('a', 2), file('a', 3)], [call('a', 3, { live })])).toEqual(['a.1 f_a1', 'a.2 f_a2', 'a.3 f_a3'])
+    }
+    // A turn whose trace is gone, and a place a later call filled.
+    expect(said([file('old', 1), { ...file('old', 2), deleted: true }], [])).toEqual(['old.1 f_old1'])
+    expect(placesOf([], [call('a', 1, { live: false, notMade: [{ n: 1, name: 'b-1', why: 'late' }] })], [{ ...file('b', 1), deleted: true }])).toEqual([])
+  })
   it("shows a call only its files tell of, and leaves the answer's other files out", () => {
     const { image: _, ...chart } = file('x', 1)
     expect(said([chart, file('old', 2)], [])).toEqual(['old.2 f_old2'])
@@ -53,6 +63,12 @@ describe('pictures made for a file of the same answer', () => {
   it("hold no place and draw no picture while the answer runs, and the answer's own pictures keep theirs", () => {
     const v = view(open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), places(A, 'a', 2, false), saved(A, file('a', 1)))
     expect(drawn(v, A)).toEqual({ files: ['f_a1'], places: ['a.1 f_a1', 'a.2 waiting'] })
+  })
+  it("stay out when that file is deleted from the Library, and aren't counted: only the file is gone from the answer", () => {
+    const stored = [file('m', 1), { ...file('m', 2), deleted: true as const }, { ...page, deleted: true as const }].map(f => ({ ...f, turnId: A }))
+    const summary = { images: [{ call: 'm', count: 2, width: 4, height: 5, notMade: [], forFile: true as const }] } as unknown as StepsSummary
+    const d = drawnOf(undefined, stored, new Map([[A, summary]]), new Set([A]))
+    expect([d.files.map(f => f.fileId), placesOf(d.files, d.calls)]).toEqual([[page.fileId], []])
   })
   it('stay out once the file is saved, whether it comes before the turn ends or after: the file is the result', () => {
     const made = [open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), saved(A, file('m', 2))]

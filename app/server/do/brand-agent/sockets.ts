@@ -30,7 +30,7 @@ import { z } from 'zod'
 import { LIVE_FRAMES_VERSION, PREPARE_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
 import { LIVE_LISTS, PERSON_LISTS } from '../../../shared/contract/keys.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
-import type { ChatEvent, ChatFrameEnvelope, LiveFrame, SocketServerMsg } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, ChatFrameEnvelope, FilesMarked, LiveFrame, SocketServerMsg } from '../../../shared/contract/runs.ts'
 import type { AgentErrorCode } from '../../../shared/contract/common.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 
@@ -443,14 +443,15 @@ export class SocketHub implements LiveNotices {
 
   /**
    * Lists changed: the shared ones to every socket, the person lists to `ownerId`'s (none when there is no owner, such
-   * as the system). Each name once; a name outside `LIVE_LISTS` is dropped.
+   * as the system). Each name once; a name outside `LIVE_LISTS` is dropped. `files`: the Library files a write deleted or
+   * restored, told with the shared lists: the Library is the whole team's.
    */
-  changed(lists: readonly LiveList[], ownerId: string | null, about?: { chatId: string; ownerId: string | null }) {
+  changed(lists: readonly LiveList[], ownerId: string | null, about?: { chatId: string; ownerId: string | null }, files?: FilesMarked) {
     const names = LIVE_LISTS.filter(l => lists.includes(l))
     const shared = names.filter(l => !PERSON_LISTS.includes(l))
     const own: LiveList[] = names.filter(l => PERSON_LISTS.includes(l))
     if (shared.length > 0) {
-      if (about === undefined || about.ownerId === null) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
+      if (about === undefined || about.ownerId === null) this.notice(this.d.sockets(), { type: 'changed', lists: shared, ...(files === undefined ? {} : { files }) })
       else {
         const mine = new Set(this.d.sockets(`m:${about.ownerId}`))
         this.notice(this.d.sockets().filter(ws => !mine.has(ws)), { type: 'changed', lists: shared, chats: [] })

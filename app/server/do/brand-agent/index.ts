@@ -8,7 +8,7 @@ import { apiError } from '../../http.ts'
 import { promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
-import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, FilesMarked, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import { ProposedRuleSchema, RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { CallImages } from '../../../shared/contract/images.ts'
@@ -597,8 +597,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return this.checkBacks().set(turnId, ask)
   }
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
-  async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {
-    this.hub.changed(lists.filter(isLiveList), ownerId)
+  async listsChanged(lists: readonly string[], ownerId: string | null, files?: FilesMarked): Promise<void> {
+    this.hub.changed(lists.filter(isLiveList), ownerId, undefined, files)
   }
   /** `POST /events/live`: a run's live frames, checked and sent to its owner's sockets in one call (core-ingest.ts). */
   async liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }> {

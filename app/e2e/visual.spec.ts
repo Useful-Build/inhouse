@@ -299,6 +299,33 @@ for (const theme of THEMES) {
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-images-ten.png`)
   })
+
+  // Three of ten prints deleted from the Library: what is left, and the line under it.
+  test(`${theme} · chat-images-deleted`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    const field = await newChat(page, theme)
+    const send = page.locator('[data-composer] [data-composer-send]')
+    await field.fill('Make ten Riviera prints')
+    await send.click()
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await expect(log).toContainText('all bold cut paper with no text.', { timeout: 30_000 })
+    await expect(log).not.toHaveAttribute('aria-busy', 'true')
+    await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Delete three of the prints from the Library')
+    await send.click()
+    await log.getByRole('button', { name: 'Delete 3 files' }).click()
+    await expect(log).toContainText('Done. I deleted 3 files from the Library.', { timeout: 30_000 })
+    await expect(log).not.toHaveAttribute('aria-busy', 'true')
+    const answer = log.locator('[data-answer]').filter({ hasText: 'all bold cut paper with no text.' })
+    await expect(answer.locator('[data-files-deleted]')).toHaveText('3 images deleted')
+    await expect(answer.locator('[data-picture="ready"]')).toHaveCount(7)
+    // The pointer leaves first: a toast under it never goes.
+    await pointerAway(page)
+    await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 30_000 })
+    await answer.locator('[data-files-deleted]').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await atRest(page)
+    // Down to just under the line: the delete's own row below says how long it took, which no two runs agree on.
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-deleted.png`, { clip: { x: 0, y: 0, width: 1440, height: 480 } })
+  })
 }
 
 // The chat's status line while a turn runs (the "Quiet line"): the dots and the words stay neutral and move, and the

@@ -185,10 +185,11 @@ describe('live notices', () => {
     await agent.whenLoaded()
     const started: { runId: string; chatId: string }[] = []
     let caughtUp = 0
-    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ }, trouble: () => undefined })
+    const marked: { ids: string[]; deleted: boolean }[] = []
+    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ }, filesMarked: f => marked.push(f), trouble: () => undefined })
     await settle()
     const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length
-    return { agent, sockets, timers, started, caughtUp: () => caughtUp, stop, count, tick: (ms: number) => { clock += ms }, ...s }
+    return { agent, sockets, timers, started, marked, caughtUp: () => caughtUp, stop, count, tick: (ms: number) => { clock += ms }, ...s }
   }
 
   test('live() keeps a socket open with no run followed, and stopping it closes the socket', async () => {
@@ -215,6 +216,19 @@ describe('live notices', () => {
     expect(t.count('/api/chats?limit=50')).toBe(chats + 1)
     expect(t.count('/api/memory')).toBe(memory)
     expect(approvals).toBe(1)
+  })
+
+  test('a notice that names the Library files deleted or restored hands them on, and reads nothing for it; one that names none hands on nothing', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    const reads = t.calls.length
+    const files = { ids: ['f_AAAAAAAAAAAAAAAAAAAAAA'], deleted: true }
+    t.sockets[0].say({ type: 'changed', lists: ['library'], files })
+    t.sockets[0].say({ type: 'changed', lists: ['library'] })
+    t.sockets[0].say({ type: 'changed', lists: ['library'], files: { ...files, deleted: false } })
+    await settle(); await settle()
+    expect(t.marked).toEqual([files, { ...files, deleted: false }])
+    expect(t.calls.slice(reads).filter(c => /^\/api\/(chats|library)/.test(c.path))).toEqual([])
   })
 
   test('a page that keeps its own copy of a list is told once per notice; the spending and a person\'s own settings are read again here', async () => {
@@ -478,7 +492,7 @@ describe('a notice while the page loads', () => {
     const sockets: FakeSocket[] = []
     const agent = new HttpAgent({ fetch, now: () => 5000, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: () => undefined })
     const loaded = agent.whenLoaded()
-    agent.live({ runStarted: () => undefined, caughtUp: () => undefined, trouble: () => undefined })
+    agent.live({ runStarted: () => undefined, caughtUp: () => undefined, filesMarked: () => undefined, trouble: () => undefined })
     await vi.waitFor(() => expect(sockets).toHaveLength(1))
     sockets[0].onopen?.()
     const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length

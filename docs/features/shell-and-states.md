@@ -171,7 +171,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             routine slot's end, each new revision of an action (its send's result included), a question asked, answered
             or expired, a connection sync that wrote, a job's bell notice) the server sends `{type:'changed', lists}`,
             list names only (an Approvals notice for one chat's card or question also names that chat, to that chat's
-            owner's sockets only; everyone else is told it names none of theirs), and the page reads each named list again
+            owner's sockets only; everyone else is told it names none of theirs; a Library delete or restore also names
+            its files, which everyone may see), and the page reads each named list again
             (twice in a row reads once more, never in parallel). Changing page reads only that page's own list: the bell, the
             open questions and the waiting actions (the sidebar's count) are held by the store, read on their notice
             (the bell also on any card's change) and after a reconnect or the window coming back, never on a page change. On Approvals' notice every open card and the list share one read of the open questions and one of

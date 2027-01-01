@@ -8,6 +8,7 @@ import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 import type { ImageChoices } from '../../../shared/image-models.ts'
+import type { FilesMarked } from '../../../shared/contract/runs.ts'
 import type { ImageRun, ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
@@ -177,6 +178,14 @@ export function withOwnParts(result: ToolResult, parts: readonly OwnPart[]): Too
   return result
 }
 export const ownPartsOf = (result: ToolResult): readonly OwnPart[] => resultParts.get(result) ?? []
+
+const resultFiles = new WeakMap<ToolResult, FilesMarked>()
+/** `result`, saying which Library files its call deleted, so an open task that shows one follows. */
+export function withMarkedFiles(result: ToolResult, files: FilesMarked): ToolResult {
+  resultFiles.set(result, files)
+  return result
+}
+export const markedFilesOf = (result: ToolResult): FilesMarked | undefined => resultFiles.get(result)
 
 /** Types a handler's call from its own schema, then widens it for the area's map. */
 export const tool = <S extends z.ZodType>(t: ToolHandler<S>): ToolHandler => t as unknown as ToolHandler

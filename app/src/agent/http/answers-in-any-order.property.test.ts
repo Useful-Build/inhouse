@@ -130,7 +130,7 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   }
 
   const stop = agent.subscribe(look)
-  const stopLive = agent.live({ runStarted: () => {}, caughtUp: () => {}, trouble: () => {} })
+  const stopLive = agent.live({ runStarted: () => {}, caughtUp: () => {}, filesMarked: () => {}, trouble: () => {} })
   // The list's own come first: the likeliest pick.
   const pages: Record<string, (id: string) => Promise<unknown> | void> = {
     ...Object.fromEntries(Object.entries(list.pages ?? {}).map(([k, f]) => [k, (id: string) => f(agent, id)])),

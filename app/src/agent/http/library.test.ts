@@ -187,6 +187,11 @@ describe('upload and download', () => {
     expect(agent.fileDownloadUrl('f_abc')).toBe('/api/library/f_abc/download')
     expect(agent.fileDownloadUrl('../x?y')).toBe('/api/library/..%2Fx%3Fy/download')
   })
+  test("an answer's own picture shows from its task's file route, which still has a version the Library's replaced", async () => {
+    const { agent } = await loaded(reads())
+    expect(agent.taskFileUrl('f_abc')).toBe('/api/files/f_abc')
+    expect(agent.taskFileUrl('../x?y')).toBe('/api/files/..%2Fx%3Fy')
+  })
   test("the preview URL is row 172's, the id kept in one segment", async () => {
     const { agent } = await loaded(reads())
     expect(agent.filePreviewUrl('f_abc')).toBe('/api/library/f_abc/preview')

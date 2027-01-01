@@ -147,7 +147,7 @@ export class ChatEngine {
     const chat = this.h.summary(base)
     this.h.seen[`chat:${id}`] = chat.rev
     const turns = new Set(page.map(m => m.turnId))
-    const files = (this.savedFiles.get(id) ?? []).filter(f => turns.has(f.turnId))
+    const files = (this.savedFiles.get(id) ?? []).filter(f => turns.has(f.turnId)).map(this.h.asKept)
     // As route 24: each stored answer carries its turn's steps summary, from the trace its steps row opens to (the
     // engine loads with the traces, mock-core.ts `loadEngine`).
     const messages = page.map(m => {
@@ -412,7 +412,7 @@ export class ChatEngine {
           trace: this.h.k.traceKey(seededFollowUp.trace), parts: seededFollowUp.parts,
           ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
-      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote))
+      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote, this.h.inLibrary(this.savedFiles.get(turn.chatId))))
     const byProduct = turn.wrote ? turn.wrote.source : turn.checkBack ? CHECK_BACK_SOURCE : turn.reply !== undefined ? 'question' : null
     let info: RunInfo = { trace: s.trace, ...(byProduct === null ? {} : { title: serverTurnTitle(byProduct) }) }
     this.h.saveRunInfo(turn.turnId, info)
@@ -502,7 +502,7 @@ export class ChatEngine {
           await writeLive(part.text)
           if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
         }
-        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.questionId, () => this.h.listFiles())); this.h.questionAsked() }
+        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.questionId, () => this.h.deletable(this.savedFiles.get(turn.chatId)))); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
       saveFiles()

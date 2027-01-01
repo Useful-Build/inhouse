@@ -55,7 +55,7 @@ async function tab() {
   }
   const sockets: FakeSocket[] = []
   const agent = new HttpAgent({ fetch, now: () => w.now, origin: '', openSocket: () => { const x = new FakeSocket(); sockets.push(x); return x }, after: fn => { fn(); return 0 } })
-  agent.live({ runStarted() {}, caughtUp() {}, trouble() {} })
+  agent.live({ runStarted() {}, caughtUp() {}, filesMarked() {}, trouble() {} })
   const library = () => s.calls.filter(c => c.method === 'GET' && c.path.startsWith('/api/library')).length
   return {
     agent, w, sockets, calls: s.calls,

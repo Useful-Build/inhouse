@@ -58,7 +58,7 @@ export const textOf = (messages: StoredMsg[]): string => messages.filter(m => m.
 /** A frame the socket sent, as the contract's envelope. */
 export interface Frame { v: number; chatId: string; runId: string; seq: number; at: unknown; event: { type: string; [k: string]: unknown } }
 type ServerMsg = { type: 'frame'; frame: Frame } | { type: 'attached'; runId: string; lastSeq: number; live: boolean } | { type: 'refused'; runId: string; code: string }
-  | { type: 'changed'; lists: string[] } | { type: 'run.started'; runId: string; chatId: string }
+  | { type: 'changed'; lists: string[]; files?: { ids: string[]; deleted: boolean } } | { type: 'run.started'; runId: string; chatId: string }
 
 /** Node's WebSocket (undici) takes a second argument with request headers, which a browser's doesn't. */
 type NodeWebSocket = new (url: string, init: { headers: Record<string, string> }) => WebSocket

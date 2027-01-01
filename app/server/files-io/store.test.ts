@@ -147,6 +147,30 @@ describe("a saved file's sheets or pages", () => {
   })
 })
 
+describe("a file in the Library's trash", () => {
+  it("stays in its answer's list, marked, until a restore; an older version isn't marked for the newer one", async () => {
+    const chatId = await newChat()
+    const save = async (path: string, body: string, nowMs: number) => {
+      const id = `f_t_${uniq()}`
+      expect(await files.reserveOutput({ id, chatId, turnId: 't_t', path, name: path.slice(8), r2Key: `files/${chatId}/${id}`, nowMs }, 20)).toBe(true)
+      const h = await sha(bytesOf(body))
+      await files.completeOutput(id, { contentType: 'image/png', bytes: body.length, sha256: h })
+      expect(await files.confirm(chatId, 't_t', path, h, nowMs)).toMatchObject({ id })
+      return id
+    }
+    const [old, now, other] = [await save('outputs/logo.png', 'one', 1), await save('outputs/logo.png', 'two', 2), await save('outputs/chart.png', 'x', 3)]
+    const shown = async () => {
+      const turns = savedOfTurnsStmt(chatId, stmt('SELECT ?', 't_t'))
+      return (await db.prepare(turns.sql).bind(...turns.params).all<TurnFileRow>()).results.map(turnFileOf).map(f => [f.fileId, f.deleted])
+    }
+    expect(await shown()).toEqual([[old, undefined], [now, undefined], [other, undefined]])
+    await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) VALUES (?, 'chat', 10, 'm_files_owner', 2)").bind(now).run()
+    expect(await shown()).toEqual([[old, undefined], [now, true], [other, undefined]])
+    await db.prepare('UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id = ?').bind(now).run()
+    expect(await shown()).toEqual([[old, undefined], [now, undefined], [other, undefined]])
+  })
+})
+
 describe('confirm after a retried PUT (one saved row, the duplicate slot freed)', () => {
   const put = async (chatId: string, turnId: string, path: string, body: string, nowMs: number) => {
     const id = `f_r_${uniq()}`

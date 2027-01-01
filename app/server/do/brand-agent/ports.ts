@@ -17,7 +17,7 @@ import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { ActiveRun, ModelCallTiming, PauseState, PlaceQueuedWhy, PlaceTry, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, FilesMarked, ModelCallTiming, PauseState, PlaceQueuedWhy, PlaceTry, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { CallImages, MadeImage } from '../../../shared/contract/images.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
@@ -564,9 +564,9 @@ export interface BrandAgentRpc {
   checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer>
   /**
    * Lists a route or a tool changed (after its 2xx or its success): the sockets' `changed` notice, the person lists to
-   * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped.
+   * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped. `files`: the Library files it deleted or restored.
    */
-  listsChanged(lists: readonly string[], ownerId: string | null): Promise<void>
+  listsChanged(lists: readonly string[], ownerId: string | null, files?: FilesMarked): Promise<void>
   /** A waiter starts (at most 3 per turn, one per action, only while the turn is live). */
   beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer>
   /** A waiter returned; `delivered` when it returned the action's final result inline. */
