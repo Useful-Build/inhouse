@@ -56,7 +56,7 @@ test('a saved picture opens above the routine sheet; Escape closes only the pict
   await expect(opener).toBeFocused()
 })
 
-test('Close on the viewer opened from the sheet closes only the viewer, and focus returns to Enlarge', async ({ fx, page }) => {
+test('Close on the viewer opened from the sheet closes only the viewer, and focus returns to Open', async ({ fx, page }) => {
   await start(page, fx)
   const sheet = await openWeeklyRun(page)
   const opener = sheet.getByRole('button', { name: 'Open refunds-by-product.svg' })
@@ -69,7 +69,7 @@ test('Close on the viewer opened from the sheet closes only the viewer, and focu
   await expect(opener).toBeFocused()
 })
 
-test('a click on the viewer scrim opened from the sheet closes only the viewer, and focus returns to Enlarge', async ({ fx, page }) => {
+test('a click on the viewer scrim opened from the sheet closes only the viewer, and focus returns to Open', async ({ fx, page }) => {
   await start(page, fx)
   const sheet = await openWeeklyRun(page)
   const opener = sheet.getByRole('button', { name: 'Open refunds-by-product.svg' })

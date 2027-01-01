@@ -15,7 +15,7 @@
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
@@ -42,6 +42,8 @@ vi.mock('../state/store-hooks', () => ({ useChanged: () => fake.changed }))
 vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('./chat/ImageWindow')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -91,13 +93,17 @@ describe('RoutineRun', () => {
   test('while the run is read only its placeholder shows, in a box of its own the report never moves', async () => {
     let answer: (p: RoutineRunChat) => void = () => {}
     fake.routineRunChat.mockImplementation(() => new Promise(r => { answer = r }))
-    await show()
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {}, onSteps: () => {} })))
+    await flush()
     const waiting = host.querySelector('[data-run-loading]')!.parentElement!
     expect(host.textContent).not.toContain('Your team can read this run.')
+    const steps = () => [...host.querySelectorAll('button')].filter(b => b.textContent!.includes('Steps'))
+    expect(steps()).toHaveLength(0)
     answer(page([said(1, 'All matched.')]))
     await flush()
     expect(report()).toEqual(['All matched.'])
     expect(waiting.isConnected).toBe(false)
+    expect(steps()).toHaveLength(1)
     expect(host.textContent).toContain('Your team can read this run.')
   })
 
@@ -276,6 +282,18 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('button[aria-label^="Edit "]')).toBeNull()
   })
 
+  test('Saved Files says "In Library" only when the Library lists one of them: it leaves drafts out', async () => {
+    const note = async (...picks: number[]) => {
+      fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Made banners.')]), files: picks.map((pick, i) => ({ ...FILE, fileId: `f_${'ABC'[i]!.repeat(22)}`, name: `${i}.png`, contentType: 'image/png', pick })) })
+      act(() => root.unmount()); root = createRoot(host)
+      act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} }))))
+      await flush()
+      return host.querySelector('#run-files')!.parentElement!.textContent
+    }
+    expect(await note(0, 0)).toBe('Saved Files')
+    expect(await note(0, 1)).toBe('Saved FilesIn Library')
+  })
+
   test.each(['before', 'after'] as const)('a file deleted while the run is first read stays gone when the read after the notice answers %s the first one', async when => {
     const reads: ((p: RoutineRunChat) => void)[] = []
     fake.routineRunChat.mockImplementation(() => new Promise(r => { reads.push(r) }))
@@ -314,6 +332,26 @@ describe('RoutineRun: files and approvals', () => {
     // The row reads no bytes of it; the viewer does, once Open asks.
     expect(row.querySelector('video')).toBeNull()
     expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open trail-shell-reel.mp4'])
+  })
+
+  test('Open on a saved video opens the player with Download, and only then is its address asked for', async () => {
+    // jsdom has neither, and the viewer measures itself with both.
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the video.')]), files: [MP4] })
+    act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    }))))
+    await flush()
+    expect(document.body.innerHTML).not.toContain(`/api/files/${MP4.fileId}`)
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Open trail-shell-reel.mp4"]')!.click())
+    await act(async () => { await vi.dynamicImportSettled() })
+    const player = document.querySelector('[role="dialog"][aria-label="Video: trail-shell-reel.mp4"]')!
+    expect(player.querySelector('video source')?.getAttribute('src')).toBe(`/api/files/${MP4.fileId}#t=0.001`)
+    expect(player.querySelector('button[aria-label="Download trail-shell-reel.mp4"]')).not.toBeNull()
   })
 
   test('a file no window shows has Download in its row instead of Open', async () => {

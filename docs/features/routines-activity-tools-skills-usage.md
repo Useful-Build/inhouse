@@ -256,7 +256,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
             routine's name, `data-run-meta` ("<when>. Finished. Took 3 min", "Stopped before it finished", "Skipped"
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
-            parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box under "In Library", one compact row each: icon, name,
+            parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box, under "In Library" unless every one is a draft, one compact row each: icon, name,
             "Excel sheet, 3 sheets, 24 KB" and one "Open"; a picture or a video opens in its own window over the sheet, with
             Download there; a document opens `data-run-preview` beside the run, the sheet widening from 560 to 960px,
             with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"

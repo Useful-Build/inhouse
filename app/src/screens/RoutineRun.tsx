@@ -254,7 +254,8 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
               <section aria-labelledby="run-files" className="mt-7">
                 <div className="flex items-baseline gap-3">
                   <h3 id="run-files" className="flex-1 text-sm font-medium text-muted-foreground">Saved Files</h3>
-                  <span className="text-sm text-muted-foreground">In Library</span>
+                  {/* The Library leaves drafts out (`pick` 0), so files that are all drafts aren't in it. */}
+                  {files.some(f => f.pick !== 0) && <span className="text-sm text-muted-foreground">In Library</span>}
                 </div>
                 {files.length > 0 && (
                   <ul className="m-0 mt-2 list-none rounded-2xl bg-card px-4 py-1 shadow-card">
@@ -275,11 +276,11 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
         )}
       </div>
 
+      {/* Steps and the note are held until the report's height is known, or they would jump as it lands. */}
       <div className="mt-6 flex flex-wrap gap-2">
         {quote && <Button size="lg" className={tap} onClick={() => onAsk(quote)}><Icon name="chat_bubble" size={17} />Ask about this</Button>}
-        {onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
+        {page !== undefined && onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
       </div>
-      {/* Held until the report's height is known, or it would jump as the report lands. */}
       {page !== undefined && <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>}
     </>
   )
