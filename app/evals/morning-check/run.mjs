@@ -5,7 +5,7 @@
 //   node evals/morning-check/run.mjs --persist-dir <the test build's --persist-to dir> --base-url <the product Worker's origin> \
 //     --out-dir evals/morning-check/results --sha <git sha> --issuer-key-file <the test issuer's private JWK> --aud <the brand app's Access aud> \
 //     --restart-cmd 'npx wrangler dev -c wrangler.test.jsonc -c {hubConfig} --persist-to <dir> ...' \
-//     [--cases late-orders,clean-empty] [--model claude-sonnet-5-6] [--timeout-min 20] [--settle-min 2]
+//     [--cases late-orders,clean-empty] [--model claude-opus-5-6] [--timeout-min 20] [--settle-min 2]
 //
 // `{hubConfig}` in --restart-cmd is required: the path of a per-case copy of wrangler.hub.test.jsonc (written next to it, so its
 // relative paths hold, and removed at the end) whose `vars.SHOPIFY_SHOP` is the case's shop. A config `vars` value is the only
@@ -75,6 +75,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { EVAL_MODEL } from '../model.ts'
 import { META, REMOTE_TOOL_META } from './expected.ts'
 import { Build, DEFAULT_SHOP_PATTERN, shopShownBy } from './restart.ts'
 import { commandFor, hubConfigFor } from './hubconfig.ts'
@@ -91,7 +92,7 @@ import { SEED_PEOPLE } from '../../server/seed/brand.ts'
 const { values: a } = parseArgs({
   options: {
     'persist-dir': { type: 'string' }, 'base-url': { type: 'string' }, 'out-dir': { type: 'string' }, sha: { type: 'string' }, cases: { type: 'string' },
-    model: { type: 'string', default: 'claude-sonnet-5-6' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
+    model: { type: 'string', default: EVAL_MODEL }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
     'shop-pattern': { type: 'string' }, 'restart-wait-sec': { type: 'string' }, target: { type: 'string' }, 'model-setting': { type: 'string' }, budget: { type: 'string' },
     'issuer-key-file': { type: 'string' }, aud: { type: 'string' }, sub: { type: 'string', default: SEED_PEOPLE.admin.subject }, email: { type: 'string', default: SEED_PEOPLE.admin.email },
     set: { type: 'string', default: 'store' },

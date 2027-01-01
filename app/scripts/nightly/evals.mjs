@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { EVAL_EFFORT, EVAL_MODEL } from '../../evals/model.ts'
 import { decide } from './decide.mjs'
 
 const appDir = path.resolve(import.meta.dirname, '../..')
@@ -30,7 +31,7 @@ if (!reportPath) {
     process.exit(2)
   }
   const out = path.resolve(v.out ?? path.join(appDir, 'evals/results', `${new Date().toISOString().slice(0, 10)}-nightly`))
-  const run = spawnSync(process.execPath, ['evals/run.ts', '--target', 'product', '--paid', '--budget', v['max-usd'], '--reps', v.reps, '--cases', v.cases, '--concurrency', v.concurrency, '--out', out], { cwd: appDir, stdio: 'inherit' })
+  const run = spawnSync(process.execPath, ['evals/run.ts', '--target', 'product', '--paid', '--model', EVAL_MODEL, '--effort', EVAL_EFFORT, '--budget', v['max-usd'], '--reps', v.reps, '--cases', v.cases, '--concurrency', v.concurrency, '--out', out], { cwd: appDir, stdio: 'inherit' })
   if (run.status !== 0) {
     console.error(`the harness exited ${run.status}`)
     process.exit(1)

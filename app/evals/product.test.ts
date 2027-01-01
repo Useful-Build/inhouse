@@ -196,7 +196,7 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
       return n < (s.stopsBeforeEnded ?? 0) ? json({}) : json({ error: { code: 'conflict', reason: 'turn_ended' } }, 409)
     }
     if (url.pathname === '/api/questions' && method === 'GET') return json({ items: s.questions ?? [] })
-    if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
+    if (url.pathname === '/api/models') return json({ default: 'opus', modes: [{ id: 'opus' }, { id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
     if (url.pathname === '/api/settings/brand' && method === 'GET') return json({ items: [...(s.checkOff ? [{ key: 't:check_off', ...s.checkOff }] : []), ...(s.vectorOn ? [{ key: 'im:vector:on', ...s.vectorOn }] : [])] })
     if (url.pathname === '/api/settings/brand/t%3Acheck_off' && method === 'PUT') {
@@ -476,7 +476,7 @@ describe('a chat through the product', () => {
     const turn = srv.s.sent.find((x) => x.path.endsWith('/turns'))!
     // Route 29 as the case person (current), not the brand's fixed one.
     expect(turn.token).toBe('tok-eval-7-1-r01-r1')
-    expect(turn.body).toMatchObject({ text: 'How long does Norda take?', model: 'sonnet' })
+    expect(turn.body).toMatchObject({ text: 'How long does Norda take?', model: 'opus' })
     expect(turn.body.clientTurnKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
     expect(srv.s.sent.filter((x) => x.path.includes('/chats') && x.method === 'GET').length).toBeGreaterThanOrEqual(2) // it waited
     expect(target.spentUsd!()).toBeCloseTo(0.035, 12)
