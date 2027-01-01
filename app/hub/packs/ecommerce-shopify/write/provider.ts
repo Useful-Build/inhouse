@@ -108,6 +108,25 @@ async function withDeadline<T>(ms: number, onDeadline: () => T, fn: (signal: Abo
 /** Definite pre-execution GraphQL error codes where Shopify rejected the request before mutating. */
 const DEFINITE_GQL_REFUSALS = new Set(['ACCESS_DENIED', 'BAD_REQUEST', 'INVALID', 'GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_PARSE_FAILED'])
 
+/**
+ * Of those, the codes by which Shopify refuses what was asked. A missing permission isn't one, and neither is a document
+ * that doesn't parse or validate: that is our own broken query, and says nothing of the order.
+ */
+const QUERY_REFUSALS = new Set(['BAD_REQUEST', 'INVALID'])
+
+const PATHS_MAX = 3
+const PATH_MAX_CHARS = 120
+/**
+ * Where in our own document Shopify's errors point ("order.suggestedRefund"), for the log. A part is kept only when it's
+ * a name this document's text holds or a small list index; anything else reads `_`, so no id or value can ride in on one.
+ */
+function errorPaths(query: string, errors: readonly { path?: unknown }[]): string[] {
+  const names = new Set(query.match(/[A-Za-z_][A-Za-z0-9_]*/g))
+  const part = (p: unknown) => ((typeof p === 'string' && names.has(p)) || (typeof p === 'number' && Number.isInteger(p) && p >= 0 && p < 1000) ? String(p) : '_')
+  const paths = errors.flatMap(e => (Array.isArray(e?.path) && e.path.length > 0 ? [e.path.map(part).join('.').slice(0, PATH_MAX_CHARS)] : []))
+  return [...new Set(paths)].slice(0, PATHS_MAX)
+}
+
 /** One mutation document: its text and its variables (built by an operation in `ops/`, never from upstream text). */
 export type MutationDoc = { query: string; variables: Record<string, unknown>; optionalRoot?: never }
 
@@ -118,8 +137,12 @@ export type MutationDoc = { query: string; variables: Record<string, unknown>; o
  */
 export type LookupDoc = MutationDoc | { query: `query ${string}`; variables: Record<string, unknown>; optionalRoot: string }
 
-/** The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult and the detail it was made with (`why`). */
-export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult; why?: string }
+/**
+ * The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult and the detail
+ * it was made with (`why`). `refusedQuery`: Shopify refused what was asked (`QUERY_REFUSALS`), even beside part of its data.
+ * Only for a lookup, where nothing can have gone out: a mutation goes by `result` alone. `paths`: where its errors point.
+ */
+export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult; why?: string; refusedQuery?: boolean; paths?: string[] }
 
 /**
  * A throttled answer's wait, from Shopify's cost extension: the points the request asked for beyond what's available now,
@@ -242,8 +265,9 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
       return fail('rate_limited', none ? 'no' : 'unknown', undefined, none ? throttleWaitMs(body.extensions) : undefined)
     }
     const named = [...new Set(codes)].slice(0, 10)
-    if (noMutationResult && allCoded && codes.every(c => DEFINITE_GQL_REFUSALS.has(c))) return fail('upstream_rejected', 'no', named.join(','))
-    return fail('upstream_unavailable', 'unknown', [...named, ...(allCoded ? [] : ['uncoded'])].join(','))
+    const seen = { refusedQuery: allCoded && codes.every(c => QUERY_REFUSALS.has(c)), paths: errorPaths(doc.query, errors) }
+    if (noMutationResult && allCoded && codes.every(c => DEFINITE_GQL_REFUSALS.has(c))) return { ...fail('upstream_rejected', 'no', named.join(',')), ...seen }
+    return { ...fail('upstream_unavailable', 'unknown', [...named, ...(allCoded ? [] : ['uncoded'])].join(',')), ...seen }
   }
 
   if (typeof body.data !== 'object' || body.data === null || Array.isArray(body.data)) return fail('upstream_unavailable', 'unknown', 'no_data')

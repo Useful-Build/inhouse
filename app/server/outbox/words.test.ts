@@ -185,6 +185,8 @@ describe('failedText', () => {
     ['restocked_by_return', 'It didn’t go out. A return on this order already put units of one of these items back in stock. Restocking the item with this refund may add them a second time.', 'without a restock'],
     ['returns_uncounted', 'It didn’t go out. Inhouse can’t read all of this order’s returns, so it can’t tell whether these units are back in stock already. Most likely, Inhouse’s write app doesn’t have the read_returns permission, which an Admin can add in Shopify.', 'without a restock'],
     ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],
+    ['return_processed', 'It didn’t go out. A return with one of these items was already processed, and Inhouse can’t pay back a processed return yet. If the customer is still owed money, refund it in Shopify.', 'with or without a restock'],
+    ['refund_refused', 'It didn’t go out. Shopify wouldn’t work out this refund. Check the order in Shopify and refund it there.', 'don’t propose this refund again'],
   ])('a refund the hub refuses as %s says why on its card, and tells the agent what to do next', (why, card, next) => {
     const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${why}` }, sent: 'no' } })
     if (refused.kind !== 'failed') throw new Error(refused.kind)

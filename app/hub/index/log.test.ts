@@ -17,4 +17,10 @@ describe('log', () => {
     expect(line).not.toContain(CANARY)
     expect(JSON.parse(line)).toEqual({ event: 'hub_internal', code: 'internal' })
   })
+
+  it('a refused lookup keeps the path of our own field, and not the error beside it', () => {
+    const out = vi.spyOn(console, 'log').mockImplementation(() => {})
+    log('hub_lookup_refused', { path: 'order.suggestedRefund', message: CANARY, errors: [CANARY] } as unknown as LogFields)
+    expect(JSON.parse(out.mock.calls[0]![0] as string)).toEqual({ event: 'hub_lookup_refused', path: 'order.suggestedRefund' })
+  })
 })

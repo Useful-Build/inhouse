@@ -6,7 +6,7 @@
 // - a write app without `read_customers` or `read_products` sends a query Shopify would refuse, or loses the totals;
 // - a refund's amount is checked only after a person approved it, or its lines come without their names;
 // - a read changes the store or counts as a write; a failed read answers part of a list.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, CardFactsRequest, HubResult, RefundAsk } from '../../../index/contract'
 import { CARD_FACTS_CAPS } from '../../../index/contract'
 import { CardFactsSchema, hubResultSchema } from '../../../index/schemas'
@@ -16,6 +16,8 @@ import { decideRefund, refundFacts } from './ops/refund-create'
 import { SHOPIFY_WRITE_ACCOUNT } from './provider'
 import { writeAccountStatus, writeConfig, writeCore } from './testing/kit'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../../../test/upstreams/shopify/write/server'
+
+afterEach(() => vi.restoreAllMocks())
 
 const ORDER = (n: number) => `gid://shopify/Order/${n}`
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
@@ -212,6 +214,51 @@ describe('a refund about to be asked for', () => {
       args: { ...ask({ lines: [{ lineItemId: LINE(90011), quantity: 2 }], amount: { minor: 2490, currency: 'USD' } }), notifyCustomer: false }, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
     })
     expect(sent).toEqual({ ok: true, value: { ref: `refund 5001 on order 9001: 24.90 USD${said}` } })
+  })
+
+  it('a lookup Shopify refuses says so before anyone is asked, and names a processed return only when one holds the item', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const w = world()
+    const inner = w.fake.fetch
+    w.fake.fetch = async q => {
+      const isLookup = (await q.clone().text()).includes('query RefundSuggestion')
+      const r = await inner(q)
+      if (!isLookup) return r
+      const body = await r.json() as { data: { order: Record<string, unknown> } }
+      body.data.order.suggestedRefund = null
+      return Response.json({ ...body, errors: [{ message: 'x', path: ['order', 'suggestedRefund'], extensions: { code: 'BAD_REQUEST' } }] }, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+    }
+    const nothing = { suggestedMinor: null, lines: [{ id: LINE(90011), found: false }], payments: [] }
+    expect(await refundOf(w)).toEqual({ problem: 'refund_refused', ...nothing })
+    Object.assign(w.fake.returns.find(x => x.orderId === ORDER(9001))!.lines[0]!, { processed: 2, disposed: 2 })
+    for (const restock of [false, true]) expect(await refundOf(w, { restock })).toEqual({ problem: 'return_processed', ...nothing })
+    expect(vi.mocked(console.log).mock.calls.map(c => JSON.parse(c[0] as string) as Record<string, unknown>).filter(l => l.event === 'hub_lookup_refused').map(l => [l.tool, l.path]))
+      .toEqual(Array.from({ length: 3 }, () => ['card_facts', 'order.suggestedRefund']))
+    expect(w.fake.documentErrors).toEqual([])
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('a refused lookup that names no field is still logged once, and one of our own queries Shopify can\'t read is no refusal of the refund', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const w = world()
+    const inner = w.fake.fetch
+    let error: Record<string, unknown> = {}
+    w.fake.fetch = async q => {
+      const isLookup = (await q.clone().text()).includes('query RefundSuggestion')
+      const r = await inner(q)
+      if (!isLookup) return r
+      const body = await r.json() as { data: { order: Record<string, unknown> } }
+      body.data.order.suggestedRefund = null
+      return Response.json({ ...body, errors: [{ message: 'x', ...error }] }, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+    }
+    const logged = () => vi.mocked(console.log).mock.calls.map(c => JSON.parse(c[0] as string) as Record<string, unknown>).filter(l => l.event === 'hub_lookup_refused')
+    error = { extensions: { code: 'BAD_REQUEST' } }
+    expect(await refundOf(w)).toMatchObject({ problem: 'refund_refused' })
+    expect(logged()).toEqual([{ event: 'hub_lookup_refused', accountId: SHOPIFY_WRITE_ACCOUNT, tool: 'card_facts', step: 'BAD_REQUEST' }])
+    vi.mocked(console.log).mockClear()
+    error = { extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }
+    expect(await refundOf(w)).toBeUndefined()
+    expect(logged()).toEqual([])
   })
 
   it('a payment that does not say whether it is manual is never taken for one that is not', () => {

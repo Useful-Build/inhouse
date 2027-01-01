@@ -12,7 +12,7 @@ import { fakeOrderCancel, fakeOrderCancelState } from './order-cancel.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
-import { fakeOrderReturnLines, fakeOrderReturns, fakeReturnApprove, fakeReturnDecline, fakeReturnProcess } from './returns.js'
+import { fakeOrderReturnLines, fakeOrderReturns, fakeProcessedReturnLines, fakeReturnApprove, fakeReturnDecline, fakeReturnProcess } from './returns.js'
 import { fakeOrderTagAdd, fakeOrderTagRemove } from './tags.js'
 import type { FakeWriteOp } from './types.js'
 
@@ -55,6 +55,7 @@ const OPS = [
   fakeReturnDecline,
   fakeOrderReturnLines, // a query
   fakeReturnProcess,
+  fakeProcessedReturnLines, // a query
   fakeOrderShipping, // a query
   fakeFulfillmentCreate,
   fakeOrderShipments, // a query

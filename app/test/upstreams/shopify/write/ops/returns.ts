@@ -69,6 +69,23 @@ export const fakeOrderReturnLines: FakeWriteOp<'shopify.order.return_lines'> = {
   }),
 }
 
+export const fakeProcessedReturnLines: FakeWriteOp<'shopify.order.processed_return_lines'> = {
+  key: 'shopify.order.processed_return_lines',
+  kind: 'query',
+  name: 'ProcessedReturnLines',
+  document: () => `query ProcessedReturnLines($id: ID!, $returns: Int!, $lines: Int!) {
+    order(id: $id) { returns(first: $returns) { nodes { returnLineItems(first: $lines) { nodes { ... on ReturnLineItem { processedQuantity fulfillmentLineItem { lineItem { id } } } } } } } }
+  }`,
+  root: 'order',
+  cost: () => 250,
+  needs: 'read_returns',
+  run: (fake, v) => ({
+    order: known(fake, v.id) ? { returns: { nodes: fake.returns.filter(r => r.orderId === v.id).map(r => ({
+      returnLineItems: { nodes: r.lines.map(l => ({ processedQuantity: l.processed, fulfillmentLineItem: { lineItem: { id: orderLineOf(l) } } })) },
+    })) } } : null,
+  }),
+}
+
 /** An answer to a return request: only a REQUESTED return takes one (Shopify's INVALID_STATE otherwise). */
 function requestOp<K extends string>(key: K, name: string, field: string, inputType: string, allowed: string, to: FakeReturn['status']): FakeWriteOp<K> {
   return {

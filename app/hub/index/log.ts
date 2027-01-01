@@ -18,6 +18,7 @@ export type LogEvent =
   | 'hub_codemode'
   | 'hub_delivery'
   | 'hub_connection_list'
+  | 'hub_lookup_refused'
 
 export type LogFields = {
   accountId?: string
@@ -40,6 +41,8 @@ export type LogFields = {
   outcome?: string
   /** Where a write's lookup failed (errors.ts `lookupError`): fixed words and GraphQL error codes only. */
   step?: string
+  /** Which field of our own query an upstream refused (provider.ts `errorPaths`): names from that query's text and list indexes only. */
+  path?: string
   /** Whether this code_run had its isolate loaded for it (true) or reused a warm one (false). */
   cold?: boolean
   /** How many connections one list asked. */
@@ -74,6 +77,7 @@ const ALLOWED: readonly (keyof LogFields)[] = [
   'bytes',
   'outcome',
   'step',
+  'path',
   'cold',
   'connections',
   'channelHash',

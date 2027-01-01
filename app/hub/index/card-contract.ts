@@ -89,9 +89,10 @@ export type CardLineFacts =
  * `transactions`: no payment to refund it to. `restock_part_fulfilled`: a line to restock has shipped and unshipped units.
  * `shipping_changed`: a line to restock isn't as its `restockAs` says (it shipped since, or hasn't yet).
  * `restocked_by_return`: a return already put units of a line to restock back. `returns_uncounted`: the order's returns
- * can't all be read, so one may have.
+ * can't all be read, so one may have. `return_processed`: Shopify wouldn't work the refund out, and a processed return
+ * holds one of its lines. `refund_refused`: Shopify wouldn't work it out, and nothing more is known.
  */
-export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed' | 'restocked_by_return' | 'returns_uncounted'
+export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed' | 'restocked_by_return' | 'returns_uncounted' | 'return_processed' | 'refund_refused'
 
 /**
  * One of the order's payments a refund goes back to: its name as Shopify shows it and how much of the refund it takes.
