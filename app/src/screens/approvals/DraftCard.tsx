@@ -40,7 +40,7 @@ export function DraftCard({ id, hints, onReview, onEdit }: { id: string; hints: 
     { kind: 'answer', choice: 'deny', label: "Don't send", primary: false, key: 'deny' },
   ]
   // Everything it sends, in the order the draft has it: on a computer the card shows three rows at most, the panel all of them.
-  const rows: FrameRow[] = [...dv.lines, ...(dv.body ? [[dv.bodyLabel, dv.body] as const] : [])].map(([label, value]) => (label === null ? { kind: 'line', text: value } : { kind: 'input', label, short: label, value }))
+  const rows: FrameRow[] = [...dv.lines, ...(dv.body ? [[dv.bodyLabel, dv.body] as const] : [])].map(([label, value]) => (label === null ? { kind: 'line', text: value } : { kind: 'input', label, short: label, value, wide: true }))
   // What can't be taken back is read whole before the yes, in the panel.
   const viaPanel = framed && hides && !p.draft.rev
   const press = (place: 'card' | 'sheet') => (a: Answer, e: MouseEvent<HTMLButtonElement>) => {

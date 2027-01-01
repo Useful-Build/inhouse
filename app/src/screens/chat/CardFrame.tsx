@@ -59,7 +59,7 @@ function useFit(most: number, key: string) {
 
 const ROW = 'flex max-h-20 shrink grow basis-10 items-center gap-3.5 border-t border-divider py-1.5 text-approval-row leading-snug text-foreground-2 first:border-t-0'
 /** A row's shell, for a caller that draws its own (a group's requests). `whole`: in the panel, where nothing is clamped. */
-export const frameRow = (whole: boolean) => cn(ROW, whole && 'max-h-none min-h-10.5 py-2.5')
+export const frameRow = (whole: boolean) => cn(ROW, whole && 'max-h-none min-h-10.5 items-baseline py-2.5')
 
 /** One row. On the card its text stops at three lines; in the panel (`whole`) it never does. `columns`: a table's, under its heads. */
 export function FrameLine({ row, whole = false, columns = false }: { row: FrameRow; whole?: boolean; columns?: boolean }) {
@@ -68,7 +68,7 @@ export function FrameLine({ row, whole = false, columns = false }: { row: FrameR
   if (row.kind === 'line') return <li className={frameRow(whole)} data-row><span className={cn(text, 'whitespace-pre-line')} {...clamp}>{row.text}</span></li>
   if (row.kind === 'input') return (
     <li className={frameRow(whole)} data-row data-arg data-spend-row={row.spend && row.label}>
-      <span className={cn('w-28 flex-none text-approval-meta text-muted-foreground wrap-anywhere', !whole && 'line-clamp-3', row.rawLabel && (whole || row.short === row.label) && 'font-mono text-xs')} {...clamp} data-arg-label>{whole ? row.label : row.short}</span>
+      <span className={cn(row.wide ? 'w-44' : 'w-28', 'flex-none text-approval-meta text-muted-foreground wrap-anywhere', !whole && 'line-clamp-3', row.rawLabel && (whole || row.short === row.label) && 'font-mono text-xs')} {...clamp} data-arg-label>{whole ? row.label : row.short}</span>
       <span className={cn(text, 'whitespace-pre-wrap', row.rawValue && 'font-mono text-xs')} {...clamp} data-arg-value>{row.value}</span>
     </li>
   )
@@ -137,7 +137,7 @@ export function FrameBody({ title, fit: key, total, rows, head, message = null, 
               </>
             ) : <strong className="text-2xl leading-tight font-semibold tracking-approval-title wrap-anywhere">{fact.text}</strong>}
           </div>
-        ) : <ul className="m-0 flex grow list-none flex-col p-0" data-card-rows>{rows.slice(0, take)}</ul>}
+        ) : <ul className="m-0 flex min-h-0 grow list-none flex-col p-0" data-card-rows>{rows.slice(0, take)}</ul>}
       </div>
       {notes}
       {(hides || risk !== null) && (

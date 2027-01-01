@@ -71,6 +71,8 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
   // Four answers, or a group's three with their keys on them, can be wider than their card or the side sheet, so No wraps alone.
   // Their type and quiet padding step down together (the connected tool's longer label and a sheet's footer included).
   const tight = answers.length >= 4 || (hints && long)
+  // A card of Approvals' one height is wide enough for more of it, until the keys are drawn too.
+  const roomy = tight && snug && !hints
   const keys = answers.map(a => a.key)
   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null
@@ -97,7 +99,7 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
                 a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer',
-                tight && 'gap-1 px-1 text-sm', tight && a.primary && 'px-2', tap)}
+                tight && 'gap-1 px-1 text-sm', tight && a.primary && 'px-2', roomy && (a.primary ? 'px-3' : 'px-2.25'), tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}

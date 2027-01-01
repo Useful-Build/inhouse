@@ -15,10 +15,11 @@ export const FRAME_ROWS = 3
 /**
  * One row: a record with its facts, an input beside its name, or a line of the server's words. `short`: the input's plain
  * name, for the card; the panel says `label`, every name that leads to it. `rawLabel`, `rawValue`: shown as the tool wrote them.
+ * `wide`: a label that is a product's name, not a field's.
  */
 export type FrameRow =
   | { kind: 'record'; view: RowView }
-  | { kind: 'input'; label: string; short: string; value: string; rawLabel?: boolean; rawValue?: boolean; spend?: true }
+  | { kind: 'input'; label: string; short: string; value: string; rawLabel?: boolean; rawValue?: boolean; spend?: true; wide?: true }
   | { kind: 'line'; text: string }
 
 /** Every row of a single action, in the server's order: a spend's own, the store's facts, then the card's inputs or lines. */
