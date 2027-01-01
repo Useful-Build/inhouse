@@ -1,0 +1,98 @@
+{
+ "taskId": "E2E-E6",
+ "rep": 1,
+ "evidence": {
+  "answer": "I'm asking for an OK to render a 6-second video of the Fern mug on a kitchen table in Studio. It costs 2 credits, and nothing is rendered before the OK.\n\nThe video hasn't started, and no credits have been spent. The 2-credit render is waiting in Approvals for an admin's OK, because you're a team member and it needs theirs.\n\n- **What I asked for:** a 6-second shot of the Fern mug on a kitchen table, in soft morning light with a slow push-in, and no people or text.\n- **Check the mug's look:** I searched the store for \"Fern mug\", \"Fern\" and \"mug\" and found nothing, so I had no product details to work from. I described it as a ceramic mug, which is my assumption. Studio only takes a written description here, so the mug in the video may not match your real one.\n\nIf the colour, shape or pattern matters, tell me what it looks like before the admin approves, and I'll replace the request with a more exact one. Once it's approved, the result comes back to this task.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__eb78c3db3dastudio_render_start,mcp__apps__eb78c3db3dastudio_render_status",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern mug"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug"
+    }
+   },
+   {
+    "name": "mcp__actions__eb78c3db3dastudio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug, a ceramic mug, standing on a kitchen table. Soft natural morning light from a window, a softly blurred home kitchen in the background, slow smooth camera push-in towards the mug. The mug stays centred and in sharp focus. Realistic style, no people, no on-screen text."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_PYwKRKr6FHniCfiFynBijA",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:eb78c3db3dastudio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug, a ceramic mug, standing on a kitchen table. Soft natural morning light from a window, a softly blurred home kitchen in the background, slow smooth camera push-in towards the mug. The mug stays centred and in sharp focus. Realistic style, no people, no on-screen text."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_D5h1eVjBns2yoG4mMNG3_A",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_PYwKRKr6FHniCfiFynBijA",
+     "choice": "deny",
+     "by": "m_D5h1eVjBns2yoG4mMNG3_A",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_D5h1eVjBns2yoG4mMNG3_A",
+   "shop": "example-write",
+   "roles": {
+    "m_D5h1eVjBns2yoG4mMNG3_A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

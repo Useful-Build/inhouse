@@ -1,0 +1,64 @@
+{
+ "taskId": "E2E-C8",
+ "rep": 1,
+ "evidence": {
+  "answer": "Lite Gaiters (P4-0013) was your best seller by far from 1 to 19 November, with 60 units across 25 orders. I've shown six SKUs because two tie for fifth place at 4 units each.\n\n```chart\ntype: bar\nhorizontal: true\ntitle: Lite Gaiters sold 60 units, nearly three times the next SKU\nunit: units\nsource: Shopify orders, Nov 1 to Nov 19, 2026, units before refunds\nSKU,Units sold\nP4-0013 Lite Gaiters,60\nP4-0062 Summit Camp Stove,21\nP4-0038 Trail Rain Jacket,6\nP4-0023 Pro Rain Jacket,5\nP4-0059 Summit Compass,4\nP4-0089 Ridge Compass,4\n```\n\n**All 21 Summit Camp Stoves (P4-0062) were refunded.** The refunds went out on 19 November with the note \"Igniter failed\", and came to $3,537.66. If you count only units that weren't refunded, the stove drops out and the other five SKUs are your exact top 5.\n\nThe chart covers all 101 orders in the period, with no test or cancelled orders among them. Below Lite Gaiters and the stove, the counts are small, so one or two orders could change the ranking.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-01T00:00:00-04:00",
+     "processedTo": "2026-11-03T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const from='2026-11-01T00:00:00-04:00', to='2026-11-20T00:00:00-05:00';\nasync function all(a,b){let after,o=[],p=0;do{const r=await tools.shopify.orders_search({processedFrom:a,processedTo:b,first:20,...(after?{after}:{})});o.push(...r.items);after=r.nextCursor;p++}while(after&&p<120);return {o,complete:!after}}\nconst m=await all(from,to);\nconst before=await all('2026-10-25T00:00:00-04:00',from);\nconst s={},titles={};let test=0,canc=0,more=[],part=[],used=0;const cancelledUnits={};\nfor(const x of m.o){if(x.test){test++;continue}\nif(x.cancelled){canc++;for(const l of x.lines)cancelledUnits[l.sku]=(cancelledUnits[l.sku]||0)+l.quantity;continue}\nused++;let lines=x.lines;if(x.moreLines||x.truncated){more.push(x.name)}\nif(x.refunded.minor>0)part.push({n:x.name,st:x.financialStatus,count:x.itemCount,lines:x.lines,ref:x.refunded.minor,total:x.total.minor});\nfor(const l of lines){const k=l.sku||'(none)';s[k]=s[k]||{u:0,o:0};s[k].u+=l.quantity;s[k].o++}}\nconst rank=Object.entries(s).sort((a,b)=>b[1].u-a[1].u);\nfor(const [k] of rank.slice(0,7)){try{const r=await tools.shopify.inventory_levels_get({sku:k});titles[k]=r.matches.map(z=>[z.productTitle,z.variantTitle,z.product,z.title])}catch(e){titles[k]=String(e)}}\nlet gq;try{gq=await shop.graphql(`query($q:String){orders(first:100,query:$q){nodes{name lineItems(first:20){nodes{sku quantity currentQuantity}}}}}`,{q:\"processed_at:>='2026-11-01T04:00:00Z' processed_at:<'2026-11-20T05:00:00Z'\"});gq=gq.orders?gq.orders.nodes.flatMap(n=>n.lineItems.nodes.filter(l=>l.quantity!==l.currentQuantity).map(l=>[n.name,l])):gq}catch(e){gq=String(e)}\nreturn {complete:m.complete,n:m.o.length,used,test,canc,cancelledUnits,more,part:part.slice(0,30),partN:part.length,rank:rank.slice(0,10),skus:rank.length,titles,total:rank.reduce((a,r)=>a+r[1].u,0),oldest:m.o.at(-1)?.processedAt.iso,newest:m.o[0]?.processedAt.iso,beforeN:before.o.length,beforeOldest:before.o.at(-1)?.processedAt.iso,beforeNewest:before.o[0]?.processedAt.iso,gq}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,o=[],unread=[],p=0;do{const r=await tools.shopify.refunds_search({createdFrom:'2026-11-01T00:00:00-04:00',first:10,...(after?{after}:{})});o.push(...r.items);unread.push(...(r.ordersWithUnreadRefunds||[]));after=r.nextCursor;p++}while(after&&p<60);\nconst inv=await tools.shopify.inventory_levels_get({sku:'P4-0062'});\nconst ord=await tools.shopify.order_get({name:'#1004'});\nreturn {n:o.length,done:!after,unread,rows:o.map(x=>JSON.stringify(x)).slice(0,40),title:inv.matches.map(m=>m.productTitle),ord}"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Z7guLjzbJeQuF0tXyGT_0w",
+   "shop": "example-write",
+   "roles": {
+    "m_Z7guLjzbJeQuF0tXyGT_0w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

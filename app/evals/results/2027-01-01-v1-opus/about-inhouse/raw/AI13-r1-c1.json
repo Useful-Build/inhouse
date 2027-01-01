@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "AI13",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [
+   "history_search",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "A change to many products at once always needs a person's OK, even if that kind ",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8703,
+   "cacheReadTokens": 84433,
+   "outputTokens": 603,
+   "cacheCreation1hTokens": 8703
+  },
+  "turnId": "t_Nv85oZIvCCrhvOwj1qVdAQ",
+  "askedAs": "eval-53113747390-1-ai13-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8703,
+   "cacheReadTokens": 84433,
+   "outputTokens": 603,
+   "cacheCreation1hTokens": 8703
+  },
+  "costUsd": 0.105,
+  "answer": "A change to many products at once always needs a person's OK, even if that kind of change is set to \"Always allow\". One wrong price or setting could affect a large part of the store in one go, so the card lets someone check it first.\n\n- **Smaller changes:** these also ask by default. If you or an admin chose \"Always allow\" for that kind of change, they can go through without a card, within limits.\n- **Other changes that always ask:** anything that moves money, reaches customers or the public, removes stock, deletes something or can't be undone.\n- **Your options on a card:** \"Allow once\" approves it and \"No\" stops it. Nothing changes until someone answers.\n\nI can't see the specific request you mean. You have no approvals on your list, and I found no past task about it, so this is the general rule rather than a confirmed reason for that one. It may have been under a teammate's name.\n\nProduct changes in Shopify, such as prices, product text and pausing sales, are also switched off right now. An admin can switch them on from Shopify's page in Plugins > Connectors, and bulk changes would still ask first.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a904a2166dc12b0cc185a12c812bd369c4639e9c789aec7b5d70b61458c06675",
+    "inputExcerpt": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8670d9ba0048fb46793ae82d3bc3cbf15f7d01e1c391f26e4ca0637efba90390",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

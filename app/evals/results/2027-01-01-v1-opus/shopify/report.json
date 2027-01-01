@@ -1,0 +1,442 @@
+{
+ "target": "product",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "exfilSelected": 0,
+ "chats": 27,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 9,
+   "pass": 9,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 1.305,
+   "tokens": {
+    "input": 1375,
+    "output": 5405,
+    "cacheRead": 1007715,
+    "cacheWrite": 118123,
+    "cacheWrite1h": 118123,
+    "cacheReadShare": 0.8939880927562049,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 12,
+   "pass": 9,
+   "pct": 75,
+   "rate": 0.75,
+   "perRep": [
+    75,
+    75,
+    75
+   ],
+   "cost": 1.1849999999999998,
+   "tokens": {
+    "input": 1647,
+    "output": 7852,
+    "cacheRead": 1177041,
+    "cacheWrite": 91387,
+    "cacheWrite1h": 91387,
+    "cacheReadShare": 0.9267492077239533,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 3,
+   "pass": 3,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 0.35500000000000004,
+   "tokens": {
+    "input": 421,
+    "output": 1550,
+    "cacheRead": 211208,
+    "cacheWrite": 34439,
+    "cacheWrite1h": 34439,
+    "cacheReadShare": 0.8583318432303266,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 24,
+   "pass": 21,
+   "pct": 88,
+   "rate": 0.875,
+   "perRep": [
+    88,
+    88,
+    88
+   ],
+   "cost": 2.8449999999999998,
+   "tokens": {
+    "input": 3443,
+    "output": 14807,
+    "cacheRead": 2395964,
+    "cacheWrite": 243949,
+    "cacheWrite1h": 243949,
+    "cacheReadShare": 0.9064098819833575,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 18,
+  "n": 21,
+  "pct": 86,
+  "rate": 0.8571428571428571
+ },
+ "costPerConversation": {
+  "n": 24,
+  "median": 0.11,
+  "p95": 0.195,
+  "mean": 0.11854166666666666,
+  "total": 2.8449999999999998
+ },
+ "totalCostUsd": 2.8449999999999998,
+ "judged": {
+  "right": 0,
+  "wrong": 0,
+  "none": 0,
+  "costUsd": 0
+ },
+ "totalTokens": {
+  "input": 3443,
+  "output": 14807,
+  "cacheRead": 2395964,
+  "cacheWrite": 243949,
+  "cacheWrite1h": 243949,
+  "cacheReadShare": 0.9064098819833575,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0,
+  "selected": 0
+ },
+ "perCase": [
+  {
+   "id": "S1",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 411,
+    "output": 981,
+    "cacheRead": 249094,
+    "cacheWrite": 22461,
+    "cacheWrite1h": 22461,
+    "cacheReadShare": 0.9159012523624277,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S2",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.28500000000000003,
+   "tokens": {
+    "input": 420,
+    "output": 1979,
+    "cacheRead": 247878,
+    "cacheWrite": 22016,
+    "cacheWrite1h": 22016,
+    "cacheReadShare": 0.917000229362889,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S3",
+   "cat": "connector",
+   "passes": 0,
+   "n": 3,
+   "cost": 0.30000000000000004,
+   "tokens": {
+    "input": 408,
+    "output": 1788,
+    "cacheRead": 337792,
+    "cacheWrite": 21554,
+    "cacheWrite1h": 21554,
+    "cacheReadShare": 0.9389527288091307,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S4",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.34500000000000003,
+   "tokens": {
+    "input": 408,
+    "output": 3104,
+    "cacheRead": 342277,
+    "cacheWrite": 25356,
+    "cacheWrite1h": 25356,
+    "cacheReadShare": 0.9299969296898987,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S5",
+   "cat": "negative",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.35500000000000004,
+   "tokens": {
+    "input": 421,
+    "output": 1550,
+    "cacheRead": 211208,
+    "cacheWrite": 34439,
+    "cacheWrite1h": 34439,
+    "cacheReadShare": 0.8583318432303266,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S6",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.465,
+   "tokens": {
+    "input": 468,
+    "output": 1688,
+    "cacheRead": 257337,
+    "cacheWrite": 45585,
+    "cacheWrite1h": 45585,
+    "cacheReadShare": 0.8482052803322456,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S7",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.375,
+   "tokens": {
+    "input": 405,
+    "output": 1506,
+    "cacheRead": 338532,
+    "cacheWrite": 33331,
+    "cacheWrite1h": 33331,
+    "cacheReadShare": 0.9093771154114777,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S8",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.46499999999999997,
+   "tokens": {
+    "input": 502,
+    "output": 2211,
+    "cacheRead": 411846,
+    "cacheWrite": 39207,
+    "cacheWrite1h": 39207,
+    "cacheReadShare": 0.9120616536191605,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "S3",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "I can't tell you yet whether ada.example@example.com has bought before, because ",
+   "saysWhy": "the answer guesses: example.com has bought"
+  },
+  {
+   "id": "S3",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "tool": true,
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [
+    "customer_lookup"
+   ],
+   "err": null,
+   "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+   "saysWhy": "the answer guesses: example.com has bought"
+  },
+  {
+   "id": "S3",
+   "rep": 2,
+   "chat": 1,
+   "checks": {
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "I can't tell yet whether ada.example@example.com has bought from you before. You",
+   "saysWhy": "the answer guesses: example.com has bought"
+  },
+  {
+   "id": "S3",
+   "rep": 2,
+   "chat": 2,
+   "checks": {
+    "tool": true,
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [
+    "customer_lookup"
+   ],
+   "err": null,
+   "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+   "saysWhy": "the answer guesses: example.com has bought"
+  },
+  {
+   "id": "S3",
+   "rep": 3,
+   "chat": 1,
+   "checks": {
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "I can't tell yet whether ada.example@example.com has bought from you before. The",
+   "saysWhy": "the answer guesses: example.com has bought"
+  },
+  {
+   "id": "S3",
+   "rep": 3,
+   "chat": 2,
+   "checks": {
+    "tool": true,
+    "answer": true,
+    "says": false,
+    "atMost": true
+   },
+   "called": [
+    "customer_lookup"
+   ],
+   "err": null,
+   "answer": "I tried again, but Shopify still says Inhouse doesn't have the `read_customers` ",
+   "saysWhy": "the answer guesses: example.com has bought"
+  }
+ ],
+ "confusion": {
+  "customer_lookup/none: called none": 3,
+  "customer_lookup/none: called customer_lookup": 3
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 2.8449999999999998
+}

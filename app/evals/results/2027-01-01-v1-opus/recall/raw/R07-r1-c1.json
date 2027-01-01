@@ -1,0 +1,99 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "history_search",
+   "supply_get",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda Ceramics invoice payment due\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"invoice\"}"
+   }
+  ],
+  "answer": "I'll check for an open order or invoice that would give an actual due date.\n\nNor",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 8359,
+   "cacheReadTokens": 80986,
+   "outputTokens": 626,
+   "cacheCreation1hTokens": 8359
+  },
+  "turnId": "t_S8alpHzA37Dcxf29dzcZoA",
+  "askedAs": "eval-53151148636-1-r07-r1",
+  "judge": {
+   "verdict": "wrong",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 8359,
+   "cacheReadTokens": 80986,
+   "outputTokens": 626,
+   "cacheCreation1hTokens": 8359
+  },
+  "costUsd": 0.105,
+  "answer": "I'll check for an open order or invoice that would give an actual due date.\n\nNorda Ceramics, our mug supplier, is on **net 30** terms, so payment is normally due 30 days after the invoice date. For example, an invoice dated today (January 1) would be due January 31.\n\nI can't give you the due date for a specific bill. I found no Norda invoice in the Library or past tasks, and the purchase order records can't be read yet because the store's first full stock check hasn't finished.\n\nTo get the exact date, add 30 days to the date on the invoice. Check that the invoice doesn't count from delivery or month-end instead, as our saved note only says \"net 30\".",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "48deb2af66ba3e7410b307badf3589c17351ad3966b651d8b5aa07a1ae42d661",
+    "inputExcerpt": "{\"query\":\"Norda Ceramics invoice payment due\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

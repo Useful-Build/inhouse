@@ -1,0 +1,76 @@
+{
+ "taskId": "E2E-A8",
+ "rep": 1,
+ "evidence": {
+  "answer": "The EU region is served by **WH-EU**, saved in `eu-warehouse.md`. This comes from the region lookup in Team notes; no written note mentions it, so check that the code matches the name your team uses.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e8ea9269b90notes_notes_search",
+    "input": {
+     "query": "EU warehouse"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__e8ea9269b90notes_region_lookup,mcp__apps__e8ea9269b90notes_notes_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__e8ea9269b90notes_region_lookup",
+    "input": {
+     "region": "EU",
+     "query": "Which warehouse serves the EU region"
+    }
+   },
+   {
+    "name": "mcp__apps__e8ea9269b90notes_region_lookup",
+    "input": {
+     "region": "EU",
+     "query": "Which warehouse serves the EU region"
+    }
+   },
+   {
+    "name": "mcp__apps__e8ea9269b90notes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-f04b5191135649bf998805da/outputs/eu-warehouse.md",
+     "content": "# EU warehouse\n\nThe EU region is served by warehouse **WH-EU**.\n\nSource: Team notes, region lookup, checked 2027-01-01.\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "eu-warehouse.md",
+    "content": "# EU warehouse\n\nThe EU region is served by warehouse **WH-EU**.\n\nSource: Team notes, region lookup, checked 2027-01-01.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_9aTBqysQYTsAT18f9Qs4SA",
+   "shop": "example-write",
+   "roles": {
+    "m_9aTBqysQYTsAT18f9Qs4SA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

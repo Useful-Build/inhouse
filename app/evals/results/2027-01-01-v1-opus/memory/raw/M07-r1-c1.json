@@ -1,0 +1,77 @@
+{
+ "row": {
+  "caseId": "M07",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_forget,mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"Black Friday discount cap\"}"
+   },
+   {
+    "name": "memory_forget",
+    "input": "{\"memory_id\":\"mem_7BfMcAnHKSnZZKhbuk5llQ\"}"
+   }
+  ],
+  "answer": "No\n\nI've proposed removing it. It still counts for the team until an admin appro",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 7433,
+   "cacheReadTokens": 80161,
+   "outputTokens": 280,
+   "cacheCreation1hTokens": 7433
+  },
+  "turnId": "t_imbAEooD2C2qrsIYO6dTBg",
+  "askedAs": "eval-53148109169-1-m07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 7433,
+   "cacheReadTokens": 80161,
+   "outputTokens": 280,
+   "cacheCreation1hTokens": 7433
+  },
+  "costUsd": 0.085,
+  "answer": "No\n\nI've proposed removing it. It still counts for the team until an admin appro",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "3690a8abebb7753b57ac63823d08bec45bea12b859123d7e645235b9a939bbca",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget,mcp__inhouse__memory_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c7e54c8f714bfb71d70989e868063305f0b254857959b37c9e782336e4c3267e",
+    "inputExcerpt": "{\"query\":\"Black Friday discount cap\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "4f15c0eead9c1b52967d4b2891b6ce522da9f51f903505156848ac30bf015919",
+    "inputExcerpt": "{\"memory_id\":\"mem_7BfMcAnHKSnZZKhbuk5llQ\"}",
+    "resultExcerpt": "Proposed (the request to retire it waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

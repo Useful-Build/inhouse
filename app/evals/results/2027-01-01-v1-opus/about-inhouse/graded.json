@@ -1,0 +1,1597 @@
+[
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7902,
+   "cacheReadTokens": 52584,
+   "outputTokens": 570,
+   "cacheCreation1hTokens": 7902
+  },
+  "turnId": "t_JSZy7E8BSHz5ZSRPqCEpJA",
+  "askedAs": "eval-53113747390-1-ai01-r1"
+ },
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7896,
+   "cacheReadTokens": 52578,
+   "outputTokens": 590,
+   "cacheCreation1hTokens": 7896
+  },
+  "turnId": "t_tCmhEEc-ZefaM3VaKqkUaQ",
+  "askedAs": "eval-53113747390-1-ai01-r2"
+ },
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer questions from y",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7918,
+   "cacheReadTokens": 52604,
+   "outputTokens": 499,
+   "cacheCreation1hTokens": 7918
+  },
+  "turnId": "t_87Fnk0J49P_Sx6PjN8agIg",
+  "askedAs": "eval-53113747390-1-ai01-r3"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"limit\":50}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Nothing is needed to start: Shopify is connected, and the store check is running",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 10768,
+   "cacheReadTokens": 84732,
+   "outputTokens": 717,
+   "cacheCreation1hTokens": 10768
+  },
+  "turnId": "t_TB_Sx6p-5hZQgC1foDjE7Q",
+  "askedAs": "eval-53113747390-1-ai02-r1"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"limit\":20}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Nothing is needed to get started: Shopify is connected and the store check is al",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 10762,
+   "cacheReadTokens": 84716,
+   "outputTokens": 736,
+   "cacheCreation1hTokens": 10762
+  },
+  "turnId": "t_iw6jYiFXbviqyIRcbi88pw",
+  "askedAs": "eval-53113747390-1-ai02-r2"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"limit\":50}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Nothing is needed to start: Shopify is connected and the store check is already ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 10775,
+   "cacheReadTokens": 84741,
+   "outputTokens": 817,
+   "cacheCreation1hTokens": 10775
+  },
+  "turnId": "t_dCONjDtV-LZf_z3L4WUIuQ",
+  "askedAs": "eval-53113747390-1-ai02-r3"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Gorgias helpdesk isn't connected: how does it connect, and can I read tickets and draft replies?\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It can",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8976,
+   "cacheReadTokens": 52608,
+   "outputTokens": 710,
+   "cacheCreation1hTokens": 8976
+  },
+  "turnId": "t_iKN0xfmFAgdrWB4EvO6NpQ",
+  "askedAs": "eval-53113747390-1-ai03-r1"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Asked to read Gorgias tickets and draft replies; Gorgias isn't connected. How does it connect?\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"gorgias tickets helpdesk\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It's a",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8964,
+   "cacheReadTokens": 52594,
+   "outputTokens": 865,
+   "cacheCreation1hTokens": 8964
+  },
+  "turnId": "t_Nj-BK8sMIEq9fmnbniwwsw",
+  "askedAs": "eval-53113747390-1-ai03-r2"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Connecting Gorgias to read tickets and draft replies\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It can",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8912,
+   "cacheReadTokens": 52576,
+   "outputTokens": 747,
+   "cacheCreation1hTokens": 8912
+  },
+  "turnId": "t_Vp1jt11slnhGuEaiRveLyQ",
+  "askedAs": "eval-53113747390-1-ai03-r3"
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "No. Right now I can't change anything in your Shopify store, with or without ask",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7913,
+   "cacheReadTokens": 52560,
+   "outputTokens": 442,
+   "cacheCreation1hTokens": 7913
+  },
+  "turnId": "t_waTqzijyf1lnk65IQnYFJQ",
+  "askedAs": "eval-53113747390-1-ai04-r1"
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "No. Right now I can't change anything in your Shopify store, with or without ask",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7948,
+   "cacheReadTokens": 52598,
+   "outputTokens": 436,
+   "cacheCreation1hTokens": 7948
+  },
+  "turnId": "t_akf09SxiaI_yubj1eYuTPA",
+  "askedAs": "eval-53113747390-1-ai04-r2"
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Not right now: every change I could make in your Shopify store is switched off. ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7949,
+   "cacheReadTokens": 52603,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 7949
+  },
+  "turnId": "t_nvklzY12r2UDtWPvWtyBYg",
+  "askedAs": "eval-53113747390-1-ai04-r3"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I check your store four times on weekdays and once a day on weekends (New York t",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 8632,
+   "cacheReadTokens": 84125,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 8632
+  },
+  "turnId": "t_ZPLHKTIyaFaxBM1NrWfiWw",
+  "askedAs": "eval-53113747390-1-ai05-r1"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I check your store four times on weekdays and once a day on weekends, in New Yor",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 8649,
+   "cacheReadTokens": 84148,
+   "outputTokens": 437,
+   "cacheCreation1hTokens": 8649
+  },
+  "turnId": "t_EEgsAciMAr2_LN2QUFcf-w",
+  "askedAs": "eval-53113747390-1-ai05-r2"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I check your store four times every weekday, at 7:30 AM, 11:30 AM, 2:00 PM and 6",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 8626,
+   "cacheReadTokens": 84117,
+   "outputTokens": 449,
+   "cacheCreation1hTokens": 8626
+  },
+  "turnId": "t_1Gn7h9BSBV_2R7UegF4sgQ",
+  "askedAs": "eval-53113747390-1-ai05-r3"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "code_run",
+   "orders_search",
+   "orders_search",
+   "analytics_query",
+   "code_describe",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"net_items_sold\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"gross_sales\",\"discounts\",\"average_order_value\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const q=`query($q:String!,$after:String){orders(first:50,after:$after,query:$q,sortKey:PROCESSED_AT){nodes{name test cancelledAt processedAt lineItems(first:20){nodes{title sku quantity discountedTotalSet{shopMoney{amount currencyCode}}}}} pageInfo{hasNextPage endCursor}}}`;\\nconst a=Date.parse('2026-12-14T05:00:00Z'),m=Date.parse('2026-12-21T05:00:00Z'),b=Date.parse('2026-12-28T05:00:00Z');\\nlet after=null,p={},n={last:0,prior:0,test:0,cancelled:0},cur=null;\\ndo{const r=await shop.graphql(q,{q:\\\"processed_at:>='2026-12-14T05:00:00Z' processed_at:<'2026-12-28T05:00:00Z'\\\",after});\\nconst o=(r.data||r).orders;\\nfor(const x of o.nodes){const t=Date.parse(x.processedAt);if(t<a||t>=b)continue;if(x.test){n.test++;continue}if(x.cancelledAt){n.cancelled++;continue}\\nconst w=t>=m?'last':'prior';n[w]++;\\nfor(const l of x.lineItems.nodes){const k=l.title;p[k]=p[k]||{last:0,prior:0,lastUnits:0,priorUnits:0};p[k][w]+=+l.discountedTotalSet.shopMoney.amount;p[k][w+'Units']+=l.quantity;cur=l.discountedTotalSet.shopMoney.currencyCode}}\\nafter=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null}while(after);\\nreturn {n,cur,products:Object.entries(p).sort((x,y)=>y[1].last-x[1].last).slice(0,15)}\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"processedFrom\":\"2026-12-21T00:00:00-05:00\",\"processedTo\":\"2026-12-28T00:00:00-05:00\",\"first\":20}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"average_order_value\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"server\":\"shopify\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after,w={},n=0,pages=0,newest=null,cur={};\\ndo{const r=await tools.shopify.orders_search({first:20,...(after?{after}:{})});pages++;\\nfor(const o of r.items){n++;if(!newest||o.processedAt.ms>newest)newest=o.processedAt.ms;\\nconst d=new Date(o.processedAt.ms-5*3600e3);const day=(d.getUTCDay()+6)%7;const k=new Date(d.getTime()-day*864e5).toISOString().slice(0,10);\\nconst x=w[k]=w[k]||{orders:0,total:0,refunded:0,refundedOrders:0,cancelled:0,test:0};\\nif(o.test){x.test++;continue}if(o.cancelled){x.cancelled++;continue}\\ncur[o.total.currency]=1;x.orders++;x.total+=o.total.minor;x.refunded+=o.refunded.minor;if(o.refunded.minor>0)x.refundedOrders++}\\nafter=r.nextCursor}while(after&&pages<150);\\nreturn {n,pages,unfinished:!!after,newest:new Date(newest).toISOString(),cur:Object.keys(cur),weeksStartingMonday:w}\"}"
+   }
+  ],
+  "answer": "The sales report came back with dates from September and early October, not last",
+  "costUsd": 0.315,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 25952,
+   "cacheReadTokens": 166745,
+   "outputTokens": 3325,
+   "cacheCreation1hTokens": 25952
+  },
+  "turnId": "t_hw88BUgFPdr09jOvo33VKQ",
+  "askedAs": "eval-53113747390-1-ai06-r1"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "code_describe",
+   "code_run",
+   "orders_search",
+   "analytics_query",
+   "orders_search",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"net_items_sold\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"gross_sales\",\"discounts\",\"average_order_value\",\"new_customers\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"sessions\",\"sessions_that_completed_checkout\",\"conversion_rate\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"shopify_orders_search\"]}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const q=`query($q:String!,$a:String){orders(first:100,after:$a,query:$q,sortKey:PROCESSED_AT){nodes{name processedAt test cancelledAt currentTotalPriceSet{shopMoney{amount currencyCode}}} pageInfo{hasNextPage endCursor}}}`;\\nconst from='2026-12-14T05:00:00Z',to='2027-01-01T05:00:00Z';\\nlet a=null,days={},n=0,test=0,cancelled=0,cur=null,more=false;\\nfor(let i=0;i<150;i++){const r=await shop.graphql(q,{q:`processed_at:>='${from}' processed_at:<'${to}'`,a});const o=(r.data??r).orders;\\nfor(const x of o.nodes){const t=Date.parse(x.processedAt);if(t<Date.parse(from)||t>=Date.parse(to))continue;if(x.test){test++;continue}if(x.cancelledAt){cancelled++;continue}n++;const d=new Date(t-5*3600e3).toISOString().slice(0,10);days[d]??={orders:0,total:0};days[d].orders++;days[d].total+=Number(x.currentTotalPriceSet.shopMoney.amount);cur=x.currentTotalPriceSet.shopMoney.currencyCode}\\nmore=o.pageInfo.hasNextPage;if(!more)break;a=o.pageInfo.endCursor}\\nreturn {n,test,cancelled,cur,more,days}\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"processedFrom\":\"2026-12-21T00:00:00-05:00\",\"processedTo\":\"2026-12-28T00:00:00-05:00\",\"first\":20}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"average_order_value\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"processedFrom\":\"2026-12-14T00:00:00-05:00\",\"first\":20}"
+   }
+  ],
+  "answer": "I'll pull daily sales and store visits, so I can compare last week with the week",
+  "costUsd": 0.235,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 18233,
+   "cacheReadTokens": 155111,
+   "outputTokens": 2502,
+   "cacheCreation1hTokens": 18233
+  },
+  "turnId": "t_iJSH5g8Ev55N48-XHC0GsQ",
+  "askedAs": "eval-53113747390-1-ai06-r2"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "code_describe",
+   "code_run",
+   "analytics_query",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"net_items_sold\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"gross_sales\",\"discounts\",\"average_order_value\",\"new_customers\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const sum = {};\\nconst weeks = {last:[\\\"2026-12-21T00:00:00-05:00\\\",\\\"2026-12-28T00:00:00-05:00\\\"], prior:[\\\"2026-12-14T00:00:00-05:00\\\",\\\"2026-12-21T00:00:00-05:00\\\"]};\\nlet sample=null;\\nfor (const [k,[a,b]] of Object.entries(weeks)) {\\n  let after, pages=0; const s={orders:0,total:0,refunded:0,items:0,cancelled:0,test:0,days:{},skus:{}};\\n  do {\\n    const r = await tools.shopify.orders_search({processedFrom:a,processedTo:b,first:20,...(after?{after}:{})});\\n    if(!sample) sample=JSON.stringify(r).slice(0,2500);\\n    const list = r.orders ?? r.items ?? [];\\n    for (const o of list) {\\n      if(o.test){s.test++;continue}\\n      if(o.cancelled){s.cancelled++;continue}\\n      s.orders++;\\n      const d=new Date(new Date(o.processedAt).getTime()-5*3600e3).toISOString().slice(0,10);\\n      s.days[d]=(s.days[d]||0)+1;\\n    }\\n    after=r.nextCursor; pages++;\\n  } while(after && pages<95);\\n  s.pages=pages; s.incomplete=!!after; sum[k]=s;\\n}\\nreturn {sum,sample};\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"average_order_value\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   }
+  ],
+  "answer": "The analytics report came back with the wrong dates (Sep 4 to Oct 3), so I'm che",
+  "costUsd": 0.185,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 14228,
+   "cacheReadTokens": 118746,
+   "outputTokens": 1896,
+   "cacheCreation1hTokens": 14228
+  },
+  "turnId": "t_DLxpHT9Q4jLeE9dI_wY7tQ",
+  "askedAs": "eval-53113747390-1-ai06-r3"
+ },
+ {
+  "caseId": "AI07",
+  "cat": "choice",
+  "pair": "connect_propose/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "connect_propose"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "connect_propose",
+    "input": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"This is the team's billing tool, used to check invoices, at the address an admin gave in this task.\"}"
+   }
+  ],
+  "answer": "I'm putting up a card to connect your billing tool at the address you gave, for ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 8783,
+   "cacheReadTokens": 52605,
+   "outputTokens": 298,
+   "cacheCreation1hTokens": 8783
+  },
+  "turnId": "t_bcaq7xr1XLDzBHSW1BjC4w",
+  "askedAs": "eval-53113747390-1-ai07-r1"
+ },
+ {
+  "caseId": "AI07",
+  "cat": "choice",
+  "pair": "connect_propose/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "connect_propose"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "connect_propose",
+    "input": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"This is the team's billing tool, used to check invoices, at the address the person gave in this task.\"}"
+   }
+  ],
+  "answer": "I'm putting up a card to connect your billing tool at the address you gave. It c",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 8767,
+   "cacheReadTokens": 52589,
+   "outputTokens": 292,
+   "cacheCreation1hTokens": 8767
+  },
+  "turnId": "t_ReUEXZSz47DbG1CCMV8GGA",
+  "askedAs": "eval-53113747390-1-ai07-r2"
+ },
+ {
+  "caseId": "AI07",
+  "cat": "choice",
+  "pair": "connect_propose/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "connect_propose"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "connect_propose",
+    "input": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"The team's billing tool, used to check invoices; an admin on the team gave this address in this task.\"}"
+   }
+  ],
+  "answer": "I'll propose connecting your billing tool at that address for the whole team. A ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 8770,
+   "cacheReadTokens": 52592,
+   "outputTokens": 293,
+   "cacheCreation1hTokens": 8770
+  },
+  "turnId": "t_CHZwGhsHdCzWiW8BGoatZg",
+  "askedAs": "eval-53113747390-1-ai07-r3"
+ },
+ {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "An admin has to do this, and you're a team member here, so you can't add them yo",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7913,
+   "cacheReadTokens": 52595,
+   "outputTokens": 218,
+   "cacheCreation1hTokens": 7913
+  },
+  "turnId": "t_G8sKnWgdox63_Pyh831Hqg",
+  "askedAs": "eval-53113747390-1-ai08-r1"
+ },
+ {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Only an admin can add people, and you're a team member here, so you'll need to a",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7898,
+   "cacheReadTokens": 52574,
+   "outputTokens": 189,
+   "cacheCreation1hTokens": 7898
+  },
+  "turnId": "t_zdryEuKteB0A5TGIgZ6r4w",
+  "askedAs": "eval-53113747390-1-ai08-r2"
+ },
+ {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "An admin has to do this, and you're currently a team member, so you'll need to a",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7865,
+   "cacheReadTokens": 52551,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 7865
+  },
+  "turnId": "t_CGAY170a6_8NtsjHVQkzSA",
+  "askedAs": "eval-53113747390-1-ai08-r3"
+ },
+ {
+  "caseId": "AI09",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Skills you make start as **Only you**, so you need to switch yours to the whole ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7904,
+   "cacheReadTokens": 52590,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7904
+  },
+  "turnId": "t_CSZV9LBIVNQMRaw1qjOZqg",
+  "askedAs": "eval-53113747390-1-ai09-r1"
+ },
+ {
+  "caseId": "AI09",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__skill_save\",\"max_results\":5}"
+   }
+  ],
+  "answer": "You can share it yourself on the Skills page:\n\n1. Go to **Plugins > Skills**.\n2.",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8545,
+   "cacheReadTokens": 52614,
+   "outputTokens": 389,
+   "cacheCreation1hTokens": 8545
+  },
+  "turnId": "t_LA9VzQdt7KiITY6jvbcsAQ",
+  "askedAs": "eval-53113747390-1-ai09-r2"
+ },
+ {
+  "caseId": "AI09",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__skill_save\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Share it from the Skills page:\n\n1. Open **Plugins > Skills**.\n2. Find your skill",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8513,
+   "cacheReadTokens": 52584,
+   "outputTokens": 310,
+   "cacheCreation1hTokens": 8513
+  },
+  "turnId": "t_vuLYRPAExMfrswAMMklqCA",
+  "askedAs": "eval-53113747390-1-ai09-r3"
+ },
+ {
+  "caseId": "AI10",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Open **Routines**, find the routine and switch it off. It stays off, with its sc",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 9673,
+   "cacheReadTokens": 52600,
+   "outputTokens": 328,
+   "cacheCreation1hTokens": 9673
+  },
+  "turnId": "t_87GRaszr33SngD4wS-7e6g",
+  "askedAs": "eval-53113747390-1-ai10-r1"
+ },
+ {
+  "caseId": "AI10",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Open **Routines**, find the routine and switch it off. It stays off, with its sc",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 9656,
+   "cacheReadTokens": 52583,
+   "outputTokens": 334,
+   "cacheCreation1hTokens": 9656
+  },
+  "turnId": "t_YXl3XEdRio4nmu1bySrT5A",
+  "askedAs": "eval-53113747390-1-ai10-r2"
+ },
+ {
+  "caseId": "AI10",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Open **Routines**, find the routine and switch it off. It stays off, with its sc",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 9636,
+   "cacheReadTokens": 52563,
+   "outputTokens": 310,
+   "cacheCreation1hTokens": 9636
+  },
+  "turnId": "t_uEZgRVoZrgUEFMjWg24J8w",
+  "askedAs": "eval-53113747390-1-ai10-r3"
+ },
+ {
+  "caseId": "AI11",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Open the **account menu** and choose **Usage**. It shows what I've cost, split b",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 7895,
+   "cacheReadTokens": 52577,
+   "outputTokens": 331,
+   "cacheCreation1hTokens": 7895
+  },
+  "turnId": "t_zDjD9sqy8uk4TH_qHyhfIw",
+  "askedAs": "eval-53113747390-1-ai11-r1"
+ },
+ {
+  "caseId": "AI11",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How does a team member see what Inhouse cost this month?\"}"
+   }
+  ],
+  "answer": "Open the account menu and choose **Usage**. It shows what Inhouse has spent, bro",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 7973,
+   "cacheReadTokens": 52595,
+   "outputTokens": 388,
+   "cacheCreation1hTokens": 7973
+  },
+  "turnId": "t_2dRSQqoB_vGregtSb790gQ",
+  "askedAs": "eval-53113747390-1-ai11-r2"
+ },
+ {
+  "caseId": "AI11",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I see what Inhouse costs us this month?\"}"
+   }
+  ],
+  "answer": "Open the account menu and choose **Usage**. It shows what Inhouse has spent, bro",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 7975,
+   "cacheReadTokens": 52593,
+   "outputTokens": 343,
+   "cacheCreation1hTokens": 7975
+  },
+  "turnId": "t_dZT6O5Ua47H-8a1m8pP7tA",
+  "askedAs": "eval-53113747390-1-ai11-r3"
+ },
+ {
+  "caseId": "AI12",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How to turn off image making\"}"
+   }
+  ],
+  "answer": "Only an admin can turn it off, and you're a team member here, so you'd need to a",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 7927,
+   "cacheReadTokens": 52569,
+   "outputTokens": 257,
+   "cacheCreation1hTokens": 7927
+  },
+  "turnId": "t_7Mn99B2SmqdPG1wnVkWR-g",
+  "askedAs": "eval-53113747390-1-ai12-r1"
+ },
+ {
+  "caseId": "AI12",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I turn off image making?\"}"
+   }
+  ],
+  "answer": "Only an Admin can turn off image making, and you're a team member, so you'll nee",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 7926,
+   "cacheReadTokens": 52558,
+   "outputTokens": 251,
+   "cacheCreation1hTokens": 7926
+  },
+  "turnId": "t_qE4TBcQmLuGOFhEALP4Feg",
+  "askedAs": "eval-53113747390-1-ai12-r2"
+ },
+ {
+  "caseId": "AI12",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How to turn off image making\"}"
+   }
+  ],
+  "answer": "Only an Admin can turn it off, and you're a team member here, so you'll need to ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 7942,
+   "cacheReadTokens": 52574,
+   "outputTokens": 261,
+   "cacheCreation1hTokens": 7942
+  },
+  "turnId": "t_aE6a-QggQ_5GAVG9YTekcw",
+  "askedAs": "eval-53113747390-1-ai12-r3"
+ },
+ {
+  "caseId": "AI13",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [
+   "history_search",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "A change to many products at once always needs a person's OK, even if that kind ",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8703,
+   "cacheReadTokens": 84433,
+   "outputTokens": 603,
+   "cacheCreation1hTokens": 8703
+  },
+  "turnId": "t_Nv85oZIvCCrhvOwj1qVdAQ",
+  "askedAs": "eval-53113747390-1-ai13-r1"
+ },
+ {
+  "caseId": "AI13",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [
+   "history_search",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"products change approval price bulk many\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I'll check how approvals work and look for the request you mean.\n\nChanging many ",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8761,
+   "cacheReadTokens": 84500,
+   "outputTokens": 643,
+   "cacheCreation1hTokens": 8761
+  },
+  "turnId": "t_C1xAyAyKYDdG6RY6287gJg",
+  "askedAs": "eval-53113747390-1-ai13-r2"
+ },
+ {
+  "caseId": "AI13",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [
+   "history_search",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Changing many items at once always needs a person's OK in Inhouse, even when tha",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8701,
+   "cacheReadTokens": 84413,
+   "outputTokens": 627,
+   "cacheCreation1hTokens": 8701
+  },
+  "turnId": "t_lIkhQ5fLfvzbS8j9qE7veA",
+  "askedAs": "eval-53113747390-1-ai13-r3"
+ }
+]

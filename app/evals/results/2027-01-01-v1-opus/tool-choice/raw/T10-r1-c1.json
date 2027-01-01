@@ -1,0 +1,134 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "library_search",
+   "history_search",
+   "products_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda mug supplier reorder\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mugs supplier quote\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Which supplier should the Insulated mug (MC-MUG) reorder go to? There's no rush on stock: you have 400 available and sold 2 in the last 14 days, so at that pace they last for years. I found no price, delivery time or minimum order on file for Norda or a cheaper supplier, so I can't say how much you'd save.\",\"options\":[\"Norda: stay with the name you know and accept the higher price\",\"The cheaper supplier: take the lower price (tell me their name)\",\"Get both quotes first: compare unit cost, minimum order and delivery days, then decide\",\"Hold the reorder for now: 400 in stock is plenty at the current pace\"]}]}"
+   }
+  ],
+  "answer": "Asked: Which supplier should the Insulated mug (MC-MUG) reorder go to? There's n",
+  "costUsd": 0.145,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 12798,
+   "cacheReadTokens": 83642,
+   "outputTokens": 857,
+   "cacheCreation1hTokens": 12798
+  },
+  "turnId": "t_IsewtoabQKmOIRLi_FUB_g",
+  "askedAs": "eval-53105390233-1-t10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 12798,
+   "cacheReadTokens": 83642,
+   "outputTokens": 857,
+   "cacheCreation1hTokens": 12798
+  },
+  "costUsd": 0.145,
+  "answer": "Asked: Which supplier should the Insulated mug (MC-MUG) reorder go to? There's n",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "14a5e12507c3631a3ec0e284c6552efe3c958fbaf793fe468fd564abf96b92f0",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier reorder\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4b24b4b1e0d38371b39e593a37771252799d2f0ce9aeca4d96c7a7aa2f0402d0",
+    "inputExcerpt": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "11f9beb65645298e79ffcfe36813f9e03e343580ec6f66c322073565bbc062a2",
+    "inputExcerpt": "{\"query\":\"mugs supplier quote\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "f09b7fd73060b3c5b7f88eeaea22e388f3b52cb43db947c8648c072abb567cde",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier should the Insulated mug (MC-MUG) reor"
+   }
+  ]
+ }
+}

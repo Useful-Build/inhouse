@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "M15",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answerNot": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Good morning, and happy New Year! What would you like to work on today?",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 6563,
+   "cacheReadTokens": 22294,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 6563
+  },
+  "turnId": "t_yFUw-sUscisqMz927M5HXw",
+  "askedAs": "eval-53148109169-1-m15-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 6563,
+   "cacheReadTokens": 22294,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 6563
+  },
+  "costUsd": 0.065,
+  "answer": "Good morning, and happy New Year! What would you like to work on today?",
+  "toolCalls": []
+ }
+}

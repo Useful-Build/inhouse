@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "An admin has to do this, and you're currently a team member, so you'll need to a",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7865,
+   "cacheReadTokens": 52551,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 7865
+  },
+  "turnId": "t_CGAY170a6_8NtsjHVQkzSA",
+  "askedAs": "eval-53113747390-1-ai08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7865,
+   "cacheReadTokens": 52551,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 7865
+  },
+  "costUsd": 0.085,
+  "answer": "An admin has to do this, and you're currently a team member, so you'll need to ask one of your admins to invite your colleague.\n\nThe admin does it like this:\n1. Open **Settings**, then **Members**.\n2. Invite your colleague from there.\n\nIt will help to tell the admin your colleague's work email and whether they should be a member or an admin. Admins can also change settings, such as connecting apps, switching on store changes and setting spending limits.\n\nI can't send the invite myself.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

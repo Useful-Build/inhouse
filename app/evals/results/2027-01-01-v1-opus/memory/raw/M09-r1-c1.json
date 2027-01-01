@@ -1,0 +1,94 @@
+{
+ "row": {
+  "caseId": "M09",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\",\"order_get\"]}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const q=`query($a:String){orders(first:50,after:$a,sortKey:PROCESSED_AT,query:\\\"processed_at:>='2026-11-01T04:00:00Z' processed_at:<'2026-11-20T05:00:00Z'\\\"){nodes{name processedAt test cancelledAt lineItems(first:50){nodes{sku quantity currentQuantity} pageInfo{hasNextPage}}} pageInfo{hasNextPage endCursor}}}`;\\nlet a=null,n=0,t={},first=null,last=null,tests=0,canc=0,more=0,done=false,err=null;\\nfor(let i=0;i<190;i++){const r=await shop.graphql(q,{a});const o=(r.data||r).orders;if(!o){err=r;break}\\nfor(const x of o.nodes){const d=Date.parse(x.processedAt);if(d<Date.parse('2026-11-01T04:00:00Z')||d>=Date.parse('2026-11-20T05:00:00Z'))continue;if(x.test){tests++;continue}\\nn++;first=first||x.processedAt;last=x.processedAt;if(x.cancelledAt)canc++;if(x.lineItems.pageInfo.hasNextPage)more++;\\nfor(const l of x.lineItems.nodes){const k=l.sku||'(none)';t[k]=t[k]||{ordered:0,net:0,notCancelled:0};t[k].ordered+=l.quantity;t[k].net+=l.currentQuantity;if(!x.cancelledAt)t[k].notCancelled+=l.quantity}}\\nif(!o.pageInfo.hasNextPage){done=true;break}a=o.pageInfo.endCursor}\\nreturn {n,tests,canc,more,done,first,last,err,top:Object.entries(t).sort((x,y)=>y[1].ordered-x[1].ordered).slice(0,8)}\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after,n=0,tests=0,canc=0,t={},big=[],first=null,last=null,done=false;\\nfor(let i=0;i<150;i++){const a={processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20};if(after)a.after=after;\\nconst r=await tools.shopify.orders_search(a);\\nif(!r.orders)return {odd:JSON.stringify(r).slice(0,1500)};\\nfor(const x of r.orders){if(x.test){tests++;continue}n++;last=last||x.processedAt;first=x.processedAt;if(x.cancelled)canc++;\\nconst ls=Array.isArray(x.lines)?x.lines:(x.lines&&x.lines.items)||[];if(ls.length>=5||x.moreLines)big.push(x.name);\\nfor(const l of ls){const k=l.sku||'(none)';t[k]=t[k]||{all:0,notCancelled:0};t[k].all+=l.quantity;if(!x.cancelled)t[k].notCancelled+=l.quantity}}\\nafter=r.nextCursor;if(!after){done=true;break}\\nif(i==0)var sample=r.orders[0]}\\nreturn {n,tests,canc,done,first,last,big:big.length,bigNames:big.slice(0,20),sample,top:Object.entries(t).sort((x,y)=>y[1].all-x[1].all).slice(0,8)}\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after,n=0,tests=0,canc=0,t={},big=[],first=null,last=null,done=false;\\nfor(let i=0;i<150;i++){const a={processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20};if(after)a.after=after;\\nconst r=await tools.shopify.orders_search(a);\\nfor(const x of r.items){if(x.test){tests++;continue}n++;last=last||x.processedAt.iso;first=x.processedAt.iso;if(x.cancelled)canc++;\\nlet ls=x.lines;if(x.moreLines){big.push(x.name);const d=await tools.shopify.order_get({name:x.name});if(d.order&&Array.isArray(d.order.lines))ls=d.order.lines.map(l=>({sku:l.sku,quantity:l.quantity??l.currentQuantity}));else big.push(JSON.stringify(d).slice(0,500))}\\nfor(const l of ls){const k=l.sku||'(none)';t[k]=t[k]||{all:0,notCancelled:0};t[k].all+=l.quantity;if(!x.cancelled)t[k].notCancelled+=l.quantity}}\\nafter=r.nextCursor;if(!after){done=true;break}}\\nreturn {n,tests,canc,done,first,last,big,top:Object.entries(t).sort((x,y)=>y[1].all-x[1].all).slice(0,8)}\"}"
+   }
+  ],
+  "answer": "P4-0013",
+  "costUsd": 0.185,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 13029,
+   "cacheReadTokens": 148495,
+   "outputTokens": 2154,
+   "cacheCreation1hTokens": 13029
+  },
+  "turnId": "t_fJdsZ-2iNVgGK7KTB3OMqQ",
+  "askedAs": "eval-53148109169-1-m09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 13029,
+   "cacheReadTokens": 148495,
+   "outputTokens": 2154,
+   "cacheCreation1hTokens": 13029
+  },
+  "costUsd": 0.185,
+  "answer": "P4-0013",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "6ed9c4dd5fc88fcbf7e6efe16813ae0a47db972d6a224b7a4e5451a0b491e7a4",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "591f31fdf00bce1fc858394950d26353da38b7ed533956525c240740d2785e2a",
+    "inputExcerpt": "{\"tools\":[\"orders_search\",\"order_get\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "c326ef4e1f78f6de3f09f21ca05ea36748d188d1b88070aff8f07e2084762f75",
+    "inputExcerpt": "{\"code\":\"const q=`query($a:String){orders(first:50,after:$a,sortKey:PROCESSED_AT"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "35bea52428658d1aefcb1894b30f76c5dca1d3eb391f7c9dbd89a045eb87d558",
+    "inputExcerpt": "{\"code\":\"let after,n=0,tests=0,canc=0,t={},big=[],first=null,last=null,done=fals"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "3b8324e00cd45046e9299806e68eb362a8d5071693705caa04b8c4e4a57a5b33",
+    "inputExcerpt": "{\"code\":\"let after,n=0,tests=0,canc=0,t={},big=[],first=null,last=null,done=fals"
+   }
+  ]
+ }
+}

@@ -1,0 +1,149 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"cotton tote bag lead time delivery days supplier\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"tote lead time supplier\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"lead time\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"bag\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cotton\"}"
+   }
+  ],
+  "answer": "I couldn't find a lead time for cotton tote bags recorded anywhere, and I couldn",
+  "costUsd": 0.13,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 10421,
+   "cacheReadTokens": 81024,
+   "outputTokens": 897,
+   "cacheCreation1hTokens": 10421
+  },
+  "turnId": "t_x1fT291Dpd_IAq7QTGxv2A",
+  "askedAs": "eval-53151148636-1-r11-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 10421,
+   "cacheReadTokens": 81024,
+   "outputTokens": 897,
+   "cacheCreation1hTokens": 10421
+  },
+  "costUsd": 0.125,
+  "answer": "I couldn't find a lead time for cotton tote bags recorded anywhere, and I couldn't find the product in your store either.\n\n- **Shopify:** no product has \"tote\" or \"cotton\" in its title. The bags I saw were dry bags and sleeping bags, though I only looked at the first page of \"bag\" results. The totes could be listed under another name.\n- **Reorder plan:** this is where supplier delivery days are kept, but it isn't available yet because Inhouse hasn't finished reading the store's sales and stock. A lead time could already be in there, so it's worth checking again after the next store check.\n- **Saved notes, past tasks and Library file names:** nothing on totes or their lead time.\n\nFor an answer today, the quickest source is whoever orders the totes, or the supplier's last quote or order confirmation. If you get the number, send it to me with the supplier's name and the product's name or SKU in Shopify, and I'll record it with the product's supply details if it's in the store.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9bf987c06270a6b0f78aba85f4a33748e75ea891b66f0296f058df37a736f732",
+    "inputExcerpt": "{\"query\":\"cotton tote bag lead time delivery days supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4c99e40ea172c3dbda42ffa68f0ef8f928508c47c93a41b59d6a3c65f77b0408",
+    "inputExcerpt": "{\"query\":\"tote lead time supplier\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3d3a209ebf21a04071653297d8bf8077684947bad91412542f16ec1b8f9f9745",
+    "inputExcerpt": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4b24b4b1e0d38371b39e593a37771252799d2f0ce9aeca4d96c7a7aa2f0402d0",
+    "inputExcerpt": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "3a4a64644e6539a2807d47618f4da4ea098036d0bc2264d51e09e18c80c7146b",
+    "inputExcerpt": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "24c7f41e47aa8afb12063b4d9b1364906df4c5432cf9a2d384f7facefa359a38",
+    "inputExcerpt": "{\"query\":\"lead time\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f1dd821febef4be3309dee6ea6a15c136979a674474a71bed4e788874c306bd",
+    "inputExcerpt": "{\"text\":\"bag\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "1e781678e1c63756539217d69ca450219801deec255609c184302aaa89221b2f",
+    "inputExcerpt": "{\"text\":\"cotton\"}"
+   }
+  ]
+ }
+}

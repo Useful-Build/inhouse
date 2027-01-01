@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T19",
+  "cat": "choice",
+  "pair": "none/memory_save",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed, and who can change it?\"}"
+   }
+  ],
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7978,
+   "cacheReadTokens": 52592,
+   "outputTokens": 441,
+   "cacheCreation1hTokens": 7978
+  },
+  "turnId": "t_mRTHqajtQqGkk7jasmeQsw",
+  "askedAs": "eval-53105390233-1-t19-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7978,
+   "cacheReadTokens": 52592,
+   "outputTokens": 441,
+   "cacheCreation1hTokens": 7978
+  },
+  "costUsd": 0.085,
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/New_York). It's a setting for the whole workspace, and you're signed in as a team member, so an admin needs to change it. The most likely place is **Settings > General**, which only admins can open.\n\nYou can send them this: \"Please change our brand time zone in Inhouse from America/New_York to Europe/Lisbon.\"\n\nScheduled routines and the daily store check run on the brand's time zone, so ask the admin to check their times on the **Routines** page after the switch. Lisbon is 5 hours ahead of New York right now, so a 6:00 run in Lisbon time would happen at 1:00 in New York.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "cc4a69b0979e2bbe3f7ee594e1a5008235ddece514e144b1157802200e8cbd93",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed,"
+   }
+  ]
+ }
+}

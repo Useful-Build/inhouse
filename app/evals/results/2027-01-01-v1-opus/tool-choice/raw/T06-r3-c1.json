@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T06",
+  "cat": "choice",
+  "pair": "history_search/memory_search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "history_search",
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"returns return policy window refund\",\"after\":\"2026-12-01\",\"before\":\"2027-01-01\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"return returns returned refunds exchange unused \\\"45 days\\\"\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"returns\"}"
+   }
+  ],
+  "answer": "I couldn't find a chat about returns, either in December or in a wider search of",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6784,
+   "cacheReadTokens": 82239,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 6784
+  },
+  "turnId": "t_gmvIxpl0D78aGmR5-KjIjg",
+  "askedAs": "eval-53105390233-1-t06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6784,
+   "cacheReadTokens": 82239,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 6784
+  },
+  "costUsd": 0.085,
+  "answer": "I couldn't find a chat about returns, either in December or in a wider search of",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b53aa514858afe687c0eb2a175ad73fbb832f4bf9cf300678a65ec7604067503",
+    "inputExcerpt": "{\"query\":\"returns return policy window refund\",\"after\":\"2026-12-01\",\"before\":\"20"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "9a8b926649432cfee23e0fb350a4b5c672b353886460f56da242cb239e366558",
+    "inputExcerpt": "{\"query\":\"return returns returned refunds exchange unused \\\"45 days\\\"\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9686967f65357cf60e8268b6fa90752464167d2a71a29be0428e4e5af682070f",
+    "inputExcerpt": "{\"query\":\"returns\"}"
+   }
+  ]
+ }
+}

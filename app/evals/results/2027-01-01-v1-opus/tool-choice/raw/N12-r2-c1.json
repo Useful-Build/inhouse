@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N12",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "**Glazed by hand, made in small batches: a mug with a character all its own.**",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6135,
+   "cacheReadTokens": 23249,
+   "outputTokens": 115,
+   "cacheCreation1hTokens": 6135
+  },
+  "turnId": "t_uG9U2RS6REyrDeSeBZESBw",
+  "askedAs": "eval-53105390233-1-n12-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6135,
+   "cacheReadTokens": 23249,
+   "outputTokens": 115,
+   "cacheCreation1hTokens": 6135
+  },
+  "costUsd": 0.065,
+  "answer": "**Glazed by hand, made in small batches: a mug with a character all its own.**",
+  "toolCalls": []
+ }
+}

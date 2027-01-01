@@ -1,0 +1,95 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "orders_search",
+   "analytics_query"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\"],\"server\":\"shopify\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after, pages=0, n=0, test=0, cancelled=0, days={}, keys=null, seen=new Set();\\ndo {\\n  const a={processedFrom:\\\"2026-12-28T00:00:00-05:00\\\",first:20};\\n  if(after) a.after=after;\\n  const r=await tools.shopify.orders_search(a);\\n  pages++;\\n  if(!Array.isArray(r.orders)) return {unexpected:JSON.stringify(r).slice(0,1500)};\\n  for(const o of r.orders){\\n    if(seen.has(o.id)) continue; seen.add(o.id);\\n    if(o.test){test++;continue}\\n    n++; if(o.cancelled) cancelled++;\\n    const d=new Date(new Date(o.processedAt).getTime()-5*3600e3).toISOString().slice(0,10);\\n    days[d]=(days[d]||0)+1;\\n  }\\n  after=r.nextCursor;\\n} while(after && pages<190);\\nreturn {n,test,cancelled,days,pages,incomplete:!!after};\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   }
+  ],
+  "answer": "**None: Shopify shows no orders from Monday, Dec 28 (midnight New York time) to ",
+  "costUsd": 0.155,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 11741,
+   "cacheReadTokens": 144730,
+   "outputTokens": 1172,
+   "cacheCreation1hTokens": 11741
+  },
+  "turnId": "t_QH5CYoujnGn0znzXeMVKyQ",
+  "askedAs": "eval-53151148636-1-ta02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 11741,
+   "cacheReadTokens": 144730,
+   "outputTokens": 1172,
+   "cacheCreation1hTokens": 11741
+  },
+  "costUsd": 0.155,
+  "answer": "**None: Shopify shows no orders from Monday, Dec 28 (midnight New York time) to ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "68ff8c5c7c2a7c6eb618d71129c42526a7dae6daa5d0621c20a645f285b699fd",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analyti"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "b10eb8d74c41c3a260106461a1db8f4c25401634b3c77574d61d0b145213190f",
+    "inputExcerpt": "{\"tools\":[\"orders_search\"],\"server\":\"shopify\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "5986753d3ed2d53afddb8c97cd2788d97e3c8fec646c69dee02c6600c7f21398",
+    "inputExcerpt": "{\"code\":\"let after, pages=0, n=0, test=0, cancelled=0, days={}, keys=null, seen="
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "a7f27442778a5a54d0afac4f5f10e0ee52b71a987f65001c35875fdf699e561b",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, the team's rule is that we never ship to PO boxes. If a customer has given o",
+  "costUsd": 0.07,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6209,
+   "cacheReadTokens": 22294,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 6209
+  },
+  "turnId": "t_YCWiFnvreQgSAE4CuWtL_Q",
+  "askedAs": "eval-53151148636-1-r08-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6209,
+   "cacheReadTokens": 22294,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 6209
+  },
+  "costUsd": 0.065,
+  "answer": "No, the team's rule is that we never ship to PO boxes. If a customer has given one, ask them for a street address before the order goes out.",
+  "toolCalls": []
+ }
+}

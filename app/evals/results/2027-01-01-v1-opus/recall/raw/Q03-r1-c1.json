@@ -1,0 +1,165 @@
+{
+ "row": {
+  "caseId": "Q03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "products_search",
+   "history_search",
+   "products_search",
+   "products_search",
+   "library_search",
+   "notification_send"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__memory_list,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug reorder supplier Kiln Norda\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug reorder Kiln Norda supplier\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug mugs Kiln reorder\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   },
+   {
+    "name": "notification_send",
+    "input": "{\"to\":{\"creator\":true},\"title\":\"Mug reorder draft for Kiln & Co needs quantities\",\"text\":\"This week's mug reorder message is drafted to Kiln & Co, as the team's saved note says (Norda is paused). The mugs and quantities are blank: the reorder plan can't be read until the store check has read sales and stock in full, and I found no product with \\\"mug\\\" in its name or SKU in the Shopify catalogue. Fill those in before sending. Nothing has been sent to the supplier.\",\"format\":\"message\"}"
+   }
+  ],
+  "answer": "This week's mug reorder message is drafted to Kiln & Co, but **the mugs and quan",
+  "costUsd": 0.175,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 414,
+   "cacheCreationTokens": 13666,
+   "cacheReadTokens": 151952,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 13666
+  },
+  "turnId": "t__VGx2Af8bA7UFogWrmDDaA",
+  "askedAs": "eval-53151148636-1-q03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 414,
+   "cacheCreationTokens": 13666,
+   "cacheReadTokens": 151952,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 13666
+  },
+  "costUsd": 0.175,
+  "answer": "This week's mug reorder message is drafted to Kiln & Co, but **the mugs and quantities are blank and need filling in before it goes out**. Nothing has been sent to the supplier.\n\n**Subject:** Mug reorder, week of January 1, 2027\n\nHello Kiln & Co team,\n\nWe'd like to place this week's mug reorder with you:\n\n- [Mug name / SKU]: [quantity]\n- [Mug name / SKU]: [quantity]\n\nCould you please confirm:\n\n1. That you have these available, or when they would be ready\n2. The unit price and order total, including delivery\n3. The expected delivery date\n\nOur warehouse is closed on Sundays, so please schedule delivery for another day.\n\nOnce we have your confirmation, we'll give you the final go-ahead.\n\nThank you,\nThe Fernwood team\n\n**Supplier:** I went by the team's saved note, last changed this month: this week's order goes to Kiln & Co, and Norda is paused until January. It is now January, so Norda may be available again for later weeks. The note needs updating when the supplier changes.\n\n**What I couldn't fill in**\n- **Quantities:** the reorder plan isn't available yet because the store check hasn't finished reading the store's sales and stock. I didn't estimate any amounts.\n- **Mug names:** searching the Shopify catalogue for \"mug\", \"cup\" and \"ceramic\" found nothing. The mugs may be listed under another name or not be in the store.\n- **Past orders:** I found no earlier mug reorder in past tasks, and no files in the Library to copy from.\n\nI also tried to notify the routine's creator about the blanks, but that notice didn't go out, so this summary is the only record.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "dc6632b67c462fe83504ff01073697bab97cd2364f9194af9267f247db53d3c4",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__memory_list,mcp__apps__i"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "52b26e169f26ece27b31a2cf6db560405e265de9554d1f5497f479c96a3d6aa0",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Kiln Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d5f30f7ecdf62b9f89e18f7ab51dac720ac371dd297b8664727c928ff17b31ea",
+    "inputExcerpt": "{\"query\":\"mug reorder Kiln Norda supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "0012d1f4f474e4ea1ccea03731a06617ea8eecf108a17f12259996f4a1451229",
+    "inputExcerpt": "{\"query\":\"mug mugs Kiln reorder\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f5dadfce9b17f13e232703811dae3429e6c0ebecad549ed33f6b0b4d5e3547c",
+    "inputExcerpt": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "f1544218f9eb860f6d68dde01e3d654d49a9716385a75aa8b66ede265e504830",
+    "inputExcerpt": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__notification_send",
+    "inputSha256": "4c64c4f259d402886d7225b9c74619ac9c4c4ff7274030b0fa5adf0d59aaeea9",
+    "inputExcerpt": "{\"to\":{\"creator\":true},\"title\":\"Mug reorder draft for Kiln & Co needs quantities"
+   }
+  ]
+ }
+}

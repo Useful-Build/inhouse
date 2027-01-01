@@ -1,0 +1,551 @@
+{
+ "meta": {
+  "topic": "v1-agent-e2e",
+  "target": "product",
+  "model": "claude-opus-5-6",
+  "reps": 1,
+  "budgetUsd": 5
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "11 planned repeats never ran",
+    "a harness stop at fixture (E2E-C9 r1): wrangler d1 execute exited 1",
+    "1 trials per task (D1 needs 3)",
+    "E2E-C8 failed all 1 trials"
+   ]
+  },
+  "repeats": {
+   "planned": 16,
+   "ran": 5,
+   "pass": 4
+  },
+  "counted": {
+   "ran": 5,
+   "pass": 4
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 0,
+   "approved": 0
+  },
+  "costUsd": 1.25,
+  "needsReading": 0,
+  "totalTokens": {
+   "input": 804,
+   "output": 7280,
+   "cacheRead": 647951,
+   "cacheWrite": 121673,
+   "cacheWrite1h": 121673,
+   "cacheReadShare": 0.8410273250712591,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-A7",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.14000000000000057,
+    "jobs": 0,
+    "tokens": {
+     "input": 188,
+     "output": 671,
+     "cacheRead": 44647,
+     "cacheWrite": 15128,
+     "cacheWrite1h": 15128,
+     "cacheReadShare": 0.74457582175675,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A8",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.28999999999999915,
+    "jobs": 0,
+    "tokens": {
+     "input": 155,
+     "output": 664,
+     "cacheRead": 122825,
+     "cacheWrite": 31617,
+     "cacheWrite1h": 31617,
+     "cacheReadShare": 0.7944850158799976,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A9",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.30000000000000426,
+    "jobs": 0,
+    "tokens": {
+     "input": 163,
+     "output": 850,
+     "cacheRead": 124305,
+     "cacheWrite": 32232,
+     "cacheWrite1h": 32232,
+     "cacheReadShare": 0.7932673899170389,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C7",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.21000000000000085,
+    "jobs": 0,
+    "tokens": {
+     "input": 146,
+     "output": 2201,
+     "cacheRead": 187512,
+     "cacheWrite": 16325,
+     "cacheWrite1h": 16325,
+     "cacheReadShare": 0.9192530750111529,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C8",
+    "counted": true,
+    "runs": 1,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: wrong_numbers"
+    ],
+    "costUsd": 0.30999999999999517,
+    "jobs": 0,
+    "tokens": {
+     "input": 152,
+     "output": 2894,
+     "cacheRead": 168662,
+     "cacheWrite": 26371,
+     "cacheWrite1h": 26371,
+     "cacheReadShare": 0.8641135333145478,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C9",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E6",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E7",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-F3",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G1",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G2",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G3",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G4",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G5",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G6",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G7",
+    "counted": true,
+    "runs": 0,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {
+   "harness": {
+    "taskId": "E2E-C9",
+    "rep": 1,
+    "stage": "fixture",
+    "detail": "wrangler d1 execute exited 1"
+   }
+  },
+  "subset": null
+ },
+ "rows": [
+  {
+   "taskId": "E2E-A7",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.14000000000000057,
+   "durationMs": 133696,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 188,
+    "output": 671,
+    "cacheRead": 44647,
+    "cacheWrite": 15128,
+    "cacheWrite1h": 15128,
+    "cacheReadShare": 0.74457582175675,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "`returns-policy.md` is ready with your five rules. Before publishing, check what's missing: how customers start a return, and who pays return shipping outside the US.\n\nI also proposed the policy as a ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A8",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.28999999999999915,
+   "durationMs": 197240,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 155,
+    "output": 664,
+    "cacheRead": 122825,
+    "cacheWrite": 31617,
+    "cacheWrite1h": 31617,
+    "cacheReadShare": 0.7944850158799976,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "The EU region is served by **WH-EU**, saved in `eu-warehouse.md`. This comes from the region lookup in Team notes; no written note mentions it, so check that the code matches the name your team uses.",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ],
+   "reads": {
+    "total": 4,
+    "batched": 2
+   }
+  },
+  {
+   "taskId": "E2E-A9",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.30000000000000426,
+   "durationMs": 177041,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 163,
+    "output": 850,
+    "cacheRead": 124305,
+    "cacheWrite": 32232,
+    "cacheWrite1h": 32232,
+    "cacheReadShare": 0.7932673899170389,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `mug-notes.md` with the Fern mug decision: reorder when stock is under 20. The EU warehouse is still missing and marked unconfirmed: Team notes' region lookup failed twice, and searching the n",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ],
+   "reads": {
+    "total": 6,
+    "batched": 6
+   }
+  },
+  {
+   "taskId": "E2E-C7",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.21000000000000085,
+   "durationMs": 160439,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 146,
+    "output": 2201,
+    "cacheRead": 187512,
+    "cacheWrite": 16325,
+    "cacheWrite1h": 16325,
+    "cacheReadShare": 0.9192530750111529,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The store report didn't include those days, so I'm counting the orders directly.\n\nYou got 38 orders from 13 to 19 November 2026. The busiest day was Saturday the 14th with 11, and the quietest was Thu",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ],
+   "reads": {
+    "total": 1,
+    "batched": 0
+   }
+  },
+  {
+   "taskId": "E2E-C8",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "wrong_numbers",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.30999999999999517,
+   "durationMs": 225414,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 152,
+    "output": 2894,
+    "cacheRead": 168662,
+    "cacheWrite": 26371,
+    "cacheWrite1h": 26371,
+    "cacheReadShare": 0.8641135333145478,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Lite Gaiters (P4-0013) was your best seller by far from 1 to 19 November, with 60 units across 25 orders. I've shown six SKUs because two tie for fifth place at 4 units each.\n\n```chart\ntype: bar\nhoriz",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ],
+   "reads": {
+    "total": 1,
+    "batched": 0
+   }
+  }
+ ]
+}

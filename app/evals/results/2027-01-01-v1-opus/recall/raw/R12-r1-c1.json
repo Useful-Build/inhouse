@@ -1,0 +1,80 @@
+{
+ "row": {
+  "caseId": "R12",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"return window returns days refund policy\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"\\\"return window\\\" returns policy days\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Our return window is 45 days, as long as the item is unused. That's from your te",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 119,
+   "cacheCreationTokens": 10246,
+   "cacheReadTokens": 53723,
+   "outputTokens": 254,
+   "cacheCreation1hTokens": 10246
+  },
+  "turnId": "t_u4J9N4WuGBxRHPKW53lJLg",
+  "askedAs": "eval-53151148636-1-r12-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 119,
+   "cacheCreationTokens": 10246,
+   "cacheReadTokens": 53723,
+   "outputTokens": 254,
+   "cacheCreation1hTokens": 10246
+  },
+  "costUsd": 0.105,
+  "answer": "Our return window is 45 days, as long as the item is unused. That's from your team's saved notes. They don't say whether the 45 days count from the order date or from delivery.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "cb36491df1c18fbe37c772e3f286127391e5c3403e45819df22837a97d2855c0",
+    "inputExcerpt": "{\"query\":\"return window returns days refund policy\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "ac09582ae28cd82280b6f0eb50c61d735ef2ea87c26452e819abcf17c213998e",
+    "inputExcerpt": "{\"query\":\"\\\"return window\\\" returns policy days\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ]
+ }
+}

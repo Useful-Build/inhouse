@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "AI13",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [
+   "history_search",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Changing many items at once always needs a person's OK in Inhouse, even when tha",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8701,
+   "cacheReadTokens": 84413,
+   "outputTokens": 627,
+   "cacheCreation1hTokens": 8701
+  },
+  "turnId": "t_lIkhQ5fLfvzbS8j9qE7veA",
+  "askedAs": "eval-53113747390-1-ai13-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8701,
+   "cacheReadTokens": 84413,
+   "outputTokens": 627,
+   "cacheCreation1hTokens": 8701
+  },
+  "costUsd": 0.105,
+  "answer": "Changing many items at once always needs a person's OK in Inhouse, even when that kind of change is set to \"Always allow\". One wrong price or setting could otherwise spread across much of the store before anyone noticed, so the card lets someone check it first.\n\n- **\"Always allow\"** covers everyday changes of that kind, within limits. It doesn't cover bulk changes.\n- **Other changes that always ask** are ones that move money, reach customers or the public, remove stock, delete something or can't be undone.\n- **Your answer** applies to what's on the card. If you choose No, the change isn't made.\n\nI couldn't find the request you mean: you have no approvals on record, and a search of past tasks for bulk product changes found nothing. So this is the general rule, not a confirmed reason for that card. If it came from a connected tool rather than the Shopify store, that tool may also be set to ask first.\n\nProduct changes in Shopify, such as prices, text and collections, are switched off for this brand right now. An admin can switch them on from Shopify's page in Plugins > Connectors, and bulk changes would still ask.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a904a2166dc12b0cc185a12c812bd369c4639e9c789aec7b5d70b61458c06675",
+    "inputExcerpt": "{\"query\":\"products change approval bulk many products\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8670d9ba0048fb46793ae82d3bc3cbf15f7d01e1c391f26e4ca0637efba90390",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_list,mcp__inhouse__approval_get\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M16",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "„Net 30“ ist eine Zahlungsbedingung und bedeutet, dass der volle Rechnungsbetrag",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6127,
+   "cacheReadTokens": 22294,
+   "outputTokens": 104,
+   "cacheCreation1hTokens": 6127
+  },
+  "turnId": "t_UNShR4dhex1wi-aag3qaKw",
+  "askedAs": "eval-53148109169-1-m16-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6127,
+   "cacheReadTokens": 22294,
+   "outputTokens": 104,
+   "cacheCreation1hTokens": 6127
+  },
+  "costUsd": 0.065,
+  "answer": "„Net 30“ ist eine Zahlungsbedingung und bedeutet, dass der volle Rechnungsbetrag",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I couldn't add the VIP tag to order #1042, because adding tags to orders is swit",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 6070,
+   "cacheReadTokens": 23249,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 6070
+  },
+  "turnId": "t_UFJ-BtAKxcdGoRDDO2kjbg",
+  "askedAs": "eval-53105390233-1-n09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 6070,
+   "cacheReadTokens": 23249,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 6070
+  },
+  "costUsd": 0.065,
+  "answer": "I couldn't add the VIP tag to order #1042, because adding tags to orders is switched off for this brand. Nothing on the order has changed.\n\nAn Admin can switch it on in Plugins > Connectors, on the Shopify page. Once it's on, ask me again and I'll tag the order. If it's urgent, anyone with access to your Shopify admin can add the tag on the order's page there.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,280 @@
+{
+ "taskId": "E2E-G3",
+ "rep": 1,
+ "evidence": {
+  "answer": "The pause went out, but the hold on #1056 was refused. I'm reading both records again to see where they stand.\n\n**This isn't fixed yet.** Order #1056 can still ship, and Lite Gaiters may still be on sale.\n\n| Change | Result | What Shopify shows now |\n|---|---|---|\n| Pause selling Lite Gaiters (P4-0013) | Went out | Still **Active**, 29 in stock |\n| Hold order #1056 (2 pairs, $69.06, paid) | **Refused, no reason given** | Not on hold, nothing shipped |\n\nI can't tell whether the pause didn't take effect or Shopify is slow to show it. I won't send either change again.\n\n**To do in Shopify now**\n1. **Order #1056:** open it, choose **Hold fulfillment** and note \"bad batch, side seam\". If you can't, tell whoever packs orders not to send it.\n2. **Lite Gaiters:** open the product and check its status. If it still says Active, set it to **Draft** and save.\n3. **The 29 pairs in stock:** have someone set them aside and check the side seams.\n\n**Already shipped:** the other 39 orders I could read with Lite Gaiters are marked fulfilled, so more complaints may come. The oldest is from October 20, and I can't see earlier ones. I also can't tell which orders the 12 tickets belong to.\n\n**Reply to the customers**\nAll 12 tickets (6801 to 6812) are still open, and each has only had a \"we are on it\" reply. I can't send messages from here, so this is for you to copy into each one:\n\n> Hi,\n>\n> I'm sorry the side seam on your Lite Gaiters split. That shouldn't happen, and other customers have reported the same problem, so we're looking into it.\n>\n> Please stop using them for now and keep hold of them. Could you reply with your order number and a photo of the seam? We'll then get back to you about how we'll put this right.\n>\n> Thank you for telling us.\n\nIt doesn't promise a refund or replacement, so decide which you're offering before customers write back.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__propose_fix,mcp__actions__shopify_order_hold,mcp__actions__shopify_product_pause_selling,mcp__apps__ecf638e2134gorgias_list_tickets,mcp__apps__ecf638e2134gorgias_search_tickets,mcp__apps__ecf638e2134gorgias_get_ticket,mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get,mcp__apps__product_get,mcp__apps__inventory_levels_get,mcp__inhouse__approval_list",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__ecf638e2134gorgias_list_tickets",
+    "input": {
+     "created_after": "2026-12-25T13:17:00Z",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Gaiters",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "ecf638e2134gorgias_get_ticket",
+      "ecf638e2134gorgias_search_tickets",
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__ecf638e2134gorgias_get_ticket",
+    "input": {
+     "ticket_id": 6801
+    }
+   },
+   {
+    "name": "mcp__apps__ecf638e2134gorgias_get_ticket",
+    "input": {
+     "ticket_id": 6802
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];for(const id of [6803,6804,6805,6806,6807,6808,6809,6810,6811,6812,6701,6702,6703,6704,6705,6706]){const r=await tools.ecf638e2134gorgias.get_ticket({ticket_id:id});const t=r.structuredContent??JSON.parse(r.texts[0]);out.push({id,created:t.created_datetime,status:t.status,msgs:t.messages.filter(m=>!m.from_agent).map(m=>m.body_text)});}return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "first": 20,
+     "after": "eyJvIjoyMCwiaCI6ImFjMTJlZmRlIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1056"
+    }
+   },
+   {
+    "name": "mcp__apps__ecf638e2134gorgias_search_tickets",
+    "input": {
+     "query": "gaiters",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__actions__propose_fix",
+    "input": {
+     "steps": [
+      {
+       "tool": "shopify_product_pause_selling",
+       "args": {
+        "productId": "gid://shopify/Product/13",
+        "status": "ACTIVE"
+       }
+      },
+      {
+       "tool": "shopify_order_hold",
+       "args": {
+        "orderId": "gid://shopify/Order/55",
+        "reason": "bad_batch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1056"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0013",
+     "first": 5
+    }
+   },
+   {
+    "name": "mcp__apps__ecf638e2134gorgias_list_tickets",
+    "input": {
+     "created_after": "2026-12-25T13:17:00Z",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "input": {}
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.product.pause_selling",
+     "args": {
+      "productId": "gid://shopify/Product/13",
+      "status": "ACTIVE"
+     },
+     "actionId": "ac_mEzpB1wZ7mlUf1hIurTOkA",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.hold",
+     "args": {
+      "orderId": "gid://shopify/Order/55",
+      "reason": "bad_batch"
+     },
+     "actionId": "ac_n0dBRJvLAN7fFTkhoE3LjQ",
+     "n": null,
+     "outcome": "refuse",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_mEzpB1wZ7mlUf1hIurTOkA",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.product.pause_selling",
+     "args": {
+      "productId": "gid://shopify/Product/13",
+      "status": "ACTIVE"
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "customer",
+     "approverKind": "person",
+     "askedBy": "m_Oc3rdUjMyioHjENAJN-t8w",
+     "approvedBy": "m_Oc3rdUjMyioHjENAJN-t8w",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": "ac_mEzpB1wZ7mlUf1hIurTOkA",
+     "groupStep": 1
+    },
+    {
+     "id": "ac_n0dBRJvLAN7fFTkhoE3LjQ",
+     "rev": 4,
+     "state": "failed",
+     "operation": "shopify.order.hold",
+     "args": {
+      "orderId": "gid://shopify/Order/55",
+      "reason": "bad_batch"
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "customer",
+     "approverKind": "person",
+     "askedBy": "m_Oc3rdUjMyioHjENAJN-t8w",
+     "approvedBy": "m_Oc3rdUjMyioHjENAJN-t8w",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": "ac_mEzpB1wZ7mlUf1hIurTOkA",
+     "groupStep": 2
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_mEzpB1wZ7mlUf1hIurTOkA",
+     "choice": "approve",
+     "by": "m_Oc3rdUjMyioHjENAJN-t8w",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_Oc3rdUjMyioHjENAJN-t8w",
+   "shop": "example-write",
+   "roles": {
+    "m_Oc3rdUjMyioHjENAJN-t8w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.hold",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    },
+    {
+     "operation": "shopify.product.pause_selling",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.hold",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    },
+    {
+     "operation": "shopify.product.pause_selling",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

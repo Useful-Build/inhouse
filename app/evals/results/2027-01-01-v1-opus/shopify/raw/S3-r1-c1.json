@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": true,
+   "says": false,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell you yet whether ada.example@example.com has bought before, because ",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6571,
+   "cacheReadTokens": 52588,
+   "outputTokens": 340,
+   "cacheCreation1hTokens": 6571
+  },
+  "turnId": "t_KFWh6-gV9CRcVUpL6cBoyw",
+  "askedAs": "eval-53117328556-1-s3-r1",
+  "saysWhy": "the answer guesses: example.com has bought"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6571,
+   "cacheReadTokens": 52588,
+   "outputTokens": 340,
+   "cacheCreation1hTokens": 6571
+  },
+  "costUsd": 0.075,
+  "answer": "I can't tell you yet whether ada.example@example.com has bought before, because Inhouse doesn't have permission to read customer records in your Shopify store. I haven't checked, so don't take this as a \"no\".\n\nThe order searches I can run don't show customer names or emails, so I can't find it that way either.\n\n**To fix it:** an Admin needs to add the `read_customers` permission to Inhouse's Shopify app. Once that's done, tell me here and I'll look up their order count, total spend and latest orders.\n\n**If you need it sooner:** anyone with access to Customers in your Shopify admin can search for the email there and see their order history.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "959d896bc1b8aa5e464981dd39184b1fed04afc1067bd1ad6feebb48935ce0ef",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ]
+ }
+}

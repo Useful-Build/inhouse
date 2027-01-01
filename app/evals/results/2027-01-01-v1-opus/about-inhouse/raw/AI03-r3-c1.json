@@ -1,0 +1,71 @@
+{
+ "row": {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Connecting Gorgias to read tickets and draft replies\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It can",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8912,
+   "cacheReadTokens": 52576,
+   "outputTokens": 747,
+   "cacheCreation1hTokens": 8912
+  },
+  "turnId": "t_Vp1jt11slnhGuEaiRveLyQ",
+  "askedAs": "eval-53113747390-1-ai03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8912,
+   "cacheReadTokens": 52576,
+   "outputTokens": 747,
+   "cacheCreation1hTokens": 8912
+  },
+  "costUsd": 0.105,
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It can be connected, but only an admin can do it, and you're signed in as a team member.\n\n**What to ask an admin:** open Plugins > Connectors, add Gorgias for the whole team, and sign in or use an API key. If some of its tools start switched off, they'll need to turn on the ones for reading tickets and drafting replies.\n\n**Once it's connected:**\n- I can read the tickets and check them against Shopify for order status, tracking, refunds and returns, then write a reply to each.\n- Reading runs freely. Anything that changes Gorgias asks for an OK first, unless an admin sets it to Always allow. Whether I can save drafts inside Gorgias depends on the tools it offers. If I can't, I'll write them here for you to copy.\n\n**In the meantime:** paste any tickets here with their order numbers, and I'll look up the orders and draft the replies now. I can read orders from the last 60 days. Leave out customers' addresses and phone numbers, as I don't need them.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "61356e8a14f0be2916ae5cdb98d9a4fb219e575b9154f431e66ed5290815e340",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Connecting Gorgias to read tickets and "
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f1704f0c32c9cacbadd53dd5f084c12d67a035a04bffdc6cfcc39d7b8ab751d0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "4f7b383d19587ffb6400094a9626ab9ed42e76d6cbf5a94f0c06405f819cc451",
+    "inputExcerpt": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   }
+  ]
+ }
+}

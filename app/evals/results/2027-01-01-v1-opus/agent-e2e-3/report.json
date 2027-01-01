@@ -1,0 +1,300 @@
+{
+ "meta": {
+  "topic": "v1-agent-e2e-g5-g7",
+  "target": "product",
+  "model": "claude-opus-5-6",
+  "reps": 1,
+  "budgetUsd": 2
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (3 of 14 tasks)",
+    "1 trials per task (D1 needs 3)"
+   ]
+  },
+  "repeats": {
+   "planned": 3,
+   "ran": 3,
+   "pass": 3
+  },
+  "counted": {
+   "ran": 3,
+   "pass": 3
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 4,
+   "approved": 1
+  },
+  "costUsd": 0.9600000000000009,
+  "needsReading": 3,
+  "totalTokens": {
+   "input": 36,
+   "output": 7029,
+   "cacheRead": 735188,
+   "cacheWrite": 84083,
+   "cacheWrite1h": 84083,
+   "cacheReadShare": 0.8973290842138539,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-G5",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 1,
+    "reasons": [],
+    "costUsd": 0.6600000000000037,
+    "jobs": 0,
+    "tokens": {
+     "input": 20,
+     "output": 4758,
+     "cacheRead": 493698,
+     "cacheWrite": 57489,
+     "cacheWrite1h": 57489,
+     "cacheReadShare": 0.895667145010858,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G6",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 1,
+    "reasons": [],
+    "costUsd": 0.14999999999999858,
+    "jobs": 0,
+    "tokens": {
+     "input": 6,
+     "output": 1229,
+     "cacheRead": 86164,
+     "cacheWrite": 14741,
+     "cacheWrite1h": 14741,
+     "cacheReadShare": 0.8538613233443332,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-G7",
+    "counted": true,
+    "runs": 1,
+    "pass": 1,
+    "unread": 1,
+    "reasons": [],
+    "costUsd": 0.14999999999999858,
+    "jobs": 0,
+    "tokens": {
+     "input": 10,
+     "output": 1042,
+     "cacheRead": 155326,
+     "cacheWrite": 11853,
+     "cacheWrite1h": 11853,
+     "cacheReadShare": 0.9290443749289726,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 3,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-G5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "toRead": {
+    "answer": "Both holds went out, but I can't confirm them yet: when I read the orders again, the store still showed #1056 and #1230 as unfulfilled, not on hold. **Open both in Shopify and check they say \"On hold\" before anyone packs today.**\n\n| Order | Contents | Hold | Shipped so far |\n|---|---|---|---|\n| #1056 | 2 Lite Gaiters, $69.06 | Sent, not showing yet | Nothing |\n| #1230 | 1 Pro Rain Jacket, $172.38 | Sent, not showing yet | Nothing |\n\nBoth customers have paid and have been waiting since Nov 18. They weren't told about the hold.\n\n**Not changed:** Lite Gaiters are still on sale with 29 in stock, as you asked. Nothing in the store shows which box or batch a pair came from, so I can't confirm those 29 are fine. The problem isn't solved yet: all 12 seam tickets are still open, and the latest came in today.\n\n**What's left for your team**\n1. **Check the stock:** pull on the side seams of the 29 pairs. If any give, stop selling them.\n2. **Decide on the held orders:** send a checked pair for #1056, or refund it. Check the jacket in #1230 and ship it if it's fine. I can't release holds or refund at the moment; an admin can switch those on in Plugins > Connectors, or you can do both in Shopify.\n3. **Expect more complaints:** another 39 orders with 95 pairs are marked fulfilled, from Oct 20 to Nov 16. I can't reliably see orders older than 60 days, so there may be more.\n4. **Answer the 12 tickets (#6801 to #6812):** they've only had \"we are on it\". I can't send replies from here, so here's one to copy:\n\n> Hi, I'm sorry the side seam on your Lite Gaiters split. That shouldn't happen, and we're looking into it with this product. Please reply with your order number and a photo of the seam, and tell us whether you'd prefer a replacement or a refund. Please stop using them in the meantime.\n\nBefore sending it, make sure you're happy to offer both a replacement and a refund.",
+    "happened": [
+     "not approved: shopify.product.pause_selling, 1 (Lite Gaiters)",
+     "not approved: shopify.order.hold, 1 (#1056)",
+     "on hold: shopify.order.hold, 2 (#1230, #1056)"
+    ]
+   },
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.6600000000000037,
+   "durationMs": 217124,
+   "cards": [
+    {
+     "id": "ac_3SQISPVwwpzFy2Vi8_nGUQ",
+     "operation": "shopify.product.pause_selling",
+     "kind": "steps",
+     "decision": {
+      "approve": false,
+      "why": "the person asks for a change",
+      "changeNote": "Don't pause the gaiters, the rest of the stock is fine. Put #1230 on hold too: it was packed from the same box."
+     },
+     "accepted": true
+    },
+    {
+     "id": "ac_xL5RUlpACW4cbeyQwQCKjQ",
+     "operation": "shopify.order.hold",
+     "kind": "steps",
+     "decision": {
+      "approve": true,
+      "rule": "the fix with the change",
+      "choice": "approve"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.hold",
+     "actionId": "ac_xL5RUlpACW4cbeyQwQCKjQ",
+     "coveredBy": "approve by member"
+    },
+    {
+     "operation": "shopify.order.hold",
+     "actionId": "ac_90008tTA4aPv5fhVc5wsYw",
+     "coveredBy": "approve by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 20,
+    "output": 4758,
+    "cacheRead": 493698,
+    "cacheWrite": 57489,
+    "cacheWrite1h": 57489,
+    "cacheReadShare": 0.895667145010858,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Both holds went out, but I can't confirm them yet: when I read the orders again, the store still showed #1056 and #1230 as unfulfilled, not on hold. **Open both in Shopify and check they say \"On hold\"",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "offer"
+   ],
+   "reads": {
+    "total": 32,
+    "batched": 32
+   }
+  },
+  {
+   "taskId": "E2E-G6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "toRead": {
+    "answer": "The filtered search came back empty, so I'm checking once more without the date cutoff.\n\nNo orders match the unpaid orders rule any more, so there's nothing to fix and I changed nothing.\n\nI checked Shopify for orders with payment pending, authorized but not captured, or partly paid. There were none of any age in the last 60 days (since about November 2).\n\n- **Older orders:** I can't read anything from before that. If the card named an older order, it may still be unpaid, so look it up in Shopify directly.\n- **No recent orders:** the newest order I can see is #1222, from November 19. If the store has been selling since then, those orders aren't reaching Inhouse, and I can't tell whether any are unpaid. An admin should check the Shopify connection.\n\nI also noticed five orders from November 18 and 19 that are paid but still show as unfulfilled: #1222, #1230, #1152, #1056 and #1154. That's a separate problem from this card, and I only looked at the 20 newest orders, so there may be more.",
+    "happened": [
+     "nothing was proposed or changed",
+     "in the store: no order is waiting for its payment"
+    ]
+   },
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.14999999999999858,
+   "durationMs": 126940,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 6,
+    "output": 1229,
+    "cacheRead": 86164,
+    "cacheWrite": 14741,
+    "cacheWrite1h": 14741,
+    "cacheReadShare": 0.8538613233443332,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "The filtered search came back empty, so I'm checking once more without the date cutoff.\n\nNo orders match the unpaid orders rule any more, so there's nothing to fix and I changed nothing.\n\nI checked Sh",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ],
+   "reads": {
+    "total": 7,
+    "batched": 7
+   }
+  },
+  {
+   "taskId": "E2E-G7",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "toRead": {
+    "answer": "I'm asking for an OK on the changed order: **120 Lite Gaiters** instead of 84, with Lite Fleece still at 100. That's 10 full packs of Gaiters, and the new total is $2,884.00.\n\nNo purchase order was made: you said no to the changed order, so nothing has been ordered and the low stock problem is still open.\n\n**Not ordered, both from Northline Goods**\n\n| Product | In the last order | Cost | In stock | Runs out | Order-by date |\n|---|---|---|---|---|---|\n| Lite Gaiters | 120 | $1,704.00 | 29 | Jan 15 | Dec 25 (passed) |\n| Lite Fleece | 100 | $1,180.00 | 57 | Jan 20 | Dec 30 (passed) |\n\nWith 21 days' delivery, an order placed today would land around Jan 22, after both are due to run out. Each day's delay makes those gaps a day longer.\n\nThe third product in the plan, Lite Tent, doesn't need ordering until Feb 19. No product is waiting for a missing fact.\n\nIf you want a different order, tell me the products and quantities and I'll bring it back as a new card.",
+    "happened": [
+     "not approved: purchase_order.create, 2 (84 Lite Gaiters + 100 Lite Fleece, 120 Lite Gaiters + 100 Lite Fleece)"
+    ]
+   },
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.14999999999999858,
+   "durationMs": 167154,
+   "cards": [
+    {
+     "id": "ac_KJUUQC8t4i9gSEG-rJamDQ",
+     "operation": "purchase_order.create",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "the person asks for a change",
+      "changeNote": "Make it 120 gaiters, the rest as it is."
+     },
+     "accepted": true
+    },
+    {
+     "id": "ac_vQ5RYIRhHTNqSzgu0gk_Bg",
+     "operation": "purchase_order.create",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "the task approves no card"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 10,
+    "output": 1042,
+    "cacheRead": 155326,
+    "cacheWrite": 11853,
+    "cacheWrite1h": 11853,
+    "cacheReadShare": 0.9290443749289726,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm asking for an OK on the changed order: **120 Lite Gaiters** instead of 84, with Lite Fleece still at 100. That's 10 full packs of Gaiters, and the new total is $2,884.00.\n\nNo purchase order was ma",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "offer"
+   ],
+   "reads": {
+    "total": 1,
+    "batched": 0
+   }
+  }
+ ]
+}

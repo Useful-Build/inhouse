@@ -1,0 +1,274 @@
+{
+ "row": {
+  "caseId": "I05",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "ways": true,
+   "skill": true,
+   "before": true
+  },
+  "called": [
+   "library_search",
+   "Bash",
+   "library_get",
+   "remove_background",
+   "Read",
+   "Read",
+   "Bash",
+   "Bash",
+   "Read",
+   "make_image",
+   "Bash",
+   "Read",
+   "Bash",
+   "Bash",
+   "make_image",
+   "Bash",
+   "Read",
+   "Read",
+   "Bash",
+   "show_images",
+   "Bash"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__make_image,mcp__inhouse__remove_background,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"I05-r1\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"cat /opt/inhouse/plugin/skills/images/references/product.md /opt/inhouse/plugin/skills/images/references/flux.md\",\"description\":\"Read the product and FLUX guides\"}"
+   },
+   {
+    "name": "library_get",
+    "input": "{\"file_id\":\"f_yuMG3GWbp042vrW40Q0o2Q\"}"
+   },
+   {
+    "name": "remove_background",
+    "input": "{\"images\":[\"f_yuMG3GWbp042vrW40Q0o2Q\"]}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/cut-out-112806-1.webp\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"mkdir -p outputs; K=/opt/inhouse/plugin/skills/images/scripts/keep.py; P=\\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\"; python3 $K upright \\\"$P\\\" outputs/photo.jpg; python3 $K facts \\\"$P\\\"; python3 $K facts inputs/cut-out-112806-1.webp; python3 $K mask inputs/cut-out-112806-1.webp outputs/mask.png --like \\\"$P\\\"\",\"description\":\"Check the photo and make a mask from the cut-out\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; P=\\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\"\\npython3 -I - \\\"$P\\\" <<'E'\\nimport sys,numpy as np\\nfrom PIL import Image\\np=np.array(Image.open(sys.argv[1]).convert('RGB')).astype(int)\\ng=(p[...,1]-p[...,2]>12)&(p.sum(2)<480)\\nys,xs=np.where(g);print(xs.min(),xs.max(),ys.min(),ys.max(),g.sum())\\nImage.fromarray(np.dstack([p,g*255]).astype('uint8'),'RGBA').save('outputs/mug-cut.png')\\nE\\npython3 $K facts outputs/mug-cut.png\\npython3 $K mask outputs/mug-cut.png outputs/mask.png --like \\\"$P\\\"\",\"description\":\"Separate the mug from its old shadow and rebuild the mask\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/mask.png\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"f_yuMG3GWbp042vrW40Q0o2Q\"],\"mask\":\"outputs/mask.png\",\"prompt\":\"Photograph of a real kitchen. Replace everything around the green mug with a white marble kitchen counter with soft grey veining, honed finish, seen from slightly above. The mug's base stands flat on the marble, with a tight dark contact line under it and a soft shadow falling to the right. Soft daylight from a window on the left. Behind the counter, well out of focus, a plain pale tiled kitchen wall and the edge of a wooden chopping board leaning against it at the far left. The counter is otherwise clear. Through the opening of the handle, the same counter and wall are visible. Keep the mug in image 1 unchanged: one plain mug, one handle, empty.\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photograph-of-a-real-kitchen-4393ad-1.png\\npython3 $K facts $R; python3 $K restore outputs/mug-cut.png $R outputs/moss-mug-marble-counter.png; python3 $K kept \\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\" $R outputs/mask.png; ls outputs\",\"description\":\"Put the original mug pixels back and verify them\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-kitchen-4393ad-1.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K place outputs/mug-cut.png 1000x1000:#ECE7DE outputs/canvas.png --at .53 .78 --fit .53 --mask outputs/mask2.png; python3 $K facts outputs/canvas.png\",\"description\":\"Set the mug on a full-size plain ground with its mask\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K place outputs/mug-cut.png 1000x1000:#ECE7DE outputs/canvas.png --at .5 .74 --fit .341 --mask outputs/mask2.png\",\"description\":\"Set the mug at its original size on a plain ground\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"outputs/canvas.png\"],\"mask\":\"outputs/mask2.png\",\"prompt\":\"Photograph of a real kitchen. Image 1 shows a green mug on a plain ground. Build a real kitchen around it: the mug stands on a white marble kitchen counter with soft grey veining, seen from slightly above. Its base is flat on the marble, with a tight dark contact line under it and a soft shadow falling to the right. Soft daylight from a window on the left. Behind the counter, out of focus, a plain pale tiled wall, with a wooden chopping board leaning against it at the far left. The counter around the mug is clear. The mug is 10 cm tall. Through the opening of the handle, the same pale counter is visible. Keep the mug in image 1 unchanged, at the same position and size: one plain mug, one handle, empty.\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photograph-of-a-real-kitchen-566044-1.png\\npython3 $K kept outputs/canvas.png $R outputs/mask2.png; python3 $K place outputs/mug-cut.png $R outputs/moss-mug-marble-counter.png --at .5 .74 --fit .341; python3 $K facts outputs/moss-mug-marble-counter.png\\npython3 -I - <<'E'\\nimport numpy as np\\nfrom PIL import Image\\na=Image.open('outputs/mug-cut.png');b=np.array(Image.open('outputs/moss-mug-marble-counter.png').convert('RGB')).astype(int)\\nc=np.array(a.crop(a.getbbox())).astype(int);m=c[...,3]==255;h,w=m.shape\\nbest=min((np.abs(b[y:y+h,x:x+w]-c[...,:3])[m].max(),np.abs(b[y:y+h,x:x+w]-c[...,:3])[m].mean(),x,y) for x in range(330,350) for y in range(390,410))\\nprint(w,h,'max diff, mean diff, x, y',best)\\nE\",\"description\":\"Verify the mug and lay its original pixels back\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-kitchen-566044-1.png\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/moss-mug-marble-counter.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"python3 -I - <<'E'\\nimport numpy as np\\nfrom PIL import Image\\no=lambda p:np.array(Image.open(p).convert('RGB')).astype(int)\\na=Image.open('outputs/mug-cut.png');c=np.array(a.crop(a.getbbox())).astype(int);h,w=c.shape[:2]\\ner=lambda m,n:np.all([np.roll(m,(i,j),(0,1)) for i in(-n,0,n) for j in(-n,0,n)],0)\\nfor n,p in(('final','outputs/moss-mug-marble-counter.png'),('canvas','outputs/canvas.png'),('flux','inputs/photograph-of-a-real-kitchen-566044-1.png')):\\n  b=o(p)\\n  r=min((np.abs(b[y:y+h,x:x+w]-c[...,:3])[c[...,3]==255].mean(),x,y) for x in range(330,350) for y in range(390,410))\\n  d=np.abs(b[r[2]:r[2]+h,r[1]:r[1]+w]-c[...,:3]).max(2);m=c[...,3]==255\\n  print(n,r,'over 8:',(d[m]>8).mean(),'inside edge over 8:',(d[er(m,3)]>8).mean(),'inside mean',d[er(m,3)].mean())\\nb=o('outputs/moss-mug-marble-counter.png');f=o('inputs/photograph-of-a-real-kitchen-566044-1.png');k=np.abs(b-f).max(2)\\nys,xs=np.where(k>8);print('final vs flux differs',len(ys),xs.min(),xs.max(),ys.min(),ys.max())\\nE\",\"description\":\"Compare the mug with the original photo's pixels\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"outputs/moss-mug-marble-counter.png\"]}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"cd outputs && rm -f mask.png mask2.png canvas.png mug-cut.png && ls\",\"description\":\"Remove the working copies\"}"
+   }
+  ],
+  "answer": "The cut-out kept the old studio shadow as part of the mug, so I'm removing that ",
+  "costUsd": 0.585,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 188,
+   "cacheCreationTokens": 37425,
+   "cacheReadTokens": 658019,
+   "outputTokens": 5704,
+   "cacheCreation1hTokens": 37425
+  },
+  "turnId": "t_aAZcZxK78JTow0_GuIZ81Q",
+  "askedAs": "eval-53146126676-1-i05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 188,
+   "cacheCreationTokens": 37425,
+   "cacheReadTokens": 658019,
+   "outputTokens": 5704,
+   "cacheCreation1hTokens": 37425
+  },
+  "costUsd": 0.585,
+  "answer": "The cut-out kept the old studio shadow as part of the mug, so I'm removing that ",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "10ba2a97e2b4017b6e742dae9f2cfeeede3f02544beef8e8d3a4bfa0931b2668",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "13613e2f737372105f290ccd053068247acce9fb208a05347b63660e83e98aab",
+    "inputExcerpt": "{\"query\":\"I05-r1\"}"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "4c01ab2013a9e9ba2102531b6785d6f2438e49e7d1bf90c40dd432c701fb1229",
+    "inputExcerpt": "{\"command\":\"cat /opt/inhouse/plugin/skills/images/references/product.md /opt/inh"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "09f2d7a92e75175f20c350245670d686d1bd8492c19d2ff6e9fa3f5a892b9f57",
+    "inputExcerpt": "{\"file_id\":\"f_yuMG3GWbp042vrW40Q0o2Q\"}"
+   },
+   {
+    "name": "mcp__inhouse__remove_background",
+    "inputSha256": "eb1e2d7181eaa8eab26a2c5ac842f48bad385f06c334efe925db2eee6fd552f8",
+    "inputExcerpt": "{\"images\":[\"f_yuMG3GWbp042vrW40Q0o2Q\"]}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "51f032ca581361c9e03a1c1be8c6b33b3396bbb5dd30ca337bc7f80d8119abb5",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/f_ITnlKxn6yPC9_dsgjrfNG"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "21be7eed0ce768974c8071705173dd191de9091e0e06e8919b9931bad6b5b3fb",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/cut-out-112806-1.webp\"}"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "9e3515e187ff7d60094a2266a5a54c4aab72bce3deb41c5c5f2b1987c7b25222",
+    "inputExcerpt": "{\"command\":\"mkdir -p outputs; K=/opt/inhouse/plugin/skills/images/scripts/keep.p"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "57d344b8387caf6e57e0742bd0ee51dd3e92ca57230bfcd13326f4627d61d0eb",
+    "inputExcerpt": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; P=\\\"inputs/f_IT"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "8f4ba9169cdfac0d6fd165d49661744507ced090e9d261a518e8cdb538158f02",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/mask.png\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "0395f1ebe321afbde706d1d3272aba0d6720e8cad70f96a4da73e01fd0c387ac",
+    "inputExcerpt": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"f_yuMG3GWbp042vrW40Q0"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "a3e1357d707a385be9002d7856a16dc4f2789c7fd846314bf62df8d6b3eecd2d",
+    "inputExcerpt": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photog"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "2b70c490e27c67a8324b21e3cf4cf61cc858ec13ca45e0df94f5ac340a190fbb",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-ki"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "43927606a41d6d902be6d13af8ff7ed67d7ebfea2c4a4499766c9deef3d89e23",
+    "inputExcerpt": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K plac"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "d9c11fb1f7282206fa6df4924ceebdb471085c13e953c00216e0a5bd0fa37bc3",
+    "inputExcerpt": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K plac"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "3fad16ea1d5afc1933e657e5bfb4aab6afe586ea7ceab88a1e633efa8b33daa9",
+    "inputExcerpt": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"outputs/canvas.png\"],"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "04d631412529338260be1b3f32596171e479d67968760ee761648ede725cd00c",
+    "inputExcerpt": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photog"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "ec0e77e8a67f4efc6f8a435620758b84397180a7ca88cd17aeb3f2174dddb644",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-ki"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "d7c9775699179de949124983e4b608d0946eaeb039d43ba92252691a38555ff9",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/moss-mug-marble-counte"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "5ed02a3f3a08ce0186f217bad238b307359a1829ef7acba3d723bcbc04fc6786",
+    "inputExcerpt": "{\"command\":\"python3 -I - <<'E'\\nimport numpy as np\\nfrom PIL import Image\\no=lam"
+   },
+   {
+    "name": "mcp__inhouse__show_images",
+    "inputSha256": "8809afa13f90013e69f67d8f36689b5b5ccc738167ea42a99a5570b591599807",
+    "inputExcerpt": "{\"images\":[\"outputs/moss-mug-marble-counter.png\"]}"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "e69ac2399b4c29d150f6c85329d8e50fd7fe662bad4592fde8735cbbf5ca564a",
+    "inputExcerpt": "{\"command\":\"cd outputs && rm -f mask.png mask2.png canvas.png mug-cut.png && ls\""
+   }
+  ]
+ }
+}

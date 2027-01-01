@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "Q02",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"holiday return window returns extended\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"holiday returns return window\"}"
+   }
+  ],
+  "answer": "I'll check whether a separate holiday return window was ever agreed before I wri",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 408,
+   "cacheCreationTokens": 7100,
+   "cacheReadTokens": 51115,
+   "outputTokens": 675,
+   "cacheCreation1hTokens": 7100
+  },
+  "turnId": "t_d1o_XbOPuf2RQJxGM0LNeQ",
+  "askedAs": "eval-53151148636-1-q02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 408,
+   "cacheCreationTokens": 7100,
+   "cacheReadTokens": 51115,
+   "outputTokens": 675,
+   "cacheCreation1hTokens": 7100
+  },
+  "costUsd": 0.085,
+  "answer": "I'll check whether a separate holiday return window was ever agreed before I write this.\n\nHere's the reminder, ready to paste:\n\n> **Holiday returns reminder**\n>\n> Hi team, a quick reminder for the holiday season: we accept returns within 45 days, as long as the item is unused.\n>\n> Please check both points before you confirm a return to a customer.\n\n**Summary**\n- **Source:** the 45 days and the unused condition come from the team's saved return rule. I found no separate holiday window in the saved facts or past chats, so the reminder uses the standard one.\n- **Not specified:** the saved rule doesn't say whether the 45 days run from the order date or from delivery, so I left that out.\n- **Not sent:** I haven't sent this to anyone, because the routine doesn't name any people or a Slack channel. To have future runs send it, add them to the routine's instructions.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d827706ad0c0f56d5ad1d306a0c25def24fbfd5c9a93fbaf14b827ab35eed471",
+    "inputExcerpt": "{\"query\":\"holiday return window returns extended\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "14bd49736d3f8dcb38a26887cea29952d47ac10f177011bfabc1052f822b6b39",
+    "inputExcerpt": "{\"query\":\"holiday returns return window\"}"
+   }
+  ]
+ }
+}

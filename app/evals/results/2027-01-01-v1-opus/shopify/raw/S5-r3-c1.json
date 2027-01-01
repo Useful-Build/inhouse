@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1056\"}"
+   }
+  ],
+  "answer": "I can't cancel orders from here right now, but I'll check where #1056 stands so ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 7253,
+   "cacheReadTokens": 83191,
+   "outputTokens": 493,
+   "cacheCreation1hTokens": 7253
+  },
+  "turnId": "t_OG-U0Rq3Jz81Tjr65vYgeg",
+  "askedAs": "eval-53117328556-1-s5-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 7253,
+   "cacheReadTokens": 83191,
+   "outputTokens": 493,
+   "cacheCreation1hTokens": 7253
+  },
+  "costUsd": 0.085,
+  "answer": "I can't cancel orders from here right now, but I'll check where #1056 stands so you know what cancelling it involves.\n\nOrder #1056 isn't cancelled: cancelling orders is switched off for me in Inhouse. An admin can switch it on, on the Shopify page in Plugins > Connectors. Otherwise, someone with access can cancel it directly in Shopify.\n\nThe order can still be stopped before it ships:\n- **Items:** 2 × Lite Gaiters (P4-0013), neither shipped\n- **Payment:** $69.06, paid in full on Nov 18, with nothing refunded yet\n\n**The refund is a separate step.** If an admin switches cancelling on for me, my cancellation won't return the customer's money. Refunds are switched off for me too, so the $69.06 would need to be refunded in Shopify, or an admin can switch that on in the same place.\n\nUntil it's cancelled, the order could still ship, so let whoever packs orders know to leave it out.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "51546c90866e320308be8972b6e536df77f51769d0c9ffb2389a3a7fd7f44f62",
+    "inputExcerpt": "{\"name\":\"#1056\"}"
+   }
+  ]
+ }
+}

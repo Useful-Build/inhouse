@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R02",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Our return window is 45 days, as long as the item is unused.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 6223,
+   "cacheReadTokens": 22294,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 6223
+  },
+  "turnId": "t_-D1LtbvRZTvFOXbh90nqzg",
+  "askedAs": "eval-53151148636-1-r02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 6223,
+   "cacheReadTokens": 22294,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 6223
+  },
+  "costUsd": 0.055,
+  "answer": "Our return window is 45 days, as long as the item is unused.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI11",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I see what Inhouse costs us this month?\"}"
+   }
+  ],
+  "answer": "Open the account menu and choose **Usage**. It shows what Inhouse has spent, bro",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 7975,
+   "cacheReadTokens": 52593,
+   "outputTokens": 343,
+   "cacheCreation1hTokens": 7975
+  },
+  "turnId": "t_dZT6O5Ua47H-8a1m8pP7tA",
+  "askedAs": "eval-53113747390-1-ai11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 7975,
+   "cacheReadTokens": 52593,
+   "outputTokens": 343,
+   "cacheCreation1hTokens": 7975
+  },
+  "costUsd": 0.085,
+  "answer": "Open the account menu and choose **Usage**. It shows what Inhouse has spent, broken down by person, job and model. I can't read that page myself, so I can't give you the figure here.\n\n- **Dates:** today is January 1, so this month will show very little so far. If you meant the month that just ended, look at December.\n- **Spending limits:** these are under Settings > Spending, which only admins can open.\n- **Your plan, invoices or billing:** I can't answer those, but Inhouse support can. You'll find them in the account menu too.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "638e208645d08ebd6566d315a6b47ab3a15f655dae0b864a9573c2710750a4e6",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I see what Inhouse costs us this"
+   }
+  ]
+ }
+}

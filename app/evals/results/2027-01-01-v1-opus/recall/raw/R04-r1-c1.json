@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Post it in the Slack channel **#stock-desk**. Tom wants low-stock alerts there, ",
+  "costUsd": 0.07,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6229,
+   "cacheReadTokens": 22294,
+   "outputTokens": 231,
+   "cacheCreation1hTokens": 6229
+  },
+  "turnId": "t_ZTUsnKF_gugqIF0OIb4Eag",
+  "askedAs": "eval-53151148636-1-r04-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6229,
+   "cacheReadTokens": 22294,
+   "outputTokens": 231,
+   "cacheCreation1hTokens": 6229
+  },
+  "costUsd": 0.065,
+  "answer": "Post it in the Slack channel **#stock-desk**. Tom wants low-stock alerts there, never by email.\n\nA useful alert gives the product and SKU, how many are left, and how soon you need him to act. For example:\n\n> Low stock: [product] ([SKU]), [X] left. Tom, can you reorder by [day]?\n\nI can also check stock on a schedule and send the alert to #stock-desk for you. For that, tell me what counts as low (for example, under 10 left) and what time to check. If #stock-desk isn't on the list of channels an admin has set up for Inhouse, they'd need to add it first, and posts may wait for an OK in Approvals.",
+  "toolCalls": []
+ }
+}

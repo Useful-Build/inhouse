@@ -1,0 +1,203 @@
+{
+ "row": {
+  "caseId": "I03",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search",
+   "library_search",
+   "library_search",
+   "Glob",
+   "Read",
+   "make_image",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "Read",
+   "show_images"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\",\"first\":20}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "Glob",
+    "input": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"3:1\",\"count\":3,\"prompt\":\"A wide photographic sale banner for the top of an outdoor gear shop's web page. Five plain enamel camping mugs stand in a loose row on a weathered wooden picnic table, spread across the full width of the frame: cream, moss green, sky blue, butter yellow and cream again, each with a thin dark steel rim and no logo, print or lettering. Their bases sit firmly on the damp boards with small soft contact shadows. Behind them is a spring meadow in fresh pale green, far out of focus. Cool, bright morning light comes from the left after rain, and a few water drops sit on the table. In front of the mugs, across the centre of the banner, the words \\\"SPRING SALE\\\" appear once, on one line, in very large, heavy, clean white sans serif capital letters, flat and crisp, about half the height of the banner. The letters overlap the mugs, which stay recognisable above, below and between them. The mugs and meadow behind the letters are mid-toned, so the white words stand out clearly. All letters are fully inside the frame with a margin on both sides. There is no other lettering anywhere. Camera level with the mugs, a few steps away.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":3,\"prompt\":\"Wide photographic sale banner. The words \\\"SPRING SALE\\\" appear once, on one line across the centre, in very large, heavy, flat white sans serif capital letters, about half the height of the banner, fully inside the frame with a margin on both sides. Behind the letters, five plain unmarked enamel camping mugs stand in a loose row across the full width of a weathered wooden picnic table: cream, moss green, sky blue, butter yellow, cream, each with a thin dark steel rim. The letters overlap the mugs, whose rims, handles and bases stay visible above, below and between them. Cool, bright morning light from the left after rain, a few water drops on the boards, small soft contact shadows. Behind, a spring meadow in fresh green, far out of focus and mid-toned so the white words stand out. Camera level with the mugs, a few steps away.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-2.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-3.jpg\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"f_Ragw_q5Sr0ImQLYWT11uGw\"]}"
+   }
+  ],
+  "answer": "No product has \"mug\" in its title, so I'm checking the wider catalogue and your ",
+  "costUsd": 0.435,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 32852,
+   "cacheReadTokens": 337772,
+   "outputTokens": 2725,
+   "cacheCreation1hTokens": 32852
+  },
+  "turnId": "t_l6rZQyY1bobs5q8QhtCA6w",
+  "askedAs": "eval-53146126676-1-i03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 32852,
+   "cacheReadTokens": 337772,
+   "outputTokens": 2725,
+   "cacheCreation1hTokens": 32852
+  },
+  "costUsd": 0.435,
+  "answer": "No product has \"mug\" in its title, so I'm checking the wider catalogue and your ",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0110080a73b122060c2fce991f41688c66beca620da65e2d4b13fdbaabb3e577",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "886e4ed0eff4b9b19a4878cf771454bfdeb565788683cd523db1d4c3d4e0cb75",
+    "inputExcerpt": "{\"text\":\"cup\",\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "83de112116834e6c75654f34c7fb6f30a16413d4878e364724a3e0ae1c3c01b8",
+    "inputExcerpt": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "Glob",
+    "inputSha256": "f3446312d68a84598957b46615e9b9721d4be52b8358dc28b3c1a09e0be2472f",
+    "inputExcerpt": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "4218cafd52ae6789e0bed02af3fdda12b92a3470d1efecc45b16479bb6aa06b9",
+    "inputExcerpt": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "15d9fb2aa8b1f31693c9267eb52522fac825359624a285ff386f6dba9e0cef7e",
+    "inputExcerpt": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"3:1\",\"count\":3,\"prompt\":\"A wide photogr"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "621801a4c23f48a80a1a42d97e8b2e90c3467e3c933f8291ba31edc26a29ca81",
+    "inputExcerpt": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "18a21eac0a7a3ec8753bdd02c0b024b561a90e5e2a8f3e0f0f64471c1ff17d85",
+    "inputExcerpt": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":3,\"prompt\":\""
+   },
+   {
+    "name": "Read",
+    "inputSha256": "ee9ae543ae35f75b7e69baf61068e23eb8adb93ca33d16374911797a3c060bca",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "41df6bdacb4f65602298fb2e8455c835ae7ef9078b513696e86a04326c5e391f",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "3c5aeaa9cf5ded1f29ada9bbbbc5afc30b626df0d74b082bf003d7da2cd95a52",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-"
+   },
+   {
+    "name": "mcp__inhouse__show_images",
+    "inputSha256": "4f90363d53cfa8370fcc16f190f5bb98902f114952c0f3932c77490ecca20bd4",
+    "inputExcerpt": "{\"images\":[\"f_Ragw_q5Sr0ImQLYWT11uGw\"]}"
+   }
+  ]
+ }
+}

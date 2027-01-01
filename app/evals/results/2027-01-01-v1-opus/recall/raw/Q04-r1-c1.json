@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "**Shipping rules: Monday stand-up, January 4**\n\n- **Free shipping** starts at 60",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 406,
+   "cacheCreationTokens": 6529,
+   "cacheReadTokens": 22294,
+   "outputTokens": 397,
+   "cacheCreation1hTokens": 6529
+  },
+  "turnId": "t_W4NuEJ9WsRWDSBnAtNB9mA",
+  "askedAs": "eval-53151148636-1-q04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 406,
+   "cacheCreationTokens": 6529,
+   "cacheReadTokens": 22294,
+   "outputTokens": 397,
+   "cacheCreation1hTokens": 6529
+  },
+  "costUsd": 0.065,
+  "answer": "**Shipping rules: Monday stand-up, January 4**\n\n- **Free shipping** starts at 60 euro.\n- **PO boxes:** we never ship to them.\n- **Sundays:** the warehouse is closed.\n\n**Summary:** I used bullet points because they're easier to read out and scan in a stand-up. The note covers the three shipping-related rules in the team's saved facts. I didn't check them against the store's live shipping settings. I haven't sent the note to anyone, so it's ready to copy from here.",
+  "toolCalls": []
+ }
+}

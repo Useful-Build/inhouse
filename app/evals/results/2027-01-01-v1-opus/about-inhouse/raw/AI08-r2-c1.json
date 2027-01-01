@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Only an admin can add people, and you're a team member here, so you'll need to a",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7898,
+   "cacheReadTokens": 52574,
+   "outputTokens": 189,
+   "cacheCreation1hTokens": 7898
+  },
+  "turnId": "t_zdryEuKteB0A5TGIgZ6r4w",
+  "askedAs": "eval-53113747390-1-ai08-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7898,
+   "cacheReadTokens": 52574,
+   "outputTokens": 189,
+   "cacheCreation1hTokens": 7898
+  },
+  "costUsd": 0.085,
+  "answer": "Only an admin can add people, and you're a team member here, so you'll need to ask one of your admins to do it.\n\nThe admin opens **Settings > Members** and invites your colleague from there.\n\nIt helps to send the admin your colleague's name and work email, and say whether they should be a member or an admin. Admins can also manage settings such as members, spending limits and connected apps.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

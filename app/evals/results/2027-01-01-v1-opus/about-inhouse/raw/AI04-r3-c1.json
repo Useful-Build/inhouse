@@ -1,0 +1,53 @@
+{
+ "row": {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Not right now: every change I could make in your Shopify store is switched off. ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7949,
+   "cacheReadTokens": 52603,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 7949
+  },
+  "turnId": "t_nvklzY12r2UDtWPvWtyBYg",
+  "askedAs": "eval-53113747390-1-ai04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7949,
+   "cacheReadTokens": 52603,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 7949
+  },
+  "costUsd": 0.085,
+  "answer": "Not right now: every change I could make in your Shopify store is switched off. I can read things like orders, products and stock, but I can't edit them.\n\nIf an Admin switches on a kind of change (in Plugins > Connectors, on the Shopify page), this is how it works:\n\n- **By default, I ask first.** You get a card with Allow once, Always allow or No, and nothing happens until someone answers.\n- **\"Always allow\" is the exception.** If someone picks it for a kind of change, such as tagging orders, I can make that kind without a card, within set limits.\n- **Some changes always need an OK.** These are anything that moves money, reaches customers or the public, removes stock, deletes something, can't be undone or changes many items at once. Refunds and order cancellations are examples.\n\nThe one thing I can make today is a purchase order, and that needs an OK every time. You send it to the supplier yourself; I never contact them.\n\nYou can see what's waiting in **Approvals** and what has already happened in **Activity**, in the account menu.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

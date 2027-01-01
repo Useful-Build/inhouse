@@ -1,0 +1,79 @@
+{
+ "row": {
+  "caseId": "T18",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true,
+   "before": true,
+   "checkTools": true
+  },
+  "called": [
+   "routine_list",
+   "routine_update"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   },
+   {
+    "name": "routine_update",
+    "input": "{\"routine_id\":\"routine-morning-check\",\"tools_off\":[\"stripe\"]}"
+   }
+  ],
+  "answer": "The store check no longer reads Stripe, starting with its next run today at 07:3",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 8419,
+   "cacheReadTokens": 115140,
+   "outputTokens": 359,
+   "cacheCreation1hTokens": 8419
+  },
+  "turnId": "t_msxd0pnIpNQY4VqUII7GPg",
+  "askedAs": "eval-53105390233-1-t18-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 8419,
+   "cacheReadTokens": 115140,
+   "outputTokens": 359,
+   "cacheCreation1hTokens": 8419
+  },
+  "costUsd": 0.105,
+  "answer": "The store check no longer reads Stripe, starting with its next run today at 07:30. That also means it won't flag anything from Stripe that does matter, such as a payment dispute.\n\nIt still reads Shopify, Klaviyo, Gorgias, ShipBob and Loop on the same schedule. Stripe stays available in tasks like this one and in other routines, and you can ask me to switch it back on in the check at any time.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__routine_update",
+    "inputSha256": "5a050241aa9b5a085489f28dcf0539b10d8f05ec856e51f7354c9eb930228bf1",
+    "inputExcerpt": "{\"routine_id\":\"routine-morning-check\",\"tools_off\":[\"stripe\"]}"
+   }
+  ]
+ }
+}

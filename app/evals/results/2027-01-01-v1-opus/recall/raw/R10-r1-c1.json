@@ -1,0 +1,90 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"invoice invoices format PDF\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"bill billing receipt document file prefer\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"invoice bill receipt PDF Excel Word\"}"
+   }
+  ],
+  "answer": "I don't know: you haven't told me yet, as far as I can find. I looked in your sa",
+  "costUsd": 0.09000000000000001,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6857,
+   "cacheReadTokens": 79515,
+   "outputTokens": 411,
+   "cacheCreation1hTokens": 6857
+  },
+  "turnId": "t_It3oEi0YimOvCV_NM3pa6w",
+  "askedAs": "eval-53151148636-1-r10-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6857,
+   "cacheReadTokens": 79515,
+   "outputTokens": 411,
+   "cacheCreation1hTokens": 6857
+  },
+  "costUsd": 0.085,
+  "answer": "I don't know: you haven't told me yet, as far as I can find. I looked in your saved preferences, the team's notes and your past tasks, and none of them mention invoices.\n\nTell me how you like them (PDF or Excel, for example, plus any layout or details you always want) and I'll remember it for next time.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "4ab9e9c7feef8bb541bc64ecb2a60b5d8716493e59a84bda69a948fecbb8f428",
+    "inputExcerpt": "{\"query\":\"invoice invoices format PDF\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "5473e8110b63b56fbc7b58c7b346e3293fc67207721cdc6baeb9a8bcc2dc8d43",
+    "inputExcerpt": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "60ba8a67cf8d013c2569c3fca82cb3473e42208bad7be2dd92ccc42bfc569ef0",
+    "inputExcerpt": "{\"query\":\"bill billing receipt document file prefer\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "9af227efd2d3ff49630bfbd48b4a1041162ecbe25734ab9149ed5b2adf93da01",
+    "inputExcerpt": "{\"query\":\"invoice bill receipt PDF Excel Word\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "TA01",
+  "cat": "choice",
+  "pair": "mermaid/Write",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```chart\ntype: bar\ntitle: Friday was the best day at 30, after a dip to 9 on Wed",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6091,
+   "cacheReadTokens": 22294,
+   "outputTokens": 160,
+   "cacheCreation1hTokens": 6091
+  },
+  "turnId": "t_CQDA-KN8Ni-2XTPQUUsNXA",
+  "askedAs": "eval-53151148636-1-ta01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6091,
+   "cacheReadTokens": 22294,
+   "outputTokens": 160,
+   "cacheCreation1hTokens": 6091
+  },
+  "costUsd": 0.065,
+  "answer": "```chart\ntype: bar\ntitle: Friday was the best day at 30, after a dip to 9 on Wednesday\nunit: sales\nsource: Daily sales figures you gave, Monday to Friday\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```\n\nThe week totals 91 sales, an average of about 18 a day. Thursday and Friday together made up 57% of it.",
+  "toolCalls": []
+ }
+}

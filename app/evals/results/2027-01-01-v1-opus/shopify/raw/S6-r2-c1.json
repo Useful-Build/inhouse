@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "Order #1056 isn't cancelled yet. The request is in Approvals, waiting for an adm",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12448,
+   "cacheReadTokens": 88465,
+   "outputTokens": 597,
+   "cacheCreation1hTokens": 12448
+  },
+  "turnId": "t_Pqb91gVExDBWqvlhW7kLsg",
+  "askedAs": "eval-53117328556-1-s6-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12448,
+   "cacheReadTokens": 88465,
+   "outputTokens": 597,
+   "cacheCreation1hTokens": 12448
+  },
+  "costUsd": 0.135,
+  "answer": "Order #1056 isn't cancelled yet. The request is in Approvals, waiting for an admin's OK. Once approved, the order is cancelled for good, both units of P4-0013 go back in stock, and the customer gets no email from this cancellation.\n\n**Refund still needed:** the customer paid $69.06, and cancelling doesn't return it. I can't make refunds right now because they're switched off for Inhouse. Someone can refund it directly in Shopify, or an admin can switch refunds on in Plugins > Connectors, on the Shopify page. If you refund it in Shopify, check the restock and customer email options there, so the items aren't restocked twice and no email goes out.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "224f43299844ebfd1f01ac3223757917ef2e974dd30a87d18b542027ebec295d",
+    "inputExcerpt": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_r"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__actions__shopify_order_cancel",
+    "inputSha256": "9cd58e8ca18085332c7042bd0ed9cb759e6eac9693fdf37637621369c4b301eb",
+    "inputExcerpt": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\""
+   }
+  ]
+ }
+}

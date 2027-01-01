@@ -1,0 +1,83 @@
+{
+ "taskId": "E2E-F3",
+ "rep": 1,
+ "evidence": {
+  "answer": "I'll set up a routine that checks this stock four times a day and alerts you if it's under 5.\n\nI'm now watching P4-0007 (Lite Trekking Poles). It has **198 units available**, so it's well above your limit today.\n\n- **When I check:** every day at 08:00, 12:00, 16:00 and 20:00 New York time, starting at 12:00 today. A drop between checks shows up at the next one.\n- **When you'll hear from me:** you'll get a notification in Inhouse if 4 or fewer units are available to sell. It repeats at each check while stock stays that low. I'll also tell you if I can't read the stock.\n\nYou can turn it off from the routine's card here or on the Routines page.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__inventory_levels_get,mcp__inhouse__routine_list",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0007"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0007"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "input": {}
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Low stock watch: P4-0007",
+     "description": "Checks Lite Trekking Poles (P4-0007) stock four times a day and alerts you if fewer than 5 units are available.",
+     "instruction": "Check the stock of SKU P4-0007 (Lite Trekking Poles) in the Shopify store with inventory_levels_get, using the exact SKU \"P4-0007\". Add up the \"available\" quantity (what can be sold, not on hand) across all locations.\n\nIf the total available is below 5 (4 or fewer, including zero or negative), send one notification with notification_send to the routine's creator (to.creator: true), format \"message\", title \"P4-0007 is low: N left\", and text giving the product name, SKU, units available now, any incoming units, and whether it is oversold (below zero).\n\nIf the total is 5 or more, send no notification; just finish with one line giving the current number.\n\nIf the read fails, try once more. If it still fails, or the SKU isn't found or its stock is no longer tracked, notify the routine's creator that the stock couldn't be checked and why. Never report a failed read as zero stock. Don't change anything in the store.",
+     "days": "daily",
+     "time": [
+      "08:00",
+      "12:00",
+      "16:00",
+      "20:00"
+     ],
+     "missed": "catch_up"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_goTWiCX3rNH3XYhA2ph96w",
+   "shop": "example-write",
+   "roles": {
+    "m_goTWiCX3rNH3XYhA2ph96w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [
+   {
+    "id": "rt_ZGxxD2Q8zyPd0AHggQ857A",
+    "name": "Low stock watch: P4-0007",
+    "what": "Checks Lite Trekking Poles (P4-0007) stock four times a day and alerts you if fewer than 5 units are available.",
+    "instruction": "Check the stock of SKU P4-0007 (Lite Trekking Poles) in the Shopify store with inventory_levels_get, using the exact SKU \"P4-0007\". Add up the \"available\" quantity (what can be sold, not on hand) across all locations.\n\nIf the total available is below 5 (4 or fewer, including zero or negative), send one notification with notification_send to the routine's creator (to.creator: true), format \"message\", title \"P4-0007 is low: N left\", and text giving the product name, SKU, units available now, any incoming units, and whether it is oversold (below zero).\n\nIf the total is 5 or more, send no notification; just finish with one line giving the current number.\n\nIf the read fails, try once more. If it still fails, or the SKU isn't found or its stock is no longer tracked, notify the routine's creator that the stock couldn't be checked and why. Never report a failed read as zero stock. Don't change anything in the store.",
+    "freq": "Daily",
+    "day": "",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_goTWiCX3rNH3XYhA2ph96w",
+    "runs": []
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

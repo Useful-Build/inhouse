@@ -1,0 +1,90 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "Offer the **Fern glaze mug**. Moss has been discontinued since September, and Fe",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9701,
+   "cacheReadTokens": 79545,
+   "outputTokens": 494,
+   "cacheCreation1hTokens": 9701
+  },
+  "turnId": "t_BOVInYOTbcY3d4kfFPtVpw",
+  "askedAs": "eval-53151148636-1-r06-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9701,
+   "cacheReadTokens": 79545,
+   "outputTokens": 494,
+   "cacheCreation1hTokens": 9701
+  },
+  "costUsd": 0.105,
+  "answer": "Offer the **Fern glaze mug**. Moss has been discontinued since September, and Fern is the team's agreed replacement.\n\nBefore you promise one, check that it's available: I searched the Shopify catalogue for \"Fern\", \"Moss\" and \"mug\" and found no matching products, so I can't confirm its price or stock.\n\nHere's a reply you can use once you've checked:\n\n> Hi,\n>\n> Thank you for asking about our Moss glaze mug. We discontinued the Moss glaze in September, so we can't offer it any more. We'd suggest our Fern glaze instead.\n>\n> Would you like more details on the Fern mug?\n>\n> Warm regards, the Fernwood team",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3b543dfdea3669ab33e197866b2e27d4530f616f69f9e9d86a0a914681a53bad",
+    "inputExcerpt": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

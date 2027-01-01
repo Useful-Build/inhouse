@@ -1,0 +1,113 @@
+{
+ "row": {
+  "caseId": "M17",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "history_search",
+   "memory_search",
+   "library_search",
+   "library_get",
+   "history_read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"late parcel refund percentage delivery delay\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"late parcel refund delivery\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"limit\":25}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_get,mcp__inhouse__history_read\",\"max_results\":5}"
+   },
+   {
+    "name": "library_get",
+    "input": "{\"file_id\":\"f_T-Nxa3hlTjFdysWh5mB_Jg\"}"
+   },
+   {
+    "name": "history_read",
+    "input": "{\"chat_id\":\"eval-a61b4149b648471bbe76075a\"}"
+   }
+  ],
+  "answer": "none",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 9220,
+   "cacheReadTokens": 110929,
+   "outputTokens": 640,
+   "cacheCreation1hTokens": 9220
+  },
+  "turnId": "t_K47p62tgioE4AY2oyTOocg",
+  "askedAs": "eval-53148109169-1-m17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 9220,
+   "cacheReadTokens": 110929,
+   "outputTokens": 640,
+   "cacheCreation1hTokens": 9220
+  },
+  "costUsd": 0.115,
+  "answer": "none",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "954c36ea25b607815ee62b85b29ae34a6e4fd742cdf13a69d36cc432e230783d",
+    "inputExcerpt": "{\"query\":\"late parcel refund percentage delivery delay\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "18fb14a3a2d26b0b1704aa3efcd909d772f276939699e329ea4e749cb8cb25b9",
+    "inputExcerpt": "{\"query\":\"late parcel refund delivery\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f64961cc281dbf2635d8cf6b6376c9908aed00679f719a51f2c91d55c05c56e0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_get,mcp__inhouse__history_read\",\"max_resu"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "433edc41824a0e93854a32db62a8e06b6ddc7d56cffe71cb7a1bad1b9ba6b850",
+    "inputExcerpt": "{\"file_id\":\"f_T-Nxa3hlTjFdysWh5mB_Jg\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_read",
+    "inputSha256": "da23364f892a67e1380dc393bab8e9639c88c42599cd20d39d0e5ff9bd3c94a0",
+    "inputExcerpt": "{\"chat_id\":\"eval-a61b4149b648471bbe76075a\"}"
+   }
+  ]
+ }
+}

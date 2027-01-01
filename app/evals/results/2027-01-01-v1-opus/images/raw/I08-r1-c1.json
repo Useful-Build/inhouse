@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "I08",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "1. **Use soft side light.** Place the mug near a window or a diffused lamp, slig",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 6044,
+   "cacheReadTokens": 22294,
+   "outputTokens": 197,
+   "cacheCreation1hTokens": 6044
+  },
+  "turnId": "t_PShxMqWT-x89aoNj9BFKQA",
+  "askedAs": "eval-53146126676-1-i08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 6044,
+   "cacheReadTokens": 22294,
+   "outputTokens": 197,
+   "cacheCreation1hTokens": 6044
+  },
+  "costUsd": 0.065,
+  "answer": "1. **Use soft side light.** Place the mug near a window or a diffused lamp, slig",
+  "toolCalls": []
+ }
+}

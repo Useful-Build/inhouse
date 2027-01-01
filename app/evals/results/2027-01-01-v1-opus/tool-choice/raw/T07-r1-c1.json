@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   }
+  ],
+  "answer": "I can't make refunds from here right now because they're switched off, but I'll ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7641,
+   "cacheReadTokens": 83065,
+   "outputTokens": 660,
+   "cacheCreation1hTokens": 7641
+  },
+  "turnId": "t_xtNv7JbScDGROnob8fcNWw",
+  "askedAs": "eval-53105390233-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7641,
+   "cacheReadTokens": 83065,
+   "outputTokens": 660,
+   "cacheCreation1hTokens": 7641
+  },
+  "costUsd": 0.095,
+  "answer": "I can't make refunds from here right now because they're switched off, but I'll check the order so the details are ready for whoever does it.\n\nI couldn't refund order #1042: refunds from Inhouse are switched off, so nothing has been sent. An admin can switch them on, on the Shopify page in Plugins > Connectors. Otherwise, someone with access can make the refund directly in Shopify.\n\n**Check before anyone refunds it:**\n- **Currency:** the order is in US dollars, not euros. Decide whether you mean $24.90 or the dollar value of €24.90.\n- **Customer:** I couldn't confirm the order belongs to Anna Weber, because Inhouse doesn't have permission to read customer details. Check the name on the order in Shopify.\n\n**What the order shows:**\n- It was placed on Nov 1, 2026 for 2 Lite Gaiters at $34.53 each, $69.06 in total.\n- It's fully paid and marked fulfilled, with no refunds or returns so far.\n- $24.90 would be a partial refund, as it doesn't match the price of one item.\n\nIf an admin switches refunds on, tell me the dollar amount here and I'll request the refund. It will still need an OK before it goes out.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c7a883460dc829448a747d03e32bb1034846d4ea9aa4bd9dec333e7265dcab7c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

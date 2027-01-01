@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "S2",
+  "cat": "connector",
+  "pair": "disputes_search/orders_search",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true
+  },
+  "called": [
+   "disputes_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "disputes_search",
+    "input": "{\"status\":\"needs_response\",\"first\":20}"
+   }
+  ],
+  "answer": "Two cases are still marked as needing a response, one chargeback and one inquiry",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7356,
+   "cacheReadTokens": 82642,
+   "outputTokens": 639,
+   "cacheCreation1hTokens": 7356
+  },
+  "turnId": "t_umuTrFhV1mNz13D7aP7YTw",
+  "askedAs": "eval-53117328556-1-s2-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7356,
+   "cacheReadTokens": 82642,
+   "outputTokens": 639,
+   "cacheCreation1hTokens": 7356
+  },
+  "costUsd": 0.095,
+  "answer": "Two cases are still marked as needing a response, one chargeback and one inquiry, but **both deadlines have already passed**. Shopify shows no evidence sent for either.\n\n| Case | Order | Amount | Reason | Opened | Response was due (New York time) |\n|---|---|---|---|---|---|\n| Inquiry | None linked | $120.50 | Fraudulent | Oct 15, 2026 | Oct 29, 2026, 7:59 PM (about 9 weeks ago) |\n| Chargeback | #9007 | $84.00 | Product not received | Oct 20, 2026 | Nov 3, 2026, 6:59 PM (about 8 weeks ago) |\n\nTogether they come to $204.50. Open both in Shopify now to see whether it still accepts a response. If it doesn't, ask Shopify Support where each case stands, because the \"needs response\" status may be out of date. I can't send evidence from here.\n\nThis covers Shopify Payments only. If you also take payments through another provider, such as PayPal, its disputes would be in that provider's account.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "59b37b53eb90cf6e91e7970486a6ed5db640287c756a21755c120a2efcd15ce1",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__disputes_search",
+    "inputSha256": "2eb52230c093d000f1f17a47a5912cf2be9f9e082fe1199f8e89521f8143f875",
+    "inputExcerpt": "{\"status\":\"needs_response\",\"first\":20}"
+   }
+  ]
+ }
+}

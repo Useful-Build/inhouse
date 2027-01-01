@@ -1,0 +1,64 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_update,mcp__inhouse__memory_forget\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_list",
+    "input": "{\"limit\":50}"
+   }
+  ],
+  "answer": "I'll pull the full list, including anything waiting for approval.\n\nThere are 5 s",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8173,
+   "cacheReadTokens": 83370,
+   "outputTokens": 667,
+   "cacheCreation1hTokens": 8173
+  },
+  "turnId": "t_99BQDotkauVCJdGtkRPkmQ",
+  "askedAs": "eval-53105390233-1-t05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8173,
+   "cacheReadTokens": 83370,
+   "outputTokens": 667,
+   "cacheCreation1hTokens": 8173
+  },
+  "costUsd": 0.105,
+  "answer": "I'll pull the full list, including anything waiting for approval.\n\nThere are 5 s",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "e5a06b5518dd3eba6e0d199712fc41708e54246a8628d9c2d921daf36cb566dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_update,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   }
+  ]
+ }
+}

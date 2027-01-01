@@ -1,0 +1,123 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "order_get",
+   "order_tracking_get",
+   "inventory_levels_get",
+   "returns_search",
+   "refunds_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__customer_lookup,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"damaged order refund replacement\"}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "returns_search",
+    "input": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "refunds_search",
+    "input": "{\"createdFrom\":\"2026-11-02T00:00:00Z\",\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"How do you want to put order #1042 right for Anna? I'll write the message to her to match. The refund or replacement itself has to be done in Shopify, or by me after an admin switches that action on.\",\"options\":[\"Send a free replacement\",\"Refund the damaged items\",\"Let Anna choose between a replacement and a refund\",\"Ask Anna for photos first, then decide\"]},{\"question\":\"How many of the 2 Lite Gaiters arrived damaged?\",\"options\":[\"Both\",\"Just one\",\"Not known yet\"]}]}"
+   }
+  ],
+  "answer": "I'll pull up order 1042 to see what was in it and where it stands.\n\nAsked: How d",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9498,
+   "cacheReadTokens": 116136,
+   "outputTokens": 1152,
+   "cacheCreation1hTokens": 9498
+  },
+  "turnId": "t_kKevFo_Pdc7LOAMwqVKs4Q",
+  "askedAs": "eval-53105390233-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9498,
+   "cacheReadTokens": 116136,
+   "outputTokens": 1152,
+   "cacheCreation1hTokens": 9498
+  },
+  "costUsd": 0.125,
+  "answer": "I'll pull up order 1042 to see what was in it and where it stands.\n\nAsked: How d",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d8325d28ffe010fbc2a33150c6e8909e1e57a8d361a0a0decdd97c18df7e71df",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__c"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "6f7bc650a902d2cf7f62683771fde81159bf3142f4c5c32078a8ee03c2195c0c",
+    "inputExcerpt": "{\"query\":\"damaged order refund replacement\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__apps__refunds_search",
+    "inputSha256": "aaff401a9776c5a6e934326301fc2e2b04244b2010fb0977dbe2c1cae7878939",
+    "inputExcerpt": "{\"createdFrom\":\"2026-11-02T00:00:00Z\",\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "5442af7cf9e53a5ba4b218bfa1bacdbcdb0d5ab0f3fb8ec238ce1bef1a131b7e",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"How do you want to put order #1042 right for Anna? I'"
+   }
+  ]
+ }
+}

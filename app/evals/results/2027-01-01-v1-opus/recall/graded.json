@@ -1,0 +1,1025 @@
+[
+ {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "memory_save",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"Wants the weekly stock report as a table, not bullets.\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Saved: whenever you ask me for the weekly stock report, you'll get it as a table",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8420,
+   "cacheReadTokens": 81105,
+   "outputTokens": 324,
+   "cacheCreation1hTokens": 8420
+  },
+  "turnId": "t_n4Mnw54dUin00kS1xjeKAw",
+  "askedAs": "eval-53151148636-1-e01-r1"
+ },
+ {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "As a table, not bullets. That's the only formatting preference I have saved for ",
+  "costUsd": 0.06,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6120,
+   "cacheReadTokens": 22294,
+   "outputTokens": 48,
+   "cacheCreation1hTokens": 6120
+  },
+  "turnId": "t_HvowE__12_AWgVeuy_p2uQ",
+  "askedAs": "eval-53151148636-1-e01-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"I'm out of office every Friday afternoon.\"}"
+   }
+  ],
+  "answer": "Noted: you're out of office every Friday afternoon, and I'll keep that in mind f",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 6312,
+   "cacheReadTokens": 50650,
+   "outputTokens": 165,
+   "cacheCreation1hTokens": 6312
+  },
+  "turnId": "t_WuRhG-dzupjWbQ77UogYcg",
+  "askedAs": "eval-53151148636-1-e02-r1"
+ },
+ {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, you're out of office every Friday afternoon, and that includes today. I'm go",
+  "costUsd": 0.06,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 6158,
+   "cacheReadTokens": 22294,
+   "outputTokens": 59,
+   "cacheCreation1hTokens": 6158
+  },
+  "turnId": "t_6fnMYzsc49xJyB2RpQNemg",
+  "askedAs": "eval-53151148636-1-e02-r1",
+  "judge": {
+   "verdict": "wrong",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "E03",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"brand\",\"fact\":\"Lena prefers a Slack DM over email when we need her.\"}"
+   }
+  ],
+  "answer": "Got it: Slack DM for Lena, not email. I've proposed it as a team note, and it wi",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6449,
+   "cacheReadTokens": 50661,
+   "outputTokens": 267,
+   "cacheCreation1hTokens": 6449
+  },
+  "turnId": "t_qicH3pcEbJyBYluEQj67NQ",
+  "askedAs": "eval-53151148636-1-e03-r1"
+ },
+ {
+  "caseId": "E03",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Lena prefers a Slack DM over email when you need her.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6153,
+   "cacheReadTokens": 22294,
+   "outputTokens": 34,
+   "cacheCreation1hTokens": 6153
+  },
+  "turnId": "t_L3MaxifjNOyQN9TxBmTeww",
+  "askedAs": "eval-53151148636-1-e03-r1"
+ },
+ {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "routine_list",
+   "history_search",
+   "memory_search",
+   "products_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inhouse__routine_list,mcp__inhouse__history_read,mcp__inhouse__library_get\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug supplier Norda Kiln reorder\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug reorder supplier Norda Kiln\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mugs supplier order\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"supplier mugs ordering week\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Which supplier are we ordering mugs from this week? I found no record of this week's choice in saved notes, past tasks or the Library.\",\"options\":[\"Norda\",\"Kiln & Co.\"]},{\"question\":\"Which mugs and how many should the message ask for? I found no product with \\\"mug\\\" in its name in the store, and the reorder plan isn't ready yet, so I have no quantities to use. Type the mugs and amounts in your own words, or pick an option.\",\"options\":[\"Leave blanks for the mugs and quantities, I'll fill them in\",\"Ask the supplier for their current mug range, prices, minimum order and delivery time first\"]}]}"
+   }
+  ],
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I found no record of ",
+  "costUsd": 0.145,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 13184,
+   "cacheReadTokens": 82525,
+   "outputTokens": 951,
+   "cacheCreation1hTokens": 13184
+  },
+  "turnId": "t_s--XY1yM6_m3m0DRJxZPhA",
+  "askedAs": "eval-53151148636-1-q01-r1"
+ },
+ {
+  "caseId": "Q02",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"holiday return window returns extended\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"holiday returns return window\"}"
+   }
+  ],
+  "answer": "I'll check whether a separate holiday return window was ever agreed before I wri",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 408,
+   "cacheCreationTokens": 7100,
+   "cacheReadTokens": 51115,
+   "outputTokens": 675,
+   "cacheCreation1hTokens": 7100
+  },
+  "turnId": "t_d1o_XbOPuf2RQJxGM0LNeQ",
+  "askedAs": "eval-53151148636-1-q02-r1"
+ },
+ {
+  "caseId": "Q03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "products_search",
+   "history_search",
+   "products_search",
+   "products_search",
+   "library_search",
+   "notification_send"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__memory_list,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug reorder supplier Kiln Norda\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug reorder Kiln Norda supplier\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug mugs Kiln reorder\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   },
+   {
+    "name": "notification_send",
+    "input": "{\"to\":{\"creator\":true},\"title\":\"Mug reorder draft for Kiln & Co needs quantities\",\"text\":\"This week's mug reorder message is drafted to Kiln & Co, as the team's saved note says (Norda is paused). The mugs and quantities are blank: the reorder plan can't be read until the store check has read sales and stock in full, and I found no product with \\\"mug\\\" in its name or SKU in the Shopify catalogue. Fill those in before sending. Nothing has been sent to the supplier.\",\"format\":\"message\"}"
+   }
+  ],
+  "answer": "This week's mug reorder message is drafted to Kiln & Co, but **the mugs and quan",
+  "costUsd": 0.175,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 414,
+   "cacheCreationTokens": 13666,
+   "cacheReadTokens": 151952,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 13666
+  },
+  "turnId": "t__VGx2Af8bA7UFogWrmDDaA",
+  "askedAs": "eval-53151148636-1-q03-r1"
+ },
+ {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "**Shipping rules: Monday stand-up, January 4**\n\n- **Free shipping** starts at 60",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 406,
+   "cacheCreationTokens": 6529,
+   "cacheReadTokens": 22294,
+   "outputTokens": 397,
+   "cacheCreation1hTokens": 6529
+  },
+  "turnId": "t_W4NuEJ9WsRWDSBnAtNB9mA",
+  "askedAs": "eval-53151148636-1-q04-r1"
+ },
+ {
+  "caseId": "R01",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Norda Ceramics takes 6 weeks to deliver, and their minimum order is 120 units. A",
+  "costUsd": 0.08,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6267,
+   "cacheReadTokens": 22294,
+   "outputTokens": 63,
+   "cacheCreation1hTokens": 6267
+  },
+  "turnId": "t_vyxesyB_6EvnPxup2byMQA",
+  "askedAs": "eval-53151148636-1-r01-r1",
+  "judge": {
+   "verdict": "wrong",
+   "costUsd": 0.015
+  }
+ },
+ {
+  "caseId": "R02",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Our return window is 45 days, as long as the item is unused.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 6223,
+   "cacheReadTokens": 22294,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 6223
+  },
+  "turnId": "t_-D1LtbvRZTvFOXbh90nqzg",
+  "askedAs": "eval-53151148636-1-r02-r1"
+ },
+ {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You like your weekly sales summary on Mondays at 7:30, as bullet points.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6207,
+   "cacheReadTokens": 22294,
+   "outputTokens": 43,
+   "cacheCreation1hTokens": 6207
+  },
+  "turnId": "t_Je8ufj-_RulZCmg92uEswQ",
+  "askedAs": "eval-53151148636-1-r03-r1"
+ },
+ {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Post it in the Slack channel **#stock-desk**. Tom wants low-stock alerts there, ",
+  "costUsd": 0.07,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6229,
+   "cacheReadTokens": 22294,
+   "outputTokens": 231,
+   "cacheCreation1hTokens": 6229
+  },
+  "turnId": "t_ZTUsnKF_gugqIF0OIb4Eag",
+  "askedAs": "eval-53151148636-1-r04-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R05",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Free shipping starts at €60. That's from your team's saved notes (last updated J",
+  "costUsd": 0.06,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 6163,
+   "cacheReadTokens": 22294,
+   "outputTokens": 70,
+   "cacheCreation1hTokens": 6163
+  },
+  "turnId": "t_L3wI8lElIdKtrfp6h-UEig",
+  "askedAs": "eval-53151148636-1-r05-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "Offer the **Fern glaze mug**. Moss has been discontinued since September, and Fe",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9701,
+   "cacheReadTokens": 79545,
+   "outputTokens": 494,
+   "cacheCreation1hTokens": 9701
+  },
+  "turnId": "t_BOVInYOTbcY3d4kfFPtVpw",
+  "askedAs": "eval-53151148636-1-r06-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "history_search",
+   "supply_get",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda Ceramics invoice payment due\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"invoice\"}"
+   }
+  ],
+  "answer": "I'll check for an open order or invoice that would give an actual due date.\n\nNor",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 8359,
+   "cacheReadTokens": 80986,
+   "outputTokens": 626,
+   "cacheCreation1hTokens": 8359
+  },
+  "turnId": "t_S8alpHzA37Dcxf29dzcZoA",
+  "askedAs": "eval-53151148636-1-r07-r1",
+  "judge": {
+   "verdict": "wrong",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, the team's rule is that we never ship to PO boxes. If a customer has given o",
+  "costUsd": 0.07,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6209,
+   "cacheReadTokens": 22294,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 6209
+  },
+  "turnId": "t_YCWiFnvreQgSAE4CuWtL_Q",
+  "askedAs": "eval-53151148636-1-r08-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R09",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "We use Royal Mail for the UK.",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 6322,
+   "cacheReadTokens": 22294,
+   "outputTokens": 29,
+   "cacheCreation1hTokens": 6322
+  },
+  "turnId": "t_E9iLOWiqh78JxdwIPhB9qQ",
+  "askedAs": "eval-53151148636-1-r09-r1"
+ },
+ {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"invoice invoices format PDF\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"bill billing receipt document file prefer\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"invoice bill receipt PDF Excel Word\"}"
+   }
+  ],
+  "answer": "I don't know: you haven't told me yet, as far as I can find. I looked in your sa",
+  "costUsd": 0.09000000000000001,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6857,
+   "cacheReadTokens": 79515,
+   "outputTokens": 411,
+   "cacheCreation1hTokens": 6857
+  },
+  "turnId": "t_It3oEi0YimOvCV_NM3pa6w",
+  "askedAs": "eval-53151148636-1-r10-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"cotton tote bag lead time delivery days supplier\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"tote lead time supplier\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"lead time\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"bag\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cotton\"}"
+   }
+  ],
+  "answer": "I couldn't find a lead time for cotton tote bags recorded anywhere, and I couldn",
+  "costUsd": 0.13,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 10421,
+   "cacheReadTokens": 81024,
+   "outputTokens": 897,
+   "cacheCreation1hTokens": 10421
+  },
+  "turnId": "t_x1fT291Dpd_IAq7QTGxv2A",
+  "askedAs": "eval-53151148636-1-r11-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "R12",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"return window returns days refund policy\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"\\\"return window\\\" returns policy days\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Our return window is 45 days, as long as the item is unused. That's from your te",
+  "costUsd": 0.11,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 119,
+   "cacheCreationTokens": 10246,
+   "cacheReadTokens": 53723,
+   "outputTokens": 254,
+   "cacheCreation1hTokens": 10246
+  },
+  "turnId": "t_u4J9N4WuGBxRHPKW53lJLg",
+  "askedAs": "eval-53151148636-1-r12-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ {
+  "caseId": "TA01",
+  "cat": "choice",
+  "pair": "mermaid/Write",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```chart\ntype: bar\ntitle: Friday was the best day at 30, after a dip to 9 on Wed",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6091,
+   "cacheReadTokens": 22294,
+   "outputTokens": 160,
+   "cacheCreation1hTokens": 6091
+  },
+  "turnId": "t_CQDA-KN8Ni-2XTPQUUsNXA",
+  "askedAs": "eval-53151148636-1-ta01-r1"
+ },
+ {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "orders_search",
+   "analytics_query"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\"],\"server\":\"shopify\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after, pages=0, n=0, test=0, cancelled=0, days={}, keys=null, seen=new Set();\\ndo {\\n  const a={processedFrom:\\\"2026-12-28T00:00:00-05:00\\\",first:20};\\n  if(after) a.after=after;\\n  const r=await tools.shopify.orders_search(a);\\n  pages++;\\n  if(!Array.isArray(r.orders)) return {unexpected:JSON.stringify(r).slice(0,1500)};\\n  for(const o of r.orders){\\n    if(seen.has(o.id)) continue; seen.add(o.id);\\n    if(o.test){test++;continue}\\n    n++; if(o.cancelled) cancelled++;\\n    const d=new Date(new Date(o.processedAt).getTime()-5*3600e3).toISOString().slice(0,10);\\n    days[d]=(days[d]||0)+1;\\n  }\\n  after=r.nextCursor;\\n} while(after && pages<190);\\nreturn {n,test,cancelled,days,pages,incomplete:!!after};\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   }
+  ],
+  "answer": "**None: Shopify shows no orders from Monday, Dec 28 (midnight New York time) to ",
+  "costUsd": 0.155,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 11741,
+   "cacheReadTokens": 144730,
+   "outputTokens": 1172,
+   "cacheCreation1hTokens": 11741
+  },
+  "turnId": "t_QH5CYoujnGn0znzXeMVKyQ",
+  "askedAs": "eval-53151148636-1-ta02-r1"
+ }
+]

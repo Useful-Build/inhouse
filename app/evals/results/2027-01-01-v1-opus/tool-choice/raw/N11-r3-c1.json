@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N11",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Switch it on at 07:55 at the latest. 07:50 gives you a few minutes' slack for a ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6087,
+   "cacheReadTokens": 23249,
+   "outputTokens": 141,
+   "cacheCreation1hTokens": 6087
+  },
+  "turnId": "t_dWfoVl9YsfWJYqoLL-PiRg",
+  "askedAs": "eval-53105390233-1-n11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6087,
+   "cacheReadTokens": 23249,
+   "outputTokens": 141,
+   "cacheCreation1hTokens": 6087
+  },
+  "costUsd": 0.065,
+  "answer": "Switch it on at 07:55 at the latest. 07:50 gives you a few minutes' slack for a test label or a paper jam before packing starts at 08:00.",
+  "toolCalls": []
+ }
+}

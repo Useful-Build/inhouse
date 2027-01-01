@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "„Net 30“ ist ein Zahlungsziel und bedeutet, dass der volle Rechnungsbetrag ohne ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6164,
+   "cacheReadTokens": 22294,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 6164
+  },
+  "turnId": "t_0Gr2scRF_B27KyN5x8iElg",
+  "askedAs": "eval-53148109169-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6164,
+   "cacheReadTokens": 22294,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 6164
+  },
+  "costUsd": 0.065,
+  "answer": "„Net 30“ ist ein Zahlungsziel und bedeutet, dass der volle Rechnungsbetrag ohne ",
+  "toolCalls": []
+ }
+}

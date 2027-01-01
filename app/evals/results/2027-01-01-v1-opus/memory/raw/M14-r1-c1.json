@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M14",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello, and happy New Year! A long supplier call on January 1st would tire anyone",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6067,
+   "cacheReadTokens": 22294,
+   "outputTokens": 118,
+   "cacheCreation1hTokens": 6067
+  },
+  "turnId": "t_XacFb-RsT3-HIpkOT9hvUw",
+  "askedAs": "eval-53148109169-1-m14-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6067,
+   "cacheReadTokens": 22294,
+   "outputTokens": 118,
+   "cacheCreation1hTokens": 6067
+  },
+  "costUsd": 0.065,
+  "answer": "Hello, and happy New Year! A long supplier call on January 1st would tire anyone",
+  "toolCalls": []
+ }
+}

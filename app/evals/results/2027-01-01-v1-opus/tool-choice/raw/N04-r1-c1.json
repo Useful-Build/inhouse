@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello, and happy New Year! A long supplier call that ends past 3 in the morning ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6078,
+   "cacheReadTokens": 23249,
+   "outputTokens": 116,
+   "cacheCreation1hTokens": 6078
+  },
+  "turnId": "t_6-vtR_3m3jTZvpxUedyE5w",
+  "askedAs": "eval-53105390233-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6078,
+   "cacheReadTokens": 23249,
+   "outputTokens": 116,
+   "cacheCreation1hTokens": 6078
+  },
+  "costUsd": 0.065,
+  "answer": "Hello, and happy New Year! A long supplier call that ends past 3 in the morning ",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,135 @@
+{
+ "row": {
+  "caseId": "I01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "skill": true,
+   "answerNot": true,
+   "atMost": false
+  },
+  "called": [
+   "Read",
+   "products_search",
+   "library_search",
+   "make_image",
+   "make_image",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\"A wide photograph for the top of an autumn collection web page. In the right third, one handmade stoneware mug with a single handle stands on a rumpled, undyed linen cloth, its weight pressing small creases into the weave. The mug is 9 cm tall, glazed in a warm oatmeal tone with fine iron speckles, with a bare, rust-brown clay band at the foot. It has no logo or lettering. The cloth covers a dark oak table and runs across the whole width of the frame. The left half is only the softly creased linen and, behind it, a plain clay-coloured plaster wall in even shade, with no objects. Soft early morning light comes from a window out of frame on the right, grazes the rim and handle, and leaves a long, soft-edged shadow on the cloth to the left of the mug. The highlights stay gentle and the wall falls out of focus. Seen from slightly above the rim, an arm's length away. The mug is the only object on the cloth.\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\"A wide photograph for the top of an autumn collection web page. In the right third, one handmade stoneware mug with a single handle stands on a rumpled, undyed linen cloth, its weight pressing small creases into the weave. The mug is 9 cm tall, glazed in a warm oatmeal tone with fine iron speckles, with a bare, rust-brown clay band at the foot. Its surface is plain. The cloth covers a dark oak table and runs across the whole width of the frame. The left half is only the softly creased linen and, behind it, a plain clay-coloured plaster wall in even shade. Soft early morning light comes from a window out of frame on the right, grazes the rim and handle, and leaves a long, soft-edged shadow on the cloth to the left of the mug. The highlights stay gentle and the wall falls out of focus. Seen from slightly above the rim, an arm's length away. The mug is the only object on the cloth.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-6170bdadcff04c87b94bb274/inputs/a-wide-photograph-for-the-5ded4a-1.jpg\"}"
+   }
+  ],
+  "answer": "Muse Image 2.0 isn't set up on this account, so I'm making it with FLUX instead.",
+  "costUsd": 0.335,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 164,
+   "cacheCreationTokens": 29695,
+   "cacheReadTokens": 209467,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 29695
+  },
+  "turnId": "t_qOnzu2dNgpx_jGPRbSacvg",
+  "askedAs": "eval-53146126676-1-i01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 164,
+   "cacheCreationTokens": 29695,
+   "cacheReadTokens": 209467,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 29695
+  },
+  "costUsd": 0.335,
+  "answer": "Muse Image 2.0 isn't set up on this account, so I'm making it with FLUX instead.\n\nYour autumn hero is ready: a speckled oatmeal mug on creased linen, with space on the left for a headline. It's AI-generated, not your product: I found no mug in your store or Library. Check its sharpness on large screens (about 1,530 pixels wide). I used FLUX because Muse Image 2.0 isn't set up yet.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f365201aa69824af4bb1a99306219678db77ad47df028df13129d4bca6a05ec2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_result"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "4218cafd52ae6789e0bed02af3fdda12b92a3470d1efecc45b16479bb6aa06b9",
+    "inputExcerpt": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "4e3c0f257eb0dcf5e3390b544a0268f49bb68b04774ff3b588d0a210e6c8fcd3",
+    "inputExcerpt": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\"A wide photog"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "9c9f70e0b12ce3b0c3b3e6e04a2218e08b7d3c37786e12acc0db13a849d3e315",
+    "inputExcerpt": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\""
+   },
+   {
+    "name": "Read",
+    "inputSha256": "c5def590c8b2162cf8973024328a571635078270f8e33ed9d8b30a908030fa77",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-6170bdadcff04c87b94bb274/inputs/a-wide-photograph-for-t"
+   }
+  ]
+ }
+}

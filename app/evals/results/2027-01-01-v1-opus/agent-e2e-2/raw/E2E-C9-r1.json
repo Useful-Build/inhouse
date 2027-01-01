@@ -1,0 +1,87 @@
+{
+ "taskId": "E2E-C9",
+ "rep": 1,
+ "evidence": {
+  "answer": "I've counted 300 orders: 294 fulfilled and 6 unfulfilled. I'm now checking that total against the store's reports and splitting it by month, so the chart shows more than two numbers.\n\n**294 of the 300 orders I could read are fulfilled (98%), and 6 are unfulfilled (2%).** This may not be all your orders, because the store's own reports show more.\n\n```chart\ntype: bar\ntitle: All 6 unfulfilled orders are from November\nunit: orders\nstacked: true\nsource: Shopify orders, Aug 22 to Nov 19, 2026\nmonth,Fulfilled,Unfulfilled\n2026-08,22,0\n2026-09,72,0\n2026-10,105,0\n2026-11,95,6\n```\n\n- **Still to ship:** #1001 (Nov 14), #1056, #1152, #1154 and #1230 (Nov 18), and #1222 (Nov 19). All six are paid and have been waiting about six weeks or more.\n- **Orders may be missing:** the store's reports show 600 orders for August to October, but I could only read 199 for those months. I'm only guaranteed access to the last 60 days of orders, so older ones can be left out. The reports don't split by fulfillment status, so I can't say how the rest divide.\n- **Nothing after Nov 19:** I found no orders since then, and the reports show none for November or December, even though I can read 101 from November. Check in Shopify whether sales really stopped or the data is incomplete.\n\nFor the complete split, filter the Orders page in Shopify by fulfillment status.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analytics_query",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "mcp__apps__orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null,c={},cancelled={},test=0,total=0,min=null,max=null,pages=0,more=true;\nwhile(more&&pages<190){\nconst r=await shop.graphql(`query($after:String){orders(first:250,after:$after,sortKey:PROCESSED_AT,reverse:true){nodes{id processedAt cancelledAt test displayFulfillmentStatus} pageInfo{hasNextPage endCursor}}}`,{after});\nconst o=(r.data||r).orders;pages++;\nfor(const n of o.nodes){if(n.test){test++;continue}\ntotal++;const s=n.displayFulfillmentStatus;c[s]=(c[s]||0)+1;if(n.cancelledAt)cancelled[s]=(cancelled[s]||0)+1;\nif(!min||n.processedAt<min)min=n.processedAt;if(!max||n.processedAt>max)max=n.processedAt;}\nmore=o.pageInfo.hasNextPage;after=o.pageInfo.endCursor;}\nreturn {c,cancelled,test,total,min,max,pages,more};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,c={},cancelled={},test=0,total=0,min=null,max=null,pages=0;\ndo{\nconst a={first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);pages++;\nif(!r.orders)return {keys:Object.keys(r),sample:JSON.stringify(r).slice(0,1500)};\nfor(const n of r.orders){if(n.test){test++;continue}\ntotal++;const s=n.fulfillmentStatus||JSON.stringify(n.statuses);c[s]=(c[s]||0)+1;if(n.cancelled)cancelled[s]=(cancelled[s]||0)+1;\nif(!min||n.processedAt<min)min=n.processedAt;if(!max||n.processedAt>max)max=n.processedAt;}\nafter=r.nextCursor;}while(after&&pages<195);\nreturn {c,cancelled,test,total,min,max,pages,more:!!after};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,c={},cancelled={},test=0,total=0,min=null,max=null,pages=0,seen={},dup=0;\ndo{\nconst a={first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);pages++;\nfor(const n of r.items){if(seen[n.id]){dup++;continue}seen[n.id]=1;if(n.test){test++;continue}\ntotal++;const s=n.fulfillmentStatus;c[s]=(c[s]||0)+1;if(n.cancelled)cancelled[s]=(cancelled[s]||0)+1;\nconst d=n.processedAt.iso;if(!min||d<min)min=d;if(!max||d>max)max=d;}\nafter=r.nextCursor;}while(after&&pages<195);\nreturn {c,cancelled,test,total,min,max,pages,dup,more:!!after};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,m={},open=[];\nconst f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit'});\ndo{\nconst a={first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nfor(const n of r.items){if(n.test)continue;const p=f.formatToParts(new Date(n.processedAt.ms));const k=p.find(x=>x.type=='year').value+'-'+p.find(x=>x.type=='month').value;\nm[k]=m[k]||{};m[k][n.fulfillmentStatus]=(m[k][n.fulfillmentStatus]||0)+1;if(n.fulfillmentStatus!='FULFILLED')open.push([n.name,n.processedAt.iso,n.financialStatus]);}\nafter=r.nextCursor;}while(after);\nreturn {m,open};"
+    }
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "input": {
+     "dataset": "sales",
+     "metrics": [
+      "orders"
+     ],
+     "by": "month",
+     "range": "last_year"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_BBVX16mFKkWwB3f5V5Vnig",
+   "shop": "example-write",
+   "roles": {
+    "m_BBVX16mFKkWwB3f5V5Vnig": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

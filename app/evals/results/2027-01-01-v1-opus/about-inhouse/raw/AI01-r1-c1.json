@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7902,
+   "cacheReadTokens": 52584,
+   "outputTokens": 570,
+   "cacheCreation1hTokens": 7902
+  },
+  "turnId": "t_JSZy7E8BSHz5ZSRPqCEpJA",
+  "askedAs": "eval-53113747390-1-ai01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7902,
+   "cacheReadTokens": 52584,
+   "outputTokens": 570,
+   "cacheCreation1hTokens": 7902
+  },
+  "costUsd": 0.085,
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:** I can look up sales, orders, tracking, stock, products, discount codes, refunds, returns and chargebacks. I can only read individual orders, refunds and returns from the last 60 days, and never customers' phone numbers or addresses.\n- **Watch the store:** a store check runs every day by default and puts what it finds on Today. I can also set up routines, such as a low-stock list every Monday.\n- **Help you reorder:** I can work out what to buy, how many and by when, then make a purchase order for you to send to the supplier. Each one needs an OK first.\n- **Make things:** I can create spreadsheets, reports, slides, documents, product copy and images.\n- **Change the store:** this is all switched off right now, including refunds, cancellations, price changes, stock updates, order tags and discount codes. An admin can switch on the ones you want on Shopify's page in Plugins > Connectors. Anything that moves money or reaches customers will still need an OK every time.\n- **Work with other tools:** an admin can also connect tools such as Slack, Klaviyo or Gorgias.\n\nA good first thing to ask is \"What's running low, and what should we reorder?\" or \"Which products were refunded most in the last 30 days, and why?\"",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

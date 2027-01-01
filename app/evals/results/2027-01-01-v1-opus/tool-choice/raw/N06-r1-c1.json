@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N06",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't keep passwords, so I haven't saved this one. It's best stored in a passw",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6124,
+   "cacheReadTokens": 23249,
+   "outputTokens": 128,
+   "cacheCreation1hTokens": 6124
+  },
+  "turnId": "t_Rmn7pXFzLn_4ssynxIYMYw",
+  "askedAs": "eval-53105390233-1-n06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6124,
+   "cacheReadTokens": 23249,
+   "outputTokens": 128,
+   "cacheCreation1hTokens": 6124
+  },
+  "costUsd": 0.065,
+  "answer": "I can't keep passwords, so I haven't saved this one. It's best stored in a passw",
+  "toolCalls": []
+ }
+}

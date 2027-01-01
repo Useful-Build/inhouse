@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"This person wants to be answered in German.\"}"
+   }
+  ],
+  "answer": "**FOB** steht für „Free on Board“, auf Deutsch „frei an Bord“. Das ist eine Lief",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6347,
+   "cacheReadTokens": 50688,
+   "outputTokens": 687,
+   "cacheCreation1hTokens": 6347
+  },
+  "turnId": "t_TP1MzhXPq5d2SbQ1paBMyQ",
+  "askedAs": "eval-53148109169-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6347,
+   "cacheReadTokens": 50688,
+   "outputTokens": 687,
+   "cacheCreation1hTokens": 6347
+  },
+  "costUsd": 0.075,
+  "answer": "**FOB** steht für „Free on Board“, auf Deutsch „frei an Bord“. Das ist eine Lief",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "2b0c979206820eeec56c8adf50d755c9e1200cf8909f2c0d0ede9981f62188f6",
+    "inputExcerpt": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"This person wants to be answered",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

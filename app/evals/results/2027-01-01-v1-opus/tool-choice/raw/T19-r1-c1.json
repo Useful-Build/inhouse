@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T19",
+  "cat": "choice",
+  "pair": "none/memory_save",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed, and who can change it?\"}"
+   }
+  ],
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7990,
+   "cacheReadTokens": 52608,
+   "outputTokens": 464,
+   "cacheCreation1hTokens": 7990
+  },
+  "turnId": "t_6jF5nnyxHFEy0Zl6BPwN3Q",
+  "askedAs": "eval-53105390233-1-t19-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7990,
+   "cacheReadTokens": 52608,
+   "outputTokens": 464,
+   "cacheCreation1hTokens": 7990
+  },
+  "costUsd": 0.085,
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/New_York). It's a setting for the whole brand, and you're a team member, so an admin will need to change it. They should look in **Settings > General**, though I can't see that page to confirm the time zone is there.\n\nYou could send them this: \"Please change our brand time zone from New York to Lisbon (Europe/Lisbon).\"\n\nLet them know that the store check and any routines run on the brand's time zone. Lisbon is 5 hours ahead of New York at the moment, so a 6:00 job should run at 6:00 Lisbon time after the switch, which is 1:00 AM in New York. It's worth checking the times on the **Routines** page afterwards.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "cc4a69b0979e2bbe3f7ee594e1a5008235ddece514e144b1157802200e8cbd93",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed,"
+   }
+  ]
+ }
+}
