@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The helpers' line, rows and houses through a turn. Ways it can fail: the rows start closed, or open again after the
-// person closed them; a helper's end plays no seam, or a step of its own does; a house has the wrong pose, closes its eyes
+// person closed them; a helper's end isn't counted; a house has the wrong pose, closes its eyes
 // when done, or plays its finish for a helper that ended before it was drawn; a finding is lost; a stopped helper
 // reads as a failure; Try again sends, or throws away a draft; or an opened row says a step that was cut off is done.
 import { act, createElement } from 'react'
@@ -41,11 +41,10 @@ const framesOf = (evs: readonly Ev[]): HelperFrame[] => evs.map(ev => ({ ev, ms:
 /** The line as LiveSteps.tsx mounts it, its closed state kept in the chat's memory. */
 function Line({ evs }: { evs: readonly Ev[] }) {
   const closed = useKeptOpen(`helpers-closed:${T}`)
-  return createElement(HelpersLine, { frames: framesOf(evs), state: 'usual line', writing: false, clock: null, closed })
+  return createElement(HelpersLine, { frames: framesOf(evs), state: 'usual line', clock: null, closed })
 }
 const draw = (...evs: Ev[]) => act(async () => root.render(createElement(ViewChat.Provider, { value: 'c_1' }, createElement(Line, { evs }))))
 const head = () => host.querySelector<HTMLButtonElement>('[data-helpers-head]')!
-const dots = () => head().querySelector('svg[data-mark]')!
 const row = (i: number) => host.querySelectorAll<HTMLElement>('[data-helper]')[i]!
 const face = (i: number) => row(i).querySelector('svg[data-face]')!
 const look = (i: number) => face(i).getAttribute('data-state')
@@ -80,20 +79,11 @@ describe('the line', () => {
     expect(head().getAttribute('aria-expanded')).toBe('true')
   })
 
-  test("a helper's end plays one seam; its steps play none", async () => {
-    await draw(A, B)
-    const first = dots()
-    await draw(A, B, step('hA', 1, 'Looking at your Shopify', 'mcp__apps__shopify_orders_search'))
-    expect(dots(), 'the dots never stop for a step').toBe(first)
-    expect(first.hasAttribute('data-seam')).toBe(false)
+  test('counts each helper back as it ends, finished or not, with no working dots: the houses show the work', async () => {
     await draw(A, B, end('hA', 'done'))
-    const second = dots()
-    expect(second).not.toBe(first)
-    expect(second.hasAttribute('data-seam')).toBe(true)
     expect(head().textContent).toContain('1 of 2 helpers has reported back')
+    expect(head().querySelector('svg[data-mark]')).toBeNull()
     await draw(A, B, end('hA', 'done'), end('hB', 'failed'))
-    expect(dots()).not.toBe(second)
-    expect(dots().getAttribute('data-mark')).toBe('thinking')
     expect(head().textContent).toContain('Putting it together')
   })
 })

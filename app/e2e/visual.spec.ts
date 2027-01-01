@@ -406,8 +406,8 @@ for (const theme of THEMES) {
 
 // The helpers, on the demo's helpers script (three helpers, the second doesn't finish): the line's sentence over a row per
 // helper, with a working row and the row that didn't finish with Try again; then the turn's end, the houses lined up in
-// the steps row, and that row opened to them. On the paused page clock, `animations: 'disabled'` so every house and the
-// dots hold their still pose. Desktop only (decision 0031).
+// the steps row, and that row opened to them. On the paused page clock, `animations: 'disabled'` so every house
+// holds its still pose. Each picture has the page around it: a leaning house reaches a little past its own box. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-helpers`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
@@ -423,14 +423,18 @@ for (const theme of THEMES) {
       const ready = async () => (await rows.count()) === 3 && (await rows.nth(1).getAttribute('data-helper')) === 'failed'
       await runUntil(page, ready, 200, 'the second helper ends', 20_000)
       await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
-      await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
+      const around = async (part: Locator) => {
+        const b = (await part.boundingBox())!
+        return { x: b.x - 12, y: b.y - 12, width: b.width + 24, height: b.height + 24 }
+      }
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers.png`, { clip: await around(line), animations: 'disabled' })
       const steps = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')
       const ended = async () => (await steps.count()) === 1 && (await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).count()) === 0
       await runUntil(page, ended, 200, 'the turn ends', 30_000)
-      await expect(steps).toHaveScreenshot(`${theme}-chat-helpers-done.png`, { animations: 'disabled' })
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers-done.png`, { clip: await around(steps), animations: 'disabled' })
       await steps.locator('[data-steps-label]').click()
       await runUntil(page, async () => (await steps.locator('[data-helper]').count()) === 3, 100, 'the rows open', 5_000)
-      await expect(steps.locator('[data-helpers]')).toHaveScreenshot(`${theme}-chat-helpers-done-open.png`, { animations: 'disabled' })
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers-done-open.png`, { clip: await around(steps.locator('[data-helpers]')), animations: 'disabled' })
     } finally {
       await page.clock.resume()
     }

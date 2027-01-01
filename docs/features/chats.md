@@ -342,13 +342,11 @@ Chat: helpers in the thread (#1797, the helpers' houses #2082)
             `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `[data-helper-finding]` (what an
             opened row's helper found), `svg[data-face][data-state]` (a helper's house: `thinking`, `working`, `done` or
             `stopped`), `[data-crew]` (the steps row's houses), `[data-steps-label]`
-  Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
-            one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
+  Expected: from the first helper's start until the answer's words come, the status line is the helpers': one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
             finds it closed for the rest of the turn, even after a held notice or a waiting card takes the line and the run
             steps on, and either keeps the reader's place. The sentence: "3 helpers
             are looking into it", then "1 of 3 helpers has reported back" and "2 of 3 helpers have reported back" as each ends
-            (finished or not), then "Putting it together". The dots juggle while any helper works, then think (or write),
-            and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
+            (finished or not), then "Putting it together". It has no working dots, as the houses show the work. A card, a notice or a wait takes the line as in any turn.
             A row, 34px on one line: the helper's house (20px), its name (the main agent's own short description of it, shown
             only as text, cleaned and cut to 80 characters by the server), its newest step, rolling up on a change with the
             shimmer, and its seconds at the right; then, done, "Done, 4 steps" ("Done" when no steps were counted) with how long it took.
@@ -418,7 +416,7 @@ Chat: helpers in the thread (#1797, the helpers' houses #2082)
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
             src/screens/chat/helpers.test.ts (every line's words, finding, step counts and failure reasons; old traces
             unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
-            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
+            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, each helper counted back, the
             house's pose through a helper's life, its one finish, step counts and plain-text failure reasons, the finding, Try again and a draft, the opened steps, the folded
             houses, their line-up and the turn's time), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold),
             e2e/chat-helpers.spec.ts (the demo: open rows and their houses, the sentence, the finding, Try again, a

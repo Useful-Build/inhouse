@@ -1,5 +1,22 @@
 # The helper is the logo's house now, one look for every helper: no colour per job, so none is picked or kept for a reload.
-node|src/screens/chat/crew.test.ts -- it tested which colour a helper's tool picked; the colours are gone
-node|src/screens/chat/crew-reload.test.ts -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew-reload.test.ts|the store's helper has its colour in the first frame, with no tool read and nothing kept -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew-reload.test.ts|a connection's helper keeps through a reload the colour its address earned, whatever its slug says -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew-reload.test.ts|a connection never seen read has no colour until the tools are, and none is kept from a list that was not read -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew-reload.test.ts|kept colours that can't be read are left out, never drawn -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew-reload.test.ts|a member's kept colours are never drawn for, nor kept with, the next member's in the same tab -- it tested the colours kept for a reload; nothing is kept now
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__shopify_orders_search: store -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__klaviyo_flows_search: talk -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__shipbob_shipments_list: ship -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > Read: read -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > WebSearch: web -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > Bash: math -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__books_charges_list: money -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__shop_orders_list: home -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > mcp__apps__zendesk_tickets_list: home -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > toString: home -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > : home -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > undefined: home -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew.test.ts|crewOf > a connected tool has no colour until the tools are read; one of the agent’s own does -- it tested which colour a helper's tool picked; the colours are gone
 node|src/state/session-product.test.ts|the saved session is the signed-in member's > the helpers' kept colours go when another member signs in, also after a sign-out in another tab; the same member keeps theirs -- nothing is kept, so there is nothing to clear
 node|src/screens/chat/HelpersLine.test.ts|a row > thinks before its first step, then works as the character its first tool picks, and ends once -- the poses and the one finish are covered by "thinks before its first step, works, then plays its finish once with its eyes open and the light on"
+node|src/screens/chat/HelpersLine.test.ts|the line > a helper's end plays one seam; its steps play none -- the line over the helpers has no working dots now; the count it says is covered by "counts each helper back as it ends, finished or not, with no working dots: the houses show the work"

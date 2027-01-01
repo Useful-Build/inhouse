@@ -38,9 +38,9 @@ test.afterEach(async ({ page }) => { await page.clock.resume() })
 
 test('the status line names the helpers, opens to their rows and folds them into the steps row at the end', async ({ page }) => {
   await send(page)
-  // Open by default, the working dots and the task clock over a row per helper.
+  // Open by default, the task clock over a row per helper, with no working dots.
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
-  await expect(toggle(page).locator('svg[data-mark=working]')).toHaveCount(1)
+  await expect(toggle(page).locator('svg[data-mark]')).toHaveCount(0)
   await expect(line(page).locator('[data-elapsed]')).toBeVisible()
   const rows = line(page).locator('[data-helper]')
   await expect(rows.locator('[data-helper-name]')).toHaveText(NAMES)
@@ -55,12 +55,11 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(line(page).locator('[data-helpers]')).toHaveCount(0)
   await toggle(page).click()
 
-  // The second helper doesn't finish: its row says so, the line counts it back and its dots play a seam.
+  // The second helper doesn't finish: its row says so, and the line counts it back.
   await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 200, 'the second helper ends', 20_000)
   await expect(rows.nth(1).locator('[data-helper-step]')).toHaveText("Didn't finish")
   await expect(rows.nth(1).locator('svg[data-face]')).toHaveAttribute('data-state', 'stopped')
   await expect(words(page)).toHaveText('1 of 3 helpers has reported back')
-  await expect(toggle(page).locator('svg[data-mark=working][data-seam]')).toHaveCount(1)
   // Try again only fills the composer.
   const asked = await log(page).locator('[data-slot=bubble-content]').count()
   await rows.nth(1).getByRole('button', { name: `Try again: ${NAMES[1]}` }).click()

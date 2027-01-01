@@ -38,7 +38,7 @@ export function StatusLine({ line, start, steps, count = null, frames, turnId, o
   const closed = useKeptOpen(`helpers-closed:${turnId}`)
   const state = <StateLine line={line} start={start} steps={steps} count={count} className={className} />
   return frames?.some(f => f.ev.type === 'helper.started') && helpersTurn(line)
-    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} writing={line.kind === 'writing'} clock={start !== null && <Elapsed start={start} bare />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
+    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} clock={start !== null && <Elapsed start={start} bare />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
     : state
 }
 
