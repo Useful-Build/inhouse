@@ -1157,6 +1157,37 @@ describe('the run lifecycle', () => {
     expect(h.events().filter((e: { type: string }) => e.type === 'file_saved').map((e: { path?: string }) => e.path).sort()).toEqual(['outputs/changed.png', 'outputs/lost.png', 'outputs/refused.png'])
   })
 
+  // It would fail if a picture an earlier answer delivered, back on this disk for the next one, was sent as this answer's own:
+  // the server would save it again here and take it from the earlier answer.
+  it('show_images: a picture that came back unchanged from an earlier answer is refused and never sent; one changed or copied in this answer goes', async () => {
+    const egress = fakeEgress()
+    const png = (n: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, n])
+    for (const [i, name] of ['mug.png', 'sub/tin.png'].entries()) egress.files.set(`outputs/${name}`, { body: png(i) })
+    const said: unknown[] = []
+    const puts = () => egress.calls.filter((c) => c.startsWith('PUT '))
+    const q = scriptedQuery(async function* ({ options }) {
+      const pre = (tool: string, input: unknown) =>
+        options.hooks!.PreToolUse!.find((m) => m.matcher?.split('|').includes(tool))!.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, tool_use_id: 't', session_id: 's', transcript_path: '', cwd: options.cwd! } as never, 't', { signal: new AbortController().signal })
+      const outputs = join(options.cwd!, 'outputs')
+      expect(readFileSync(join(outputs, 'mug.png'))).toEqual(png(0))
+      for (const path of ['outputs/mug.png', 'outputs/sub/tin.png']) said.push(await pre(SHOW_IMAGES_TOOL, { images: [path] }))
+      // Still a picture to work from, and passing it to a model doesn't make it this answer's.
+      said.push(await pre(MAKE_IMAGE_TOOL, { prompt: 'p', references: ['outputs/mug.png'] }))
+      said.push(await pre(SHOW_IMAGES_TOOL, { images: ['outputs/mug.png'] }))
+      expect(puts()).toEqual(['PUT /files/outputs/mug.png'])
+      writeFileSync(join(outputs, 'mug-again.png'), png(0))
+      writeFileSync(join(outputs, 'sub', 'tin.png'), Buffer.concat([png(1), png(2)]))
+      said.push(await pre(SHOW_IMAGES_TOOL, { images: ['outputs/mug-again.png', 'outputs/sub/tin.png'] }))
+      expect(puts().slice(1)).toEqual(['PUT /files/outputs/mug-again.png', 'PUT /files/outputs/sub/tin.png'])
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 9, maxRestoreBytes: 1000, allowedTypes: ['image/png', 'text/plain'] } }) })
+    await h.done
+    const earlier = (path: string) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: expect.stringMatching(new RegExp(`^Nothing was chosen: "${path}" is from an earlier answer.*Leave it out.*save a copy under a new name`)) } })
+    expect(said).toEqual([earlier('outputs/mug.png'), earlier('outputs/sub/tin.png'), {}, earlier('outputs/mug.png'), {}])
+  })
+
   it('pathOf reads the answered path from the MCP result however it comes, and none from a refusal', () => {
     const data = { file_id: 'f_cccccccccccccccccccccc', path: 'inputs/f_cccccccccccccccccccccc-a b.csv' }
     expect(pathOf([{ type: 'text', text: 'words' }, { type: 'text', text: JSON.stringify(data) }])).toBe(data.path)

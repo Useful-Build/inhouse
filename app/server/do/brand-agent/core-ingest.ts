@@ -4,7 +4,8 @@ import type { LiveAck, LiveBatch, LiveWireFrame, PushAck, RunEvent, RunEventBody
 import type { LiveFrame, TurnFile } from '../../../shared/contract/runs.ts'
 import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
-import type { ChatFile, DeferredQuestion, FileLedgerPort } from './ports.ts'
+import type { ChosenFile } from '../../files-io/store.ts'
+import type { ChatFile, DeferredQuestion, FileLedgerPort, ImagesChosen } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
@@ -716,18 +717,16 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
 
   /**
-   * The agent chose which of the turn's pictures are its results, and the choice and every file in it are stored: the
-   * open tabs get it as one event, read from the ledger so it says what a reload will. A Stop doesn't hold it back, as
-   * the choice is made. False when the turn is over.
+   * The agent's choice of the turn's results: stored in one write and told to the open tabs in one event. The turn is asked
+   * last thing before that write, as for a model call, so a Stop or a message that cut in first leaves nothing of the
+   * choice. One that comes while the write is on its way finds it made: it's whole, and told, as a reload will read it.
    */
-  async imagesChosen(turnId: string): Promise<boolean> {
-    const open = () => ['starting', 'live', 'ending'].includes(this.turn(turnId)?.state ?? '')
+  async chooseImages(turnId: string, results: readonly ChosenFile[]): Promise<ImagesChosen | { refused: 'stopped' }> {
     const t = this.turn(turnId)
-    if (!t || !open()) return false
-    const chosen = await this.d.ports.files.chosenOf(t.chat_id, turnId)
-    if (!open()) return false
-    this.sayChosen(t.run_id, turnId, chosen)
-    return true
+    if (!t || !this.admitsCalls(turnId)) return { refused: 'stopped' }
+    const chosen = await this.d.ports.files.choose(t.chat_id, turnId, results, this.d.now())
+    if (['starting', 'live', 'ending'].includes(this.turn(turnId)?.state ?? '')) this.sayChosen(t.run_id, turnId, chosen)
+    return { results: chosen.results.map(f => ({ id: f.id, name: f.name })), drafts: chosen.drafts.length }
   }
 
   private sayChosen(runId: string, turnId: string, { results, drafts }: Awaited<ReturnType<FileLedgerPort['chosenOf']>>): void {

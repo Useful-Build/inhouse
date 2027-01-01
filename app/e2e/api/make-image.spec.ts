@@ -4,7 +4,7 @@
 // chat's history has each picture with its place and its model, and nothing else of the turn. The turn needs a container
 // (`needsContainer()`); the switch doesn't.
 import { expect, test } from '@playwright/test'
-import { MAKE_IMAGE_DONE, MAKE_IMAGE_SCENARIO, SHOW_IMAGES_DONE, SHOW_IMAGES_SCENARIO } from '../../test/scripted-model/scenarios/images.ts'
+import { MAKE_IMAGE_DONE, MAKE_IMAGE_SCENARIO, SHOW_AGAIN_DONE, SHOW_IMAGES_DONE, SHOW_IMAGES_SCENARIO } from '../../test/scripted-model/scenarios/images.ts'
 import { answerOf, createChat, needsContainer, sendTurn, textOf } from './chat-kit.ts'
 import { actor, call, expectError, putSetting } from './kit.ts'
 
@@ -39,6 +39,12 @@ test('a turn that names its results has them in its order, one of its own from i
   const [draft, made, sketch] = [0, 1, 2].map(pick => files.find(f => f.pick === pick)!)
   expect(made!.image).toBeDefined()
   expect(sketch).toMatchObject({ name: 'sketch.png', pixels: { width: 256, height: 256 } })
+
+  // The next answer finds the sketch back in its work folder: it's refused, and the first answer keeps it.
+  const next = await sendTurn(request, dana, chat, `scenario:${SHOW_IMAGES_SCENARIO} show me the sketch again`)
+  expect([200, 201, 202], next.text).toContain(next.status)
+  expect(textOf(await answerOf(request, dana, chat, next.json.turnId as string))).toBe(SHOW_AGAIN_DONE)
+  expect((await call(request, dana, 'GET', `/api/chats/${chat}`)).json.files).toEqual(files)
   const listed = ((await call(request, dana, 'GET', '/api/library')).json.items as { id: string }[]).map(f => f.id)
   expect(listed).toEqual(expect.arrayContaining([made!.fileId, sketch!.fileId]))
   expect(listed).not.toContain(draft!.fileId)

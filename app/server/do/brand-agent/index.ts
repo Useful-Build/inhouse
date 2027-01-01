@@ -69,7 +69,8 @@ import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import { doPauseState, lagSince } from '../../outbox/gate.ts'
 import type { Lag } from '../../ops/signals/needs-check.ts'
 import { admitModel } from './admit-model.ts'
-import type { ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
+import type { ImagesChosen, ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
+import type { ChosenFile } from '../../files-io/store.ts'
 import { brandWebSearch } from './model-check.ts'
 import { resolveTurnSettings } from '../../api/runs.ts'
 
@@ -574,8 +575,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async imagesNoted(turnId: string, images: CallImages): Promise<void> {
     this.core.imagesNoted(turnId, images)
   }
-  async imagesChosen(turnId: string): Promise<boolean> {
-    return this.core.imagesChosen(turnId)
+  async chooseImages(turnId: string, results: readonly ChosenFile[]): Promise<ImagesChosen | { refused: 'stopped' }> {
+    return this.core.chooseImages(turnId, results)
   }
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {

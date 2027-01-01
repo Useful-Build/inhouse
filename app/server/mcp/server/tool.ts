@@ -9,7 +9,8 @@ import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-b
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 import type { ImageChoices } from '../../../shared/image-models.ts'
 import type { FilesMarked } from '../../../shared/contract/runs.ts'
-import type { ChoiceRefused, ImagesChosen } from '../../images/choose.ts'
+import type { ImagesChosen } from '../../do/brand-agent/ports.ts'
+import type { ChoiceRefused } from '../../images/choose.ts'
 import type { ImageRun, ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */

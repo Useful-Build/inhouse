@@ -247,7 +247,7 @@ function choiceRefused(r: ChoiceRefused): ToolResult {
   if (r.refused === 'stopped') return refusal(r.refused, `${NOT_CHOSEN}: the task was stopped.`)
   const one = r.images.length === 1
   switch (r.refused) {
-    case 'not_found': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? "isn't a picture" : "aren't pictures"} of this answer. Name only pictures you made or saved in this answer: the file_id the image tool gave you, or the outputs/ path. One from an earlier answer already shows there.`)
+    case 'not_found': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? "isn't a picture" : "aren't pictures"} of this answer. Name only pictures you made or saved in this answer: the file_id the image tool gave you, or the outputs/ path. One from an earlier answer already shows there: leave it out, or if they asked for it again in this answer, save a copy under a new name in outputs/ and name that.`)
     case 'not_a_picture': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? "isn't a picture" : "aren't pictures"}. Leave ${one ? 'it' : 'them'} out: the person sees your other files anyway.`)
     case 'twice': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? 'is' : 'are'} in the list twice (a file's id and its path are the same picture). Name each picture once.`)
   }
@@ -262,7 +262,7 @@ export const showImages: ToolHandler = tool({
     if ('refused' in r) return choiceRefused(r)
     const one = r.results.length === 1
     return answer(
-      `The person sees ${one ? 'this picture' : `these ${r.results.length} pictures, in this order,`} as your ${one ? 'result' : 'results'}${r.drafts === 0 ? '' : `. The ${r.drafts === 1 ? 'other one is kept as a draft' : `other ${r.drafts} are kept as drafts`} they can open`}. Write your answer now, and don't link or list the files. If you still make or change a picture, call show_images again with the whole list.`,
+      `The person sees ${one ? 'this picture' : `these ${r.results.length} pictures, in this order,`} as your ${one ? 'result' : 'results'}${r.drafts === 0 ? '' : `. The ${r.drafts === 1 ? 'other one is kept as a draft' : `other ${r.drafts} are kept as drafts`} they can open`}. Any other picture you saved in outputs/ shows after ${one ? 'it' : 'them'}: delete the ones you aren't delivering. Then write your answer, and don't link or list the files. If you still make or change a picture, call show_images again with the whole list.`,
       { results: r.results.map(f => ({ file_id: f.id, name: f.name })), drafts: r.drafts },
     )
   },

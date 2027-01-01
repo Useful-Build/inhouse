@@ -76,7 +76,12 @@ it("a picture made for a file is a draft from the start, and a draft is a later 
   const attempt = await one({ chatId, turnId })
   const result = await one({ chatId, turnId })
   expect([await pickOf(forFile), await pickOf(attempt), await pickOf(result)]).toEqual([0, null, null])
-  expect(await chooseImages({ chatId, turnId }, [result], { files: fileStore({ db, bucket: env.FILES }), rpc: new FakeEgressRpc(), now: () => NOW, log: () => undefined })).toMatchObject({ results: [{ id: result }], drafts: 2 })
+  const files = fileStore({ db, bucket: env.FILES })
+  const rpc = { chooseImages: async (of: string, results: Parameters<typeof files.choose>[2]) => {
+    const c = await files.choose(chatId, of, results, NOW)
+    return { results: c.results.map(f => ({ id: f.id, name: f.name })), drafts: c.drafts.length }
+  } }
+  expect(await chooseImages({ chatId, turnId }, [result], { files, rpc, log: () => undefined })).toMatchObject({ results: [{ id: result }], drafts: 2 })
 
   const next = 't_LATERAAAAAAAAAAAAAAAAA'
   for (const draft of [forFile, attempt]) expect(await one({ chatId, turnId: next }, [draft])).toMatch(/^f_/)

@@ -75,12 +75,14 @@ async function made(count: number, draft = false): Promise<string[]> {
 function world() {
   const rpc = new FakeEgressRpc()
   const told: { results: string[]; drafts: string[] }[] = []
-  rpc.imagesChosen = async turnId => {
-    const c = await files.chosenOf(chatId, turnId)
-    told.push({ results: c.results.map(f => f.id), drafts: c.drafts.sort() })
-    return true
+  // As the chat's agent object does it while the turn runs (core-ingest.ts).
+  rpc.chooseImages = async (turnId, results) => {
+    const c = await files.choose(chatId, turnId, results, ++n)
+    const stored = await files.chosenOf(chatId, turnId)
+    told.push({ results: stored.results.map(f => f.id), drafts: stored.drafts.sort() })
+    return { results: c.results.map(f => ({ id: f.id, name: f.name })), drafts: c.drafts.length }
   }
-  const d: ChooseDeps = { files, rpc, now: () => ++n, log: () => undefined }
+  const d: ChooseDeps = { files, rpc, log: () => undefined }
   return { rpc, told, choose: (...images: string[]) => chooseImages({ chatId, turnId: TURN }, images, d) }
 }
 const picks = async () => Object.fromEntries((await db.prepare('SELECT id, pick FROM chat_files WHERE chat_id = ?').bind(chatId).all<{ id: string; pick: number | null }>()).results.map(r => [r.id, r.pick]))
@@ -186,10 +188,27 @@ describe('only this answer\'s pictures (failure 3)', () => {
     expect(w.told).toEqual([])
   })
 
-  it('a call whose turn was stopped first leaves everything as it was', async () => {
+  it('a call whose turn was stopped first says so, and leaves everything as it was', async () => {
     const [a] = await made(2)
+    const final = await sent('outputs/final.png', await picture())
     const rpc = new FakeEgressRpc()
-    expect(await chooseImages({ chatId, turnId: TURN, signal: AbortSignal.abort() }, [a!], { files, rpc, now: () => 1, log: () => undefined })).toEqual({ refused: 'stopped' })
+    rpc.chooseImages = async () => ({ refused: 'stopped' })
+    expect(await chooseImages({ chatId, turnId: TURN }, [a!, final.path], { files, rpc, log: () => undefined })).toEqual({ refused: 'stopped' })
+    expect((await states()).map(r => [r.state, r.pick])).toEqual([['saved', null], ['saved', null], ['pending', null]])
+  })
+
+  it('a file that is gone by the time of the write fails the choice, and none is marked', async () => {
+    const [a] = await made(2)
+    await expect(files.choose(chatId, TURN, [(await files.savedById(a!))!, { path: 'outputs/gone.png', sha256: 'x' }].map(f => ({ path: f.path, sha256: f.sha256, size: null })), ++n)).rejects.toThrow('a chosen file is gone')
+    expect(Object.values(await picks())).toEqual([null, null])
+  })
+
+  it('a picture a newer one of its path replaced is not named by its old id, and the two are never both named', async () => {
+    const old = await saved('outputs/final.png', await picture())
+    const edited = await sent('outputs/final.png', await picture())
+    expect(await world().choose(old.id, edited.path)).toEqual({ refused: 'twice', images: [edited.path] })
+    await files.confirm(chatId, TURN, edited.path, edited.sha256, ++n)
+    expect(await world().choose(old.id)).toEqual({ refused: 'not_found', images: [old.id] })
     expect(Object.values(await picks())).toEqual([null, null])
   })
 })

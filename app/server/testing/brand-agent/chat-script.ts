@@ -169,6 +169,7 @@ export class Play {
     const files = filesPort(env)
     h.files.confirm = files.confirm
     h.files.previewed = files.previewed
+    h.files.choose = files.choose
     h.files.chosenOf = files.chosenOf
     h.files.inputs.set(chat, [])
     return this
@@ -283,8 +284,10 @@ export class Play {
         const made1 = await env.DB.prepare("SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND state = 'saved' AND ai_model IS NOT NULL ORDER BY created_at_ms DESC LIMIT 1").bind(chat, t.turn_id).first<string>('id')
         const answer = await chooseImages({ chatId: chat, turnId: t.turn_id }, [path, ...(made1 === null ? [] : [made1])], {
           // Its bytes are all the same header, so no bucket is asked.
-          files: { ...fileStore({ db: env.DB, bucket: {} as never }), readBytes: async () => new Response(HEADER).body }, rpc: { imagesChosen: turnId => h.core.imagesChosen(turnId) }, now: () => h.clock.now, log: e => { throw new Error(JSON.stringify(e)) },
+          files: { ...fileStore({ db: env.DB, bucket: {} as never }), readBytes: async () => new Response(HEADER).body }, rpc: h.core, log: e => { throw new Error(JSON.stringify(e)) },
         })
+        // A turn that a newer message is cutting short takes no choice any more.
+        if ('refused' in answer && answer.refused === 'stopped') return this.said(m)
         if ('refused' in answer) throw new Error(`the choice was refused: ${JSON.stringify(answer)}`)
         if (m.changed) this.push({ type: 'file_saved', path, bytes: HEADER.length, contentType: 'image/png', sha256: await sent() })
         return this.said(m)

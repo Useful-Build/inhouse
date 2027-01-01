@@ -7,6 +7,8 @@
 //  - the agent's choice came in pieces: a result shown before the others were saved, or one of its own files by itself.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { fileStore } from '../../files-io/store.ts'
+import { chooseImages } from '../../images/choose.ts'
 import { ASKER, world } from '../../outbox/test-support.ts'
 import { inAgent } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
@@ -88,6 +90,30 @@ describe('pictures in an answer that is still being written', () => {
       const byPick = (pick: number) => v.files.find(f => f.pick === pick)
       expect([0, 1, 2].map(pick => byPick(pick)?.deleted)).toEqual([true, undefined, true])
     }, playOptions)
+  })
+  it.each<['stop' | 'interrupt']>([['stop'], ['interrupt']])('a %s while the sizes are read leaves no choice: nothing is saved, marked or told', async how => {
+    await inAgent(async h => {
+      const play = await new Play(h).open()
+      for (const m of [SEND, { do: 'images', missed: false, forFile: false }] satisfies Move[]) await play.play(m)
+      const t = h.turns()[0]!
+      const final = `f_${'S'.repeat(21)}${how === 'stop' ? '1' : '2'}`
+      await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms)
+        VALUES (?, ?, 'output', 'outputs/final.png', 'final.png', 'image/png', 10, 'x', 'chats/final', 'pending', ?, ?)`).bind(final, play.chat, t.turn_id, h.clock.now).run()
+      const rows = async () => (await env.DB.prepare('SELECT id, state, pick FROM chat_files WHERE chat_id = ? ORDER BY id').bind(play.chat).all()).results
+      const before = await rows()
+      const by = { kind: 'person', memberId: ASKER } as const
+      const answer = await chooseImages({ chatId: play.chat, turnId: t.turn_id }, ['outputs/final.png'], {
+        files: { ...fileStore({ db: env.DB, bucket: {} as never }), readBytes: async () => { h.core[how](t.turn_id, by); return null } },
+        rpc: h.core, log: () => undefined,
+      })
+      expect(await rows()).toEqual(before)
+      expect(answer).toEqual({ refused: 'stopped' })
+      expect(h.events(t.run_id).filter(e => e.type === 'images.chosen')).toEqual([])
+    }, playOptions)
+  })
+  it('a file told of by itself keeps every field a reload would give it', () => {
+    const file = { turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'a.png', bytes: 10, contentType: 'image/png', pixels: { width: 40, height: 50 }, pick: 1 }
+    expect(reduce(emptyView(), { type: 'file', ...file }, AT, 'r_1').files).toEqual([file])
   })
   it('a chosen file the agent then changes takes its own place: the whole choice is told again, and the old one is a draft', async () => {
     await inAgent(async h => {

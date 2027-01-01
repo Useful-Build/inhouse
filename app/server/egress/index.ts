@@ -469,7 +469,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
         ctx.waitUntil(work.then(() => undefined, () => undefined))
         return work
       },
-      choose: (scope, images) => chooseImages(scope, images, { ...mediaDeps, files: fileStore({ db: env.DB, bucket: env.FILES }), rpc }),
+      choose: (scope, images) => chooseImages(scope, images, { log: mediaDeps.log, files: fileStore({ db: env.DB, bucket: env.FILES }), rpc }),
     } }),
     // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds

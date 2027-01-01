@@ -31,6 +31,7 @@ export const NOT_SENT = {
 
 /** The same for a picture that can't be named as a result. It's saved at the run's end, as any file the agent made. */
 export const NOT_SHOWN = {
+  earlier: (path: string) => `${JSON.stringify(path)} is from an earlier answer, unchanged, and the person already has it there. Leave it out. If they asked for it again in this answer, save a copy under a new name in outputs/ and name that.`,
   missing: (path: string) => `${JSON.stringify(path)} isn't a file in outputs/. Name a picture that's there, or pass a file_id.`,
   not_a_picture: (path: string) => `${JSON.stringify(path)} isn't a PNG, JPEG or WebP picture. Leave it out: the person sees it after the results.`,
   too_large: (path: string) => `${JSON.stringify(path)} is over 12 MB. Leave it out: the person sees it after the results.`,
@@ -57,12 +58,12 @@ function lendHook(lend: Lend, stop: AbortSignal, log: (entry: Record<string, unk
         for (const path of pathsToLend(input.tool_input)) {
           let sent: Awaited<ReturnType<Lend['send']>> | 'failed'
           try {
-            sent = await lend.send(path, stop)
+            sent = await lend.send(path, stop, shows)
           } catch (e) {
             log({ type: 'image_lend_failed', ...errnoOf(e) })
             sent = 'failed'
           }
-          if (sent !== 'sent') return deny(shows ? `Nothing was chosen: ${NOT_SHOWN[sent](path)}` : `No picture was made: ${NOT_SENT[sent](path)}`)
+          if (sent !== 'sent') return deny(shows || sent === 'earlier' ? `Nothing was chosen: ${NOT_SHOWN[sent](path)}` : `No picture was made: ${NOT_SENT[sent](path)}`)
           if (!shows) lend.leaveOut(path)
         }
         return {}

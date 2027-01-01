@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { OUTPUTS } from '../guards/paths.ts'
-import { errnoOf, filesPath, openOutputs, sig, split, untilAborted, type createFiles } from './files.ts'
+import { errnoOf, filesPath, openOutputs, sig, split, untilAborted, type createFiles, type Snapshot } from './files.ts'
 import { chunksOf, closeDir, lstatIn, openBelow, openFileIn, type Dir } from './safe-dir.ts'
 import type { Fetch } from '../store/adapter.ts'
 
@@ -16,14 +16,20 @@ const LEND_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
 export type Files = ReturnType<typeof createFiles>
 
 export interface Lend {
-  /** Sends the picture at `path` (under `outputs/`). Throws when the send fails. */
-  send(path: string, signal?: AbortSignal): Promise<'sent' | 'missing' | 'not_a_picture' | 'too_large'>
+  /**
+   * Sends the picture at `path` (under `outputs/`). Throws when the send fails. `ownOnly`: one this turn wrote or changed;
+   * a picture as the turn found it is an earlier answer's (`earlier`), and sent it would be saved again as this one's.
+   */
+  send(path: string, signal?: AbortSignal, ownOnly?: boolean): Promise<'sent' | 'earlier' | 'missing' | 'not_a_picture' | 'too_large'>
   /** The run's end doesn't save the picture at `path`, as it was when it was sent. */
   leaveOut(path: string): void
 }
 
-/** `files`: the turn's own; a kept session's next turn has new ones, and what it lends is sent again. */
-export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log: (entry: Record<string, unknown>) => void; files: () => Files }): Lend {
+/**
+ * `files`: the turn's own; a kept session's next turn has new ones, and what it lends is sent again. `before`: `outputs/`
+ * as the turn found it, which the run's end tells a new or changed file by too.
+ */
+export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log: (entry: Record<string, unknown>) => void; files: () => Files; before: () => Snapshot }): Lend {
   let turn = d.files()
   /** What this turn sent, by path: the same file isn't sent twice. */
   let lent = new Map<string, string>()
@@ -31,7 +37,7 @@ export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log
     const was = d.files() === turn ? lent.get(path) : undefined
     if (was !== undefined) turn.leaveOut(path, was)
   }
-  const send: Lend['send'] = async (path, signal) => {
+  const send: Lend['send'] = async (path, signal, ownOnly = false) => {
     if (d.files() !== turn) [turn, lent] = [d.files(), new Map()]
     const url = filesPath(path)
     if (url === null || !path.startsWith(`${OUTPUTS}/`)) return 'missing'
@@ -48,8 +54,9 @@ export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log
         const st = await lstatIn(dir, name)
         // A second link could be a file from anywhere the session's user can read, as at a save.
         if (!st.isFile() || st.nlink > 1) return 'missing'
-        if (st.size > LEND_MAX_BYTES) return 'too_large'
         seen = sig(st)
+        if (ownOnly && d.before().get(path.slice(OUTPUTS.length + 1)) === seen) return 'earlier'
+        if (st.size > LEND_MAX_BYTES) return 'too_large'
         if (lent.get(path) === seen) return 'sent'
         const fh = await openFileIn(dir, name, st)
         try {

@@ -16,7 +16,7 @@ Library: browse and filter
             it had at once and what changed when the read is in. A link to a file waits for that read before it says the
             file isn't available. A first read that fails shows Retry, and the next visit reads again. Each visit reads
             the list once, however late the page's own code arrives. The list, its counts and the agent's search leave out an answer's drafts (the pictures
-            the agent didn't name as results, and those it made for a file: chats.md, "Chat: pictures the agent makes");
+            an image tool made that the agent didn't name as results, and those it made for a file: chats.md, "Chat: pictures the agent makes");
             Recently deleted shows every deleted file, drafts too
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs

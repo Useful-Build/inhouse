@@ -57,6 +57,10 @@ export function filesPort(env: Env): FileLedgerPort {
       return 'missing' in r ? r : { ok: true, files: r.files.map(chatFile) }
     },
     holdsAny: chatId => files.holdsAny(chatId),
+    async choose(...args) {
+      const { results, drafts } = await files.choose(...args)
+      return { results: results.map(chatFile), drafts }
+    },
     async chosenOf(chatId, turnId) {
       const { results, drafts } = await files.chosenOf(chatId, turnId)
       return { results: results.map(chatFile), drafts }
