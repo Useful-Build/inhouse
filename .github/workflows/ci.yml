@@ -220,7 +220,7 @@ jobs:
           echo "Changed test files are checked between $base and $head"
       - name: Node for Playwright listing
         if: ${{ steps.removals.outputs.playwright == 'true' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - name: Install app packages for Playwright listing
@@ -642,7 +642,7 @@ jobs:
           sparse-checkout-cone-mode: false
       # On the runner itself, not in e2e's image: no unit test opens a browser, and pulling the image costs each shard
       # about 26 s. No cache (AGENTS.md §6).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
@@ -729,7 +729,7 @@ jobs:
           sparse-checkout-cone-mode: false
       # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
       # and pulling the image costs about 30 s.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
@@ -907,7 +907,7 @@ jobs:
           sparse-checkout: ${{ env.NO_BASELINES }}
           sparse-checkout-cone-mode: false
       # No cache (AGENTS.md, "No Actions cache"); app/hub/package.json has no packageManager field.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
@@ -963,7 +963,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: ${{ env.NO_BASELINES }}
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci --ignore-scripts
@@ -1217,7 +1217,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: ${{ env.NO_BASELINES }}
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
@@ -1324,7 +1324,7 @@ jobs:
           sparse-checkout: ${{ env.NO_BASELINES }}
           sparse-checkout-cone-mode: false
       # On the runner itself, not in e2e's image: nothing here opens a browser, and pulling the image costs about 30 s.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
@@ -1527,7 +1527,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: ${{ env.NO_BASELINES }}
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/.nvmrc
       # PR size (decisions 5 and 7, health round CH-58): over 400 hand-written product lines added warns, over 800 fails
