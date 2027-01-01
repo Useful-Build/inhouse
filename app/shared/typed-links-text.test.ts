@@ -123,7 +123,8 @@ describe('review round 1 (#919)', () => {
   it.prop([ascii, outside, ascii])('any link with a character outside \\x21-\\x7e yields none', (a, bad, b) => {
     const link = `https://example.com/${a}${bad}${b}`
     // Bare, a closing dash or quote with only sentence punctuation after it is trimmed off like a full stop.
-    if (!('“”‘’«»…—。，、（）「」'.includes(bad) && /^[.?]*$/.test(b))) expect(typedLinksOf(link)).toEqual([])
+    const trimmed = '“”‘’«»…—。，、（）「」'.includes(bad) && /^[.?]*$/.test(b)
+    expect(typedLinksOf(link)).toEqual(trimmed ? [typedLinkKey(`https://example.com/${a.replace(/[.?]+$/, '')}`)] : [])
     expect(typedLinksOf(`<${link}>`)).toEqual([])
     expect(typedLinkKey(link)).toBeNull()
   })
