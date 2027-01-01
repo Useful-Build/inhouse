@@ -15,7 +15,7 @@ import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
-import { openRequest, said } from '../support/approvals.js'
+import { approveRisky, openRequest, said } from '../support/approvals.js'
 import { checkBothThemes } from '../support/checks.js'
 
 const REFUND = 'shopify.refund.create'
@@ -92,7 +92,7 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
   // The card shows its answer on the click, before the server has it: the server is read only once it answered.
   const answered = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/actions/${id}/answer`))
-  await card.getByRole('button', { name: 'Approve', exact: true }).click()
+  await approveRisky(page, card, 'Approve')
   await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent|failed|needs_check)$/)
   expect((await answered).status()).toBe(200)
   await expect(card.getByRole('timer')).toHaveCount(0)

@@ -9,9 +9,15 @@ import { isStockRow, withStockNames } from '../../../shared/stock-names'
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
  * (the customer) or what (the products), else the change; `sub`: the change under it when `main` took its place;
  * `amount`: the order's total or the row's own amount; `note`: a quiet line when the store couldn't be read, or couldn't be
- * read for one of the row's orders.
+ * read for one of the row's orders; `change`: a value as it was and as it will be, `ref` saying what it is of (no `main`).
  */
-export interface RowView { ref: string; main: string; sub?: string; amount?: string; note?: string }
+export interface RowView { ref: string; main: string; sub?: string; amount?: string; note?: string; change?: { from: string; to: string } }
+
+/** "Alpine Backpack: $94.52 → $89.79" as a row that says the name once. Null for any other line, and for one with more than one change. */
+export function changeView(text: string): RowView | null {
+  const [, ref, from, to] = /^([^→]+): ([^→]+) → ([^→]+)$/.exec(text) ?? []
+  return ref === undefined || from === undefined || to === undefined || `${from}${to}`.includes(', ') ? null : { ref, main: '', change: { from, to } }
+}
 
 /** Said in a row for a record the store no longer has. */
 export const NOT_IN_STORE = 'Not in the store now'
@@ -48,7 +54,11 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
     }
   }
   // A price or collection change: its own words say what becomes of each variant or product, so the names go into them.
-  if (rows.length > 1 && rows.every(isNamed) && rows.some(r => r.ref === row.ref)) return { ref: withCatalogueNames(row.ref, detail), main: withCatalogueNames(row.change, detail) }
+  if (rows.length > 1 && rows.every(isNamed) && rows.some(r => r.ref === row.ref)) {
+    const ref = withCatalogueNames(row.ref, detail), main = withCatalogueNames(row.change, detail)
+    // The product is named once, by the row: each of its variants then says only its own part of the name.
+    return changeView(main) ?? { ref, main: main.split('; ').map(p => (p.startsWith(`${ref}: `) || p.startsWith(`${ref}, `) ? p.slice(ref.length + 2) : p)).join('; ') }
+  }
   // A draft order's lines: the products by name, the server's own words (ids, note, tags) under them.
   return { ref: row.ref, main: rows.map(productText).join(', '), sub: row.change, ...(row.amount ? { amount: row.amount } : {}) }
 }
@@ -71,7 +81,8 @@ export function detailRows(detail: ActionDetail, own: Pick<ActionCard, 'title' |
 /**
  * A single card's own lines, without a refund's "2 × line 90011" or a draft order's "2 × variant 7001" once a row of the store's names it, or
  * "Orders: 9001, 9002" once every order on it has its row (until then it's all that says which). A line that
- * says more of a refunded line ("Not shipped, so cancelled: 2 × line 90011.") shows the name in place of the number.
+ * says more of a refunded line ("Not shipped, so cancelled: 2 × line 90011.") shows the name in place of the number, and one that
+ * names an order by its id ("Order 7403903549696. Its items ...") says the shop's own name for it.
  */
 export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[] {
   const named = new Map(card.detail?.rows.map(r => [r.ref, r] as const))
@@ -80,6 +91,7 @@ export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[]
     .filter(l => { const id = /^\d+ × variant (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Variant ${id}`) })
     .filter(l => !/^Orders: \d+(, \d+)*$/.test(l) || !l.slice('Orders: '.length).split(', ').every(n => named.has(`Order ${n}`)))
     .map(l => (/^(Variant|Product) \d+(:|$)/.test(l) ? withCatalogueNames(l, card.detail) : l))
+    .map(l => l.replace(/\b([Oo]rder) (\d+)\b/g, (own, word: string, id: string) => { const name = named.get(`Order ${id}`)?.order; return name === undefined ? own : `${word} ${name}` }))
     .map(l => withStockNames(l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }), card.detail))
 }
 

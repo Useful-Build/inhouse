@@ -24,6 +24,8 @@ export interface CardAnswersProps {
   hints?: boolean
   /** Labels long enough (a group's count) that three of them with their keys don't fit beside a second card. */
   long?: boolean
+  /** Closer to what's above and under them, on a card of Approvals' one height. */
+  snug?: boolean
   answers: readonly Answer[]
   /** Where the row sits: on the card (16px under what's above it, `data-card-actions`) or at a panel's foot (`data-sheet-actions`). */
   place: 'card' | 'sheet'
@@ -49,7 +51,7 @@ export interface CardAnswersProps {
 /** The key that gives each answer on Approvals. Never one for Always allow or a tool's level: those are pressed on purpose. */
 const ANSWER_KEY: Readonly<Record<string, string>> = { approve: 'A', once: 'A', change: 'C', deny: 'N' }
 
-export function CardAnswers({ card, captions, hides, hints = false, long = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+export function CardAnswers({ card, captions, hides, hints = false, long = false, snug = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -82,7 +84,7 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
   const shown = !unread && onCur !== null ? onCur : covers !== null ? 'always' : main?.key
   return (
     <>
-      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-card-unread={unread || undefined}
+      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && (snug ? 'pt-2.5' : 'pt-4'))} data-answers data-busy={busy || undefined} data-card-unread={unread || undefined}
         data-going={going || undefined} {...(place === 'card' ? { 'data-card-actions': '' } : { 'data-sheet-actions': '' })}>
         {answers.map(a => {
           const isCur = a.key === cur
@@ -111,7 +113,7 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
         })}
       </div>
       {/* Visual help, one sentence for the answer you're on: only Always allow's covers line is read, as its description. */}
-      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-card-answer-captions
+      <p aria-hidden="true" className={cn('m-0 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground', snug ? 'mt-2' : 'mt-2.5')} data-card-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
           const c = card ? captionOf(card, a.key, hides) : { lead: '', text: captions?.[a.key] ?? '' }

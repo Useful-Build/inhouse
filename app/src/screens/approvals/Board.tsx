@@ -1,10 +1,11 @@
-// Approvals: every request that waits, each drawn in full, two to a row where there's room, so any of them is answered in one
-// press. Each card is the one its task shows (AskCard, QuestionCard), a group of like requests, or the demo's draft. An
+// Approvals: every request that waits, two to a row where there's room and every card one height (CardFrame.tsx), with the
+// agent's questions across the page above them. Most are answered in one press; one that moves money, reaches customers or can't
+// be undone and has more to show than fits is approved in its panel. A phone keeps each card drawn in full. Each card is the one its task shows (AskCard, QuestionCard), a group of like requests, or the demo's draft. An
 // answered card leaves the page and one line at the top says what came of it. The cards then close up, so for a moment none
 // takes an answer: a double press never answers the one that moved under it.
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useUi } from '../../state/store'
+import { useCtx, useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button, Icon, PageHeader } from '../../ui'
@@ -40,6 +41,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const openChat = useUi(s => s.openChat)
   const go = useUi(s => s.go)
   const phone = useUi(s => s.phone)
+  const { data, agent: kept } = useCtx()
   const id = useId()
   const board = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLElement>(null)
@@ -67,7 +69,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
     if (left.length > 0) { setSaid(s => [...left, ...s]); setLast(null) }
     if (drawn.ids.length > 0) {
       const gone = at !== null && !ids.includes(at)
-      const writing = document.activeElement?.matches('[data-approvals] textarea') === true
+      const writing = document.activeElement?.matches('[data-approvals] :is(textarea, input)') === true
       setMoved(m => ({ n: m.n + 1, to: gone ? nextUp(drawn.ids, rows, at) : at, writing: writing && !gone ? at : null }))
       if (gone) setAt(null)
     }
@@ -119,7 +121,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const away = actions.filter(a => (seen.has(a.id) || answered.has(a.id)) && !own.includes(a.id))
 
   const askCard = (a: Extract<Row, { kind: 'action' }>['card'], keys: boolean) => (
-    <AskCard actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={update} hints={keys} className="w-full"
+    <AskCard actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={update} hints={keys} framed={!phone} className="w-full"
       onRefused={() => setTried(t => new Set([...t, a.id]))}
       onAnswered={(next, by) => { update(next); setAnswered(m => new Map(m).set(next.id, by === 'resolve')); tell({ kind: 'card', id: next.id }) }} />
   )
@@ -128,13 +130,13 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
       case 'action': return askCard(r.card, keys)
       // A connect card goes on after its answer (it says what was connected), so it stays.
       case 'question': return (
-        <QuestionCard question={r.question} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onRefused={() => setTried(t => new Set([...t, r.question.id]))} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
+        <QuestionCard question={r.question} wide={!phone} taskName={r.question.chatId === null ? undefined : kept.chatTitles[r.question.chatId] ?? data.chat.chats.find(c => c.id === r.question.chatId)?.title} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onRefused={() => setTried(t => new Set([...t, r.question.id]))} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
           tell({ kind: 'text', id: q.id, text: `${q.question} You answered: ${answerWords(q) ?? ''}` })
           dropQuestion(q.id)
         }} />
       )
       case 'group': return (
-        <LikeGroup cards={r.cards} hints={keys} onOpenChat={openChat} onUpdate={update} onAnswered={({ done, refused, gone, left }) => {
+        <LikeGroup cards={r.cards} hints={keys} framed={!phone} onOpenChat={openChat} onUpdate={update} onAnswered={({ done, refused, gone, left }) => {
           for (const c of done) update(c)
           const { key, what } = r.cards[0]!.like!
           if (done.length > 0) {
@@ -170,7 +172,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
       <section ref={pane} tabIndex={-1} aria-label="Requests" className={cn('mt-2 flex min-w-0 flex-1 flex-col outline-none', !phone && 'min-h-0 scroll-fade scroll-py-10 overflow-y-auto')}>
         {asks.state === 'error' && <div className={COLUMN}><LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} /></div>}
         {/* Out of reach, not dimmed, for the moment a double press takes. One flat list, the cards out of sight too: a card that leaves or changes section is still the same card, with what it knows. */}
-        <div className={cn(COLUMN, 'grid grid-cols-1 gap-4 pb-10 xl:grid-cols-2')}>
+        <div className={cn(COLUMN, 'grid grid-cols-1 gap-4 pb-10 xl:grid-cols-2', !phone && 'items-start')}>
           {[...rows.flatMap((r, i) => {
             const section = SECTIONS.find(s => s.key === r.section)!
             return [
@@ -183,12 +185,14 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
                 onFocusCapture={e => { if (e.target.matches(':focus-visible')) setAt(r.id) }}
                 // A press from the keyboard, or by one of the page's keys, has no click count.
                 onClickCapture={e => { byKey.current = e.detail === 0; setAt(r.id) }}
-                className="min-w-0 rounded-3xl outline-none *:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+                // The ring stays after a click too: the keys answer this card, so the person sees which one it is.
+                className={cn('min-w-0 rounded-3xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring',
+                  phone ? '*:h-full' : 'data-at:outline-2 data-at:outline-offset-2 data-at:outline-solid data-at:outline-foreground', !phone && r.kind === 'question' && 'col-span-full')}>
                 {cardOf(r, hints && r.id === at)}
               </div>,
             ]
           }), ...away.map(a => <div key={a.id} hidden>{askCard(a, false)}</div>)]}
-          {loading && <Loading />}
+          {loading && <Loading framed={!phone} />}
           {drafts.note}
         </div>
         {nothing && (
@@ -219,11 +223,11 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
 }
 
 /** Two cards' shapes while everything is read. */
-function Loading() {
+function Loading({ framed }: { framed: boolean }) {
   return <>
     <p role="status" className="sr-only">Reading your tools</p>
     {[0, 1].map(i => (
-      <div key={i} aria-hidden="true" className="mt-4 flex min-h-56 flex-col gap-3 rounded-3xl bg-card px-5.5 pt-5 shadow-card">
+      <div key={i} aria-hidden="true" className={cn('mt-4 flex min-h-56 flex-col gap-3 rounded-3xl bg-card px-5.5 pt-5 shadow-card', framed && 'min-h-approval-card')}>
         <Skeleton className="h-3 w-2/5 animate-none rounded-sm" />
         <Skeleton className="h-5 w-3/4 animate-none rounded-sm bg-fill-hover" />
         <Skeleton className="mt-2 h-3 w-3/5 animate-none rounded-sm" />

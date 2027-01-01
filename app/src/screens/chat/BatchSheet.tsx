@@ -28,8 +28,11 @@ import { ItemRowView } from './ItemRow'
 import { ItemOutcome } from './ItemOutcome'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot'
-import { detailWords } from './item-detail'
+import { cardTitle, detailWords } from './item-detail'
 import { CARD_SHEET } from './ask-look'
+import { PANEL_BOX } from './CardFrame'
+import { frameRisk } from './frame-rows'
+import { PanelHead, panelMeta, useJustOpened } from './PanelHead'
 
 export interface BatchSheetProps {
   /** The card as it is now. */
@@ -50,6 +53,10 @@ export interface BatchSheetProps {
   change: ChangeDraft
   onChange: (change: ChangeDraft) => void
   onResolve: (outcome: ActionResolution, n: number) => void
+  /** Opened from Approvals: a wider panel with the card's own head. */
+  framed?: boolean
+  /** An approval needs every row here first (frame-rows.ts `isRisky`): they're all read at once, and no yes goes before the last is in. */
+  needsAll?: boolean
 }
 
 /**
@@ -70,11 +77,12 @@ function merged(items: readonly ActionItem[], page: readonly ActionItem[]): Acti
 /** A search over a row's own words: its record, its change, its amount, its full line and the store's facts on it (#578). */
 const matches = (it: ActionItem, q: string) => [it.row.ref, it.row.change, it.row.amount ?? '', it.line, ...detailWords(it.detail)].some(t => t.toLowerCase().includes(q))
 
-export function BatchSheet({ card, opened, whose, busy, unread = false, refusal, onClose, onSawTip, onAnswer, change, onChange, onResolve }: BatchSheetProps) {
+export function BatchSheet({ card, opened, whose, busy, unread = false, refusal, onClose, onSawTip, onAnswer, change, onChange, onResolve, framed = false, needsAll = false }: BatchSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const justOpened = useJustOpened(framed)
   // The list's last line, once the sheet has drawn it (the sheet's content mounts after this component does).
   const [end, setEnd] = useState<HTMLDivElement | null>(null)
   // Still answering what it opened on only while the card itself still waits: once it moves on (answered elsewhere, sent),
@@ -106,7 +114,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
 
   // The next page, when the list's end shows, a search wants every item, or the scroll can't reach (no observer).
   const want = read.next !== null && !read.busy && read.error === null
-    && (atEnd || read.next < read.refill || query.trim() !== '' || typeof IntersectionObserver === 'undefined')
+    && (atEnd || read.next < read.refill || needsAll || query.trim() !== '' || typeof IntersectionObserver === 'undefined')
   useEffect(() => {
     if (!want || read.next === null) return
     const mine = gen.current
@@ -155,7 +163,9 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
   // A page is on its way (between pages nothing shows: the next one loads as the list's end comes into view).
   const loading = read.busy
   const complete = read.next === null
+  const risk = framed ? frameRisk(shownCard) : null
 
+  const search = <SearchBox value={query} onChange={setQuery} placeholder={searchLabel(batch)} label={searchLabel(batch)} className="mt-3" />
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose() }}>
       <SheetContent ref={panel} side={phone ? 'bottom' : 'right'} showCloseButton={false} aria-describedby={undefined}
@@ -172,8 +182,8 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
           if (document.activeElement === document.body || panel.current?.contains(document.activeElement)) restoreFocus(to)
         }}
         data-surface="window" data-batch-sheet
-        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
-        <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
+        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : framed ? 'w-approval-panel' : 'w-activity-panel')}>
+        {framed ? <PanelHead {...panelMeta(waiting ? opened : card, whose)} title={cardTitle(shownCard)} onClose={onClose}>{search}</PanelHead> : <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{shownCard.title}</SheetTitle>
@@ -181,12 +191,12 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
             </div>
             <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
           </div>
-          <SearchBox value={query} onChange={setQuery} placeholder={searchLabel(batch)} label={searchLabel(batch)} className="mt-3" />
-        </div>
+          {search}
+        </div>}
         {/* The list scrolls on its own: it takes keyboard focus so it scrolls from the keyboard too. */}
-        <div className="min-h-0 flex-1 overflow-auto px-5" data-sheet-list tabIndex={0} role="region" aria-label={`All ${count} changes`}>
+        <div className={cn('min-h-0 flex-1 overflow-auto', framed ? 'px-6.5 pb-4' : 'px-5')} data-sheet-list tabIndex={0} role="region" aria-label={`All ${count} changes`}>
           {detailNote && <p className="m-0 pt-3 text-xs text-muted-foreground" data-sheet-detail-note>{`Store details are shown for the first ${litLines} items.`}</p>}
-          <ul className="m-0 list-none p-0">
+          <ul className={cn('m-0 list-none p-0', framed && rows.length > 0 && PANEL_BOX)}>
             {rows.map(it => (
               <ItemRowView key={it.n} row={it.row} detail={it.detail} data-item={it.n} data-item-state={it.state}>
                 <ItemOutcome item={it} answers={resolving} disabled={busy || unread} tap={tap} onResolve={outcome => onResolve(outcome, it.n)} />
@@ -194,6 +204,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
             ))}
           </ul>
           {q && complete && rows.length === 0 && <p role="status" className="m-0 py-6 text-center text-sm text-muted-foreground">Nothing matches.</p>}
+          {risk !== null && <p className="m-0 mt-3 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
           <div ref={setEnd} className="h-px" />
           {loading && <p role="status" className="m-0 py-3 text-sm text-muted-foreground">{`Loading ${fmtCount(read.items.length, display())} of ${itemsText(batch)}.`}</p>}
           {read.error !== null && (
@@ -203,7 +214,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
             </div>
           )}
         </div>
-        {(footer || (past > 0 && waiting) || refusal || answers.length > 0) && <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
+        {(footer || (past > 0 && waiting) || refusal || answers.length > 0) && <div className={cn('border-t border-divider pb-4', framed ? 'px-6.5 pt-5' : 'px-5 pt-3')} data-sheet-footer inert={justOpened || undefined}>
           {footer && <p className="m-0 mb-3 text-sm text-foreground-2" data-sheet-totals>{footer}</p>}
           {past > 0 && waiting && <p className="m-0 mb-3 text-sm text-muted-foreground" data-more-arrived>{moreArrivedText(past)}</p>}
           {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
@@ -211,7 +222,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
             <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
           ) : answers.length > 0 && (
             // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
-            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed}
+            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread || (needsAll && !complete)} tap={tap} kept={!answerable(card)} pressed={pressed}
               onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
           )}
         </div>}

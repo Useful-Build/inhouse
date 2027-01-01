@@ -87,13 +87,13 @@ const MARK: Readonly<Record<Exclude<StepMark, 'number'>, { icon: string; classNa
 }
 const WARNS: ReadonlySet<StepMark> = new Set(['part', 'failed', 'check'])
 
-function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionStep; busy: boolean; onResolve?: Resolve }) {
+function Step({ card, step, busy, whole, onResolve }: { card: ActionCard; step: ActionStep; busy: boolean; whole: boolean; onResolve?: Resolve }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   // Closed until pressed, but for a batch step with items to settle: they are what the card waits for.
   const [pressed, setPressed] = useState<boolean | null>(null)
   const asks = onResolve !== undefined && stepAsks(step)
-  const open = pressed ?? (asks && step.batch !== undefined)
+  const open = pressed ?? (whole || (asks && step.batch !== undefined))
   const own = stepCard(card, step)
   const inputs = inputsOf(own)
   const args = isUnreviewed(own) ? argRows(amountFirst(inputs.card)) : null
@@ -152,12 +152,12 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
   )
 }
 
-/** `onResolve`: none in a settled card's panel, which takes no answer. */
-export function FixSteps({ card, busy = false, className, onResolve }: { card: ActionCard; busy?: boolean; className?: string; onResolve?: Resolve }) {
+/** `onResolve`: none in a card's panel, where no step is settled. `whole`: every step starts opened, so one yes to all of them has everything in view. */
+export function FixSteps({ card, busy = false, whole = false, className, onResolve }: { card: ActionCard; busy?: boolean; whole?: boolean; className?: string; onResolve?: Resolve }) {
   return (
     <div className={className} data-fix-steps>
       <ol className="m-0 list-none p-0" aria-label="Steps">
-        {card.steps!.items.map(s => <Step key={s.id} card={card} step={s} busy={busy} onResolve={onResolve} />)}
+        {card.steps!.items.map(s => <Step key={s.id} card={card} step={s} busy={busy} whole={whole} onResolve={onResolve} />)}
       </ol>
       <p role="status" className="sr-only">{goingLine(card)}</p>
     </div>

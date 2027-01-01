@@ -29,7 +29,7 @@ import { focusBack } from '@/lib/focus-back'
 import { Button, Icon } from '../../ui'
 import {
   answerable, answeredAs, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
-  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, refusalOf, riskLine, settleDelayMs, settling, showsFullList, stepsApprovedToast,
+  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, refusalOf, riskLine, settleDelayMs, settling, showsFullList, stepsApprovedToast, unreadText,
 } from './ask-card'
 import type { Answer, CardButton, Whose } from './ask-card'
 import { hasSettledDetails, whoseCard } from './ask-card'
@@ -57,6 +57,8 @@ import { CHANGE, ChangeSlot, focusChange, NO_CHANGE } from './change-slot'
 import type { ChangeDraft } from './change-slot'
 import { CardLogo } from './card-logo'
 import { CardSkeleton } from './CardSkeleton'
+import { CardFrame, FrameDetails, FRAMED } from './CardFrame'
+import { isRisky } from './frame-rows'
 import { actionRead, lastCard, noteShownAction, notePress, useCardFolds } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
@@ -188,11 +190,12 @@ export function AskPart({ actionId }: { actionId: string }) {
  * the store knows settled never keeps its open look while its own read is still out. `onAnswered` hears the card once an
  * answer given here went through, and then says so itself (no toast, but for the permission Always allow makes): never for "Always allow this tool", whose level is
  * set, or refused, on this card after its use settles. `onRefused`: an answer given here didn't go through.
- * `hints` shows the answers' keys.
+ * `hints` shows the answers' keys. `framed`: on Approvals on a computer, where every card is one height (CardFrame.tsx), and
+ * a risky card that can't show all of what it does is approved in its panel, with every row in view.
  */
-export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, onRefused, hints, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, onRefused, hints, onOpenChat, whose: whoseGiven = null, whoseOf, framed = false, className }: {
   actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onAnswered?: (card: ActionCard, by: CardButton['kind']) => void; onRefused?: () => void; hints?: boolean; onOpenChat?: (chatId: string) => void
-  whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
+  whose?: Whose; whoseOf?: (card: ActionCard) => Whose; framed?: boolean; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
   // The card it starts from (the caller's, or the one this tab read last).
@@ -232,6 +235,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   // Whether a value on the card, or a row or a value in its panel, is still folded behind Show all.
   const [cardFolded, setCardFolded] = useState(false)
   const [sheetFolded, setSheetFolded] = useState(false)
+  // Whether the framed card has anything out of sight.
+  const [hides, setHides] = useState(false)
   // The most items seen on this batch while it waited (its reads, the full list's pages), and how many the answer left
   // for their own card.
   const tipSeen = useRef(first?.batch?.itemCount ?? 0)
@@ -293,7 +298,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       // A first read that failed says so (with Try again), a card drawn from `seen` too: its buttons stay held, as it may
       // be decided already. A card read here stays; gone, it offers nothing more.
       if (e instanceof AgentError && e.code === NOT_FOUND && rev.current !== 0) setGone(true)
-      else if (rev.current === 0 || unreadRef.current) setFailed(refusalOf(e).text)
+      else if (rev.current === 0 || unreadRef.current) setFailed(unreadText(e))
       else console.warn('Inhouse: could not read the action again.', e)
     })
   }, [actionId, take])
@@ -560,11 +565,12 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
     card, opened: sheet, whose, busy, unread, refusal,
     onClose: () => setSheet(null),
     onSawTip: n => { tipSeen.current = Math.max(tipSeen.current, n) },
+    framed, needsAll: framed && isRisky(sheet),
     onAnswer: (b, note) => send(b, sheet, { note }), change, onChange: setChange,
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, { item: n }),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card: priced, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: (b, note) => (note === undefined ? press(b) : send(b, priced, { note })), change, onChange: setChange, buttons, pressStart,
+    card: priced, whose, busy, unread, refusal, onClose: () => setSheet(null), framed, onAnswer: (b, note) => (note === undefined ? press(b) : send(b, priced, { note })), change, onChange: setChange, buttons, pressStart,
   } : null
   const meta = metaOf(card, whose)
   // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
@@ -610,8 +616,17 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   // for a change isn't: it's still wanted.
   const out = phase === 'done' && !gone
   const struck = (card.state === 'denied' && card.changeNote === undefined) || card.state === 'undone'
+  // A yes that would cover something out of sight is given in the panel instead, where every row shows.
+  const viaPanel = framed && hides && isRisky(priced)
+  // A whole fix being worked through keeps its steps, which open and are settled on the card itself.
+  const inFrame = framed && !gone && (!steps || card.state === 'waiting')
   const pressAnswer = (a: Answer, e: MouseEvent<HTMLButtonElement>) => {
     if (a.kind === 'list') { rememberTrigger(e.currentTarget); setSheet(card); return }
+    if (viaPanel && (a.kind === 'level' || (a.kind === 'answer' && a.choice !== 'deny'))) {
+      rememberTrigger(e.currentTarget)
+      setSheet(shownFor(a.key))
+      return
+    }
     if (a.kind === 'change') { setRefusal(null); setChange(c => ({ ...c, open: true })); return }
     press(a)
   }
@@ -621,7 +636,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   return (
     <div role="group" aria-labelledby={titleId} data-action-card={gone ? 'gone' : card.state} data-action-id={card.id}
       data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={(card.state === 'sent' && !card.toolError && !card.partDone) || undefined}
-      className={cn(ACTION_CARD, className)}>
+      className={cn(ACTION_CARD, framed && FRAMED, className)}>
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
         {/* A whole fix's title already names its tools: the marks stand for them here. */}
         {steps ? <StepsLogos steps={steps.items} /> : <CardLogo accountId={card.tool.accountId} />}
@@ -645,7 +660,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
         )}
       </div>
       <h3 id={titleId} ref={headingRef} tabIndex={-1}
-        className={cn('m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere rounded-xs',
+        className={cn('m-0 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere rounded-xs', framed ? 'mt-2.5' : 'mt-3',
           (gone || card.state === 'withdrawn' || card.state === 'expired') && 'text-foreground-3')}>
         <span data-card-strike>{title}</span>
       </h3>
@@ -658,6 +673,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
           <Icon name="event_repeat" size={15} className="flex-none" />{fromRoutineWords(card.routineRun, nowOf())}
         </button>
       )}
+      {inFrame ? <CardFrame card={priced} fit={`${phase}|${hints}|${refusal !== null}|${change.open}`} onMore={batch ? openSheet : openSingle} onHides={setHides} /> : <>
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
       {!gone && <SpendRows card={priced} />}
       {unreviewed && !card.reviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
@@ -712,6 +728,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       )}
       {risk && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
       {waitingLapse && <p className="m-0 mt-2.5 text-sm leading-normal text-warning-text">{card.lapsed}</p>}
+      </>}
       {/* Animated word by word, the words still read as one sentence: inline spans with their spaces, in one live line. */}
       <p aria-live="polite" className={cn('m-0', gone ? 'mt-2 text-approval-row text-foreground-3' : 'grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
         {gone ? GONE_TEXT : (
@@ -742,7 +759,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
                 onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foldRef.current) }} />
             ) : <>
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
-            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hides={singleHidden > 0 ? 'more' : cardFolded && 'all'} hints={hints} busy={busy && phase !== 'going'} unread={unread}
+            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hides={inFrame ? (viaPanel ? 'first' : hides && 'panel') : singleHidden > 0 ? 'more' : cardFolded && 'all'} snug={framed} hints={hints} busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
               onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
             </>}
@@ -753,7 +770,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={inputs.unknown ? { ...priced, lines: inputs.card.lines } : priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>
+          {framed ? <CardSheet {...cardSheetProps}><FrameDetails card={priced}>{steps ? <FixSteps card={card} whole /> : order && <OrderRows order={order} />}</FrameDetails></CardSheet>
+            : <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={inputs.unknown ? { ...priced, lines: inputs.card.lines } : priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>}
         </Suspense>
       )}
     </div>

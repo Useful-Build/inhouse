@@ -4,7 +4,8 @@
 // reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
 // A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options, and a
 // Library delete card (`q.libraryDelete`) LibraryDeleteBody.tsx. A card of several questions asks them one at a time
-// ("Question 2 of 3", Back) and sends every answer together after the last.
+// ("Question 2 of 3", Back) and sends every answer together after the last. On Approvals on a computer (`wide`) it's a card
+// across the page with its answers side by side (QuestionAnswers.tsx), signed with the house mark; a chat and a phone keep the buttons.
 import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -14,16 +15,19 @@ import { holdReload } from '../../release'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { focusBack } from '@/lib/focus-back'
-import { Button, Icon, LogoTile } from '../../ui'
+import { Button, Icon, InhouseMark, LogoTile } from '../../ui'
+import { fmtAskedAgo } from '../../lib/format'
+import { display, nowOf } from '../../state/display'
 import { ConnectBody } from './ConnectBody'
 import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
 import { ACTION_CARD } from '../chat/ask-look'
 import { IN_CHANNEL } from '../chat/in-channel'
+import { pickedMs, QuestionAnswers } from './QuestionAnswers'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
-import type { QuestionReply } from '../../../shared/question-answers'
+import type { QuestionReply, StepReply } from '../../../shared/question-answers'
 
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
@@ -33,8 +37,8 @@ const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
  */
 const answeredByMe = (q: Question): boolean => q.connect === undefined && q.state === 'answered' && q.answeredBy !== null && q.answeredBy === agent.me()?.memberId
 
-/** `onSettled` hears that it needs no answer any more, however that came. `settled`: the page heard that before this card did (it was opened later). `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
-export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRefused, settled = false, held = false, quiet = false }: { question: Question; onSettled?: () => void; onRefused?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
+/** `onSettled` hears that it needs no answer any more, however that came. `settled`: the page heard that before this card did (it was opened later). `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). `wide`: drawn across the page, on Approvals on a computer, with the task's name when the page knows it. */
+export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRefused, settled = false, held = false, quiet = false, wide = false, taskName }: { question: Question; onSettled?: () => void; onRefused?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean; wide?: boolean; taskName?: string }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose.
   const [mine, setMine] = useState(() => answeredByMe(question))
@@ -44,7 +48,12 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   const [error, setError] = useState<{ text: string; retry: QuestionReply | null } | null>(null)
   // A card of several questions: the answers given to the ones before the one asked now.
   const steps = q.steps ?? [{ question: q.question, options: q.options }]
-  const [given, setGiven] = useState<string[]>([])
+  const [given, setGiven] = useState<StepReply[]>([])
+  // The answer just picked, while the wide card shows it chosen, and the own words being typed.
+  const [picked, setPicked] = useState<StepReply | null>(null)
+  const [typed, setTyped] = useState('')
+  const showing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (showing.current) clearTimeout(showing.current) }, [])
   const step = Math.min(given.length, steps.length - 1)
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
@@ -71,7 +80,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   const gone = missing || (settled && busy === null)
   const open = q.state === 'open' && !gone
   // The answers given so far are only in this card until the last one sends them all.
-  const partWay = open && given.length > 0
+  const partWay = open && (given.length > 0 || picked !== null)
   useEffect(() => (partWay ? holdReload() : undefined), [partWay])
   const settledRef = useRef(onSettled)
   useEffect(() => { settledRef.current = onSettled })
@@ -84,11 +93,21 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   }), [question.id, open, mine])
 
   // A step's option: the next question, or with the last one every answer goes.
-  const pickStep = (choice: string) => {
-    if (busy !== null) return
+  const pickStep = (choice: StepReply) => {
+    if (busy !== null || held || picked !== null) return
     setError(null)
-    if (step < steps.length - 1) { setGiven([...given, choice]); return }
-    answer(steps.length === 1 ? choice : { answers: [...given, choice] })
+    if (wide) setPicked(choice)
+    if (step === steps.length - 1) { answer(steps.length === 1 ? choice : { answers: [...given, choice] }); return }
+    const next = () => { setGiven([...given, choice]); setPicked(null); setTyped('') }
+    const ms = wide ? pickedMs() : 0
+    if (ms === 0) next()
+    else showing.current = setTimeout(next, ms)
+  }
+  const goBack = () => {
+    const last = given.at(-1)
+    setError(null)
+    setGiven(given.slice(0, -1))
+    setTyped(typeof last === 'object' ? last.text : '')
   }
 
   const answer = (choice: QuestionReply) => {
@@ -112,10 +131,10 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
         const now = e.current as unknown as Question
         setQ(now)
         setMine(answeredByMe(now))
-      } else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: choice })
+      } else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer may not have reached the task.", retry: choice })
       else if (e instanceof AgentError && e.code === NOT_FOUND) setError({ text: "This question isn't there any more.", retry: null })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
-    }).finally(() => { pressing.current = false; setBusy(null) })
+    }).finally(() => { pressing.current = false; setBusy(null); setPicked(null) })
   }
 
   const outcome = questionOutcome(q, mine) ?? (gone && q.state === 'open' ? GONE_TEXT : null)
@@ -124,13 +143,28 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   // An address card's own words are the agent's reason, shown in its body: its heading says only where the tool is.
   const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)}?` : open ? steps[step]!.question : q.question
   const ofN = open && steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
+  const asks = open && connect === null && libraryDelete === null
   return (
     <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(ACTION_CARD, 'w-full')}>
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground">
         {connect?.kind === 'catalog'
           ? <span aria-hidden="true" className="flex"><LogoTile k={connect.catalogKey} size="meta" /></span>
+          : wide && connect === null && libraryDelete === null ? <InhouseMark size={20} />
           : <span aria-hidden="true" className="flex size-4 flex-none items-center justify-center"><Icon name={connect !== null ? 'link' : libraryDelete !== null ? 'delete' : 'forum'} size={14} /></span>}
-        <span className="min-w-0 flex-1">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</span>
+        {wide ? (
+          <>
+            <span className="flex-none font-medium text-foreground-2">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}</span>
+            {taskName !== undefined && <span className="ml-1 min-w-0 truncate" data-question-task>{taskName}</span>}
+            {ofN !== null && (
+              <span className="ml-1.5 flex flex-none items-center gap-1">
+                <span className="sr-only" data-question-step>{ofN}</span>
+                {steps.map((_, i) => <span key={i} aria-hidden="true" className={cn('h-1 w-4 rounded-full', i <= step ? 'bg-foreground' : 'bg-fill-strong')} />)}
+              </span>
+            )}
+            {asks && step > 0 && <button type="button" disabled={busy !== null || picked !== null} onClick={goBack} className="ml-1.5 flex-none p-0 font-medium text-foreground-3 transition-colors hover:text-foreground">Back</button>}
+            <span className="ml-auto flex-none pl-2.5 text-approval-small tabular-nums" data-card-time>{fmtAskedAgo(q.askedAt, nowOf(), display())}</span>
+          </>
+        ) : <span className="min-w-0 flex-1">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</span>}
         {onOpenChat && q.chatId && (
           <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}
             className="-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 font-medium text-foreground-2 transition-colors hover:bg-answer-tint">
@@ -142,13 +176,16 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
       {open && q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
       {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
-      {open && connect === null && libraryDelete === null && (
+      {asks && wide && (
+        <QuestionAnswers labelledBy={titleId} options={steps[step]!.options} optionsOnly={q.optionsOnly === true} picked={picked} disabled={busy !== null || held} text={typed} onText={setTyped} onPick={pickStep} />
+      )}
+      {asks && !wide && (
         <div className="mt-3 flex flex-wrap gap-2">
           {/* The second click of a double click would land on the next question's option, not read yet. A keyboard press has detail 0. */}
           {steps[step]!.options.map(o => (
             <Button key={o} variant="soft" disabled={busy !== null || held} onClick={e => { if (e.detail < 2) pickStep(o) }} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
           ))}
-          {step > 0 && <Button variant="ghost" disabled={busy !== null} onClick={() => { setError(null); setGiven(given.slice(0, -1)) }} className="h-auto min-h-8 py-1.5">Back</Button>}
+          {step > 0 && <Button variant="ghost" disabled={busy !== null} onClick={goBack} className="h-auto min-h-8 py-1.5">Back</Button>}
         </div>
       )}
       {outcome && <p className="m-0 mt-3 text-sm font-strong text-foreground-2 whitespace-pre-line wrap-anywhere">{outcome}</p>}
