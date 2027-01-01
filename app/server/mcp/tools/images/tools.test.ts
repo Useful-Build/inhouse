@@ -7,8 +7,12 @@
 //    overrides what the call asked for;
 //  - the list offers a model or an option nobody can use, or a brand that chose nothing reads other words than before;
 //  - a refused prompt is offered as one to try again.
+// And `show_images`': an empty list or an unknown word is taken; a refusal reads as a choice made, or doesn't say which picture;
+// the switch for making images holds back a choice among the agent's own pictures.
 import { describe, expect, it } from 'vitest'
 import type { ImageNotMade } from '../../../../shared/contract/images.ts'
+import type { ImagesChosen } from '../../../do/brand-agent/ports.ts'
+import type { ChoiceRefused } from '../../../images/choose.ts'
 import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../../images/make.ts'
 import { dataOf } from '../../server/test-support.ts'
 import type { ImageScope, ToolDeps, ToolScope } from '../../server/tool.ts'
@@ -16,7 +20,7 @@ import { z } from 'zod'
 import { IMAGE_MODEL_KEYS } from '../../../../shared/contract/settings-table.ts'
 import { NO_IMAGE_CHOICES, imageChoices, type ImageChoices } from '../../../../shared/image-models.ts'
 import { INHOUSE_TOOLS, makeImageWords } from '../../registry.ts'
-import { makeImage, makeImageInput, MakeImageInputSchema, removeBackground, RemoveBackgroundInputSchema } from './index.ts'
+import { makeImage, makeImageInput, MakeImageInputSchema, removeBackground, RemoveBackgroundInputSchema, showImages, ShowImagesInputSchema } from './index.ts'
 
 const SCOPE: ToolScope = { memberId: 'm_sam', chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: 1, requestId: 'req-1' }
 const REF = `f_${'A'.repeat(22)}`
@@ -30,7 +34,7 @@ function door(result: ImagesMade | ImagesRefused = { made: [made(1)], failed: []
   const cutScopes: ImageScope[] = []
   const deps = {
     db: {} as D1Database,
-    images: { choices: async () => choices, make: async (scope: ImageScope, ask: ImagesAsk) => (asks.push({ scope, ask }), result), cutOut: async (scope: ImageScope, images: readonly string[]) => (cutScopes.push(scope), cuts.push(images), result) },
+    images: { choices: async () => choices, make: async (scope: ImageScope, ask: ImagesAsk) => (asks.push({ scope, ask }), result), cutOut: async (scope: ImageScope, images: readonly string[]) => (cutScopes.push(scope), cuts.push(images), result), choose: async () => { throw new Error('not asked') } },
   } satisfies ToolDeps
   return {
     asks, cuts, cutScopes, call: (args: Record<string, unknown>) => makeImage.call(MakeImageInputSchema.parse(args), SCOPE, deps),
@@ -207,12 +211,14 @@ describe('what the agent reads', () => {
     const [forFile, own] = [await d.call({ prompt: 'p', count: 2, for_file: true }), await d.call({ prompt: 'p', count: 2, for_file: false })]
     expect(d.asks.map(a => a.scope)).toEqual([{ ...SCOPE, forFile: true }, SCOPE])
     for (const a of d.asks) expect(a.ask).not.toHaveProperty('for_file')
-    expect(forFile.content[0]!.text).toContain("Made 2 pictures with FLUX 3.1. They're saved in the Library, and the chat shows the file you put them in, not the pictures: don't link or list the files, and don't copy them to outputs/. Open them in inputs/ to use in the file.\n- inputs/mug-abc123-1.jpg")
-    expect(own.content[0]!.text).toContain('The person sees them under your answer')
+    expect(forFile.content[0]!.text).toContain("Made 2 pictures with FLUX 3.1. They're kept with this task, and the chat shows the file you put them in, not the pictures: don't link or list the files, and don't copy them to outputs/. Open them in inputs/ to use in the file.\n- inputs/mug-abc123-1.jpg")
+    expect(own.content[0]!.text).toContain("They're saved, and the person sees them under your answer: don't link")
+    expect(own.content[0]!.text).toContain('name the results with show_images once the last one is there')
+    expect(forFile.content[0]!.text).not.toContain('show_images')
     expect(dataOf(forFile)).toEqual(dataOf(own))
     const one = door()
     expect((await one.cut({ images: [REF], for_file: true })).content[0]!.text).toContain("Cut out 1 picture with")
-    expect((await one.cut({ images: [REF], for_file: true })).content[0]!.text).toContain("It's saved in the Library, and the chat shows the file you put it in, not the picture:")
+    expect((await one.cut({ images: [REF], for_file: true })).content[0]!.text).toContain("It's kept with this task, and the chat shows the file you put it in, not the picture:")
     await one.cut({ images: [REF] })
     expect(one.cutScopes).toEqual([{ ...SCOPE, forFile: true }, { ...SCOPE, forFile: true }, SCOPE])
     expect(RemoveBackgroundInputSchema.safeParse({ images: [REF], for_file: 'yes' }).success).toBe(false)
@@ -245,7 +251,7 @@ describe('what the agent reads', () => {
     expect(some.content[0]!.text).toContain('asks for one of them again by that name, it is already here')
     // Made for a file, it is said after those words too: the charge is the same whatever the picture is for.
     const forFile = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p', for_file: true })
-    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already made and in the Library: say so, and make another only if they want a new one.\n- inputs/")
+    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already made: say so, and make another only if they want a new one.\n- inputs/")
     expect((await door().call({ prompt: 'p' })).content[0]!.text).not.toContain('earlier call')
   })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {
@@ -319,5 +325,42 @@ describe('remove_background', () => {
     const d = door({ refused: 'spending_limit' })
     expect((await d.cut({ images: [REF, REF] })).content[0]!.text).toBe("No picture was made: it would pass the brand's monthly spending limit. Fewer may still fit: tell the person, and offer that. An Admin can raise the limit in Settings.")
     expect((await d.cut({ images: [REF] })).content[0]!.text).toBe("No picture was made: it would pass the brand's monthly spending limit. Tell the person. An Admin can raise the limit in Settings.")
+  })
+})
+
+describe('show_images', () => {
+  const choosing = (r: ImagesChosen | ChoiceRefused, choices: ImageChoices | null = NO_IMAGE_CHOICES) => {
+    const asked: { scope: ImageScope; images: readonly string[] }[] = []
+    const none = async () => { throw new Error('not asked') }
+    const deps = { db: {} as D1Database, images: { choices: async () => choices, make: none, cutOut: none, choose: async (scope: ImageScope, images: readonly string[]) => (asked.push({ scope, images }), r) } } satisfies ToolDeps
+    return { asked, call: (args: unknown) => showImages.call(ShowImagesInputSchema.parse(args), SCOPE, deps) }
+  }
+  const result = (i: number) => ({ id: `f_${i}`, name: `final-${i}.png` })
+
+  it('takes file ids and outputs/ paths, in the order given, and says what the person sees', async () => {
+    const d = choosing({ results: [result(2), result(1)], drafts: 3 })
+    const r = await d.call({ images: ['outputs/final-2.png', REF] })
+    expect(d.asked).toEqual([{ scope: SCOPE, images: ['outputs/final-2.png', REF] }])
+    expect(dataOf(r)).toEqual({ results: [{ file_id: 'f_2', name: 'final-2.png' }, { file_id: 'f_1', name: 'final-1.png' }], drafts: 3 })
+    expect(r.content[0]!.text).toMatch(/^The person sees these 2 pictures, in this order, as your results\. The other 3 are kept as drafts they can open\. Any other picture you saved in outputs\/ in this answer shows after them: delete the ones you aren't delivering\. Then write your answer/)
+    expect((await choosing({ results: [result(1)], drafts: 1 }).call({ images: [REF] })).content[0]!.text).toMatch(/^The person sees this picture as your result\. The other one is kept as a draft they can open\./)
+    expect((await choosing({ results: [result(1)], drafts: 0 }).call({ images: [REF] })).content[0]!.text).not.toContain('draft')
+  })
+  it.each([[{}], [{ images: [] }], [{ images: ['inputs/mug.png'] }], [{ images: ['f_1'] }], [{ images: [REF], caption: 'x' }], [{ images: Array(201).fill(REF) }]])('%j is not a call', args => {
+    expect(ShowImagesInputSchema.safeParse(args).success).toBe(false)
+  })
+  it.each<[ChoiceRefused, RegExp]>([
+    [{ refused: 'not_found', images: [REF, 'outputs/a.png'] }, /: "f_A{22}", "outputs\/a\.png" aren't pictures of this answer\. Name only pictures you made or saved in this answer/],
+    [{ refused: 'not_a_picture', images: ['outputs/a.pdf'] }, /: "outputs\/a\.pdf" isn't a picture\. Leave it out/],
+    [{ refused: 'twice', images: [REF] }, /: "f_A{22}" is in the list twice .*Name each picture once/],
+    [{ refused: 'stopped' }, /: the task was stopped\.$/],
+  ])('%j says nothing was chosen, and which picture is the trouble', async (refused, words) => {
+    const r = await choosing(refused).call({ images: [REF] })
+    expect(r).toMatchObject({ isError: true, structuredContent: { error: refused.refused } })
+    expect(r.content[0]!.text).toMatch(/^Nothing was chosen/)
+    expect(r.content[0]!.text).toMatch(words)
+  })
+  it("works with making images turned off: the agent's own pictures are results too", async () => {
+    expect((await choosing({ results: [result(1)], drafts: 0 }, null).call({ images: ['outputs/final-1.png'] })).isError).toBeUndefined()
   })
 })

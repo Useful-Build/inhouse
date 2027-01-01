@@ -56,9 +56,9 @@ async function started(h: Harness, kind = 'test_result'): Promise<{ id: string; 
 }
 
 /** A file the run saved at `path` (a later save at the same path supersedes an earlier one, as the egress does). */
-const savedFile = async (turn: FakeTurn, path: string, replacedAtMs: number | null = null) => {
-  await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms, replaced_at_ms)
-    VALUES (?, ?, 'output', ?, ?, 'text/csv', 1, 'x', 'k', 'saved', ?, 1, ?)`).bind(`f_${crypto.randomUUID()}`, turn.chatId, path, path.split('/').pop()!, turn.turnId, replacedAtMs).run()
+const savedFile = async (turn: FakeTurn, path: string, replacedAtMs: number | null = null, pick: number | null = null) => {
+  await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms, replaced_at_ms, pick)
+    VALUES (?, ?, 'output', ?, ?, 'text/csv', 1, 'x', 'k', 'saved', ?, 1, ?, ?)`).bind(`f_${crypto.randomUUID()}`, turn.chatId, path, path.split('/').pop()!, turn.turnId, replacedAtMs, pick).run()
 }
 /** One send log row of the run's `notification_send` (one per recipient). */
 const sent = async (turn: FakeTurn, sha: string, outcome: 'posted' | 'refused', target = 'm_a') => {
@@ -209,6 +209,20 @@ describe("a team routine's report is ready", () => {
     await h.end(turn, SIX + 5 * MIN, { outcome: 'done', structuredOutput: { found: 2 } })
     expect(await ready()).toEqual([])
     expect(await meta(id)).toEqual({ result_text: 'Found 2 things', summary_text: null, quiet: 0, duration_ms: 5 * MIN })
+  })
+
+  it('its words count the results, not the drafts, and the drafts when it has nothing else', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    for (const [path, pick] of [['outputs/try-1.png', 0], ['outputs/one.png', 1], ['outputs/two.png', 2], ['outputs/notes.csv', null]] as const) await savedFile(turn, path, null, pick)
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done' })
+    expect(await meta(id)).toMatchObject({ summary_text: 'Saved 3 files', quiet: 0 })
+    await fresh()
+    const only = harness()
+    const second = await started(only, 'agent')
+    for (const path of ['outputs/own-1.png', 'outputs/own-2.png']) await savedFile(second.turn, path, null, 0)
+    await only.end(second.turn, SIX + 3 * MIN, { outcome: 'done' })
+    expect(await meta(second.id)).toMatchObject({ summary_text: 'Saved 2 files', quiet: 0 })
   })
 
   it('a run that sent, asked or saved nothing is quiet: its words say so, and it rings no bell', async () => {

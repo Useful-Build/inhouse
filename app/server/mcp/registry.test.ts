@@ -12,7 +12,7 @@ describe('the inhouse tool registry', () => {
       memory_save: ['memory', 'notifications'], memory_update: ['memory', 'notifications'], memory_forget: ['memory', 'notifications'],
       approval_withdraw: ['approvals', 'problems', 'activity'],
       routine_create: ['routines'], routine_update: ['routines', 'meta'], routine_delete: ['routines'], routine_run_now: ['routines'],
-      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'], make_image: ['meta'], remove_background: ['meta'], supply_save: ['activity', 'problems'], purchase_order_close: ['activity', 'problems'],
+      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'], make_image: ['meta'], remove_background: ['meta'], show_images: ['library', 'activity'], supply_save: ['activity', 'problems'], purchase_order_close: ['activity', 'problems'],
     })
     for (const t of INHOUSE_TOOLS.filter(x => x.annotations.readOnlyHint)) expect(t.changes, t.name).toEqual([])
   })

@@ -4,7 +4,7 @@
 // chat's history has each picture with its place and its model, and nothing else of the turn. The turn needs a container
 // (`needsContainer()`); the switch doesn't.
 import { expect, test } from '@playwright/test'
-import { MAKE_IMAGE_DONE, MAKE_IMAGE_SCENARIO } from '../../test/scripted-model/scenarios/images.ts'
+import { MAKE_IMAGE_DONE, MAKE_IMAGE_SCENARIO, SHOW_AGAIN_DONE, SHOW_IMAGES_DONE, SHOW_IMAGES_SCENARIO } from '../../test/scripted-model/scenarios/images.ts'
 import { answerOf, createChat, needsContainer, sendTurn, textOf } from './chat-kit.ts'
 import { actor, call, expectError, putSetting } from './kit.ts'
 
@@ -25,6 +25,29 @@ test('a turn makes two pictures from its own sketch and cuts one out, each saved
   ])
   // The sketch was only for the tool.
   expect(files.filter(f => !f.image)).toEqual([])
+})
+
+test('a turn that names its results has them in its order, one of its own from its work folder, and the Library lists no draft', { tag: '@remote' }, async ({ request }) => {
+  needsContainer()
+  const chat = await createChat(request, dana)
+  const sent = await sendTurn(request, dana, chat, `scenario:${SHOW_IMAGES_SCENARIO} make a picture of the mug`)
+  expect([200, 201, 202], sent.text).toContain(sent.status)
+  expect(textOf(await answerOf(request, dana, chat, sent.json.turnId as string))).toBe(SHOW_IMAGES_DONE)
+  const files = (await call(request, dana, 'GET', `/api/chats/${chat}`)).json.files as { fileId: string; name: string; pick?: number; pixels?: object; image?: object }[]
+  // The sketch is saved once, by the choice.
+  expect(files).toHaveLength(3)
+  const [draft, made, sketch] = [0, 1, 2].map(pick => files.find(f => f.pick === pick)!)
+  expect(made!.image).toBeDefined()
+  expect(sketch).toMatchObject({ name: 'sketch.png', pixels: { width: 256, height: 256 } })
+
+  // The next answer finds the sketch back in its work folder: it's refused, and the first answer keeps it.
+  const next = await sendTurn(request, dana, chat, `scenario:${SHOW_IMAGES_SCENARIO} show me the sketch again`)
+  expect([200, 201, 202], next.text).toContain(next.status)
+  expect(textOf(await answerOf(request, dana, chat, next.json.turnId as string))).toBe(SHOW_AGAIN_DONE)
+  expect((await call(request, dana, 'GET', `/api/chats/${chat}`)).json.files).toEqual(files)
+  const listed = ((await call(request, dana, 'GET', '/api/library')).json.items as { id: string }[]).map(f => f.id)
+  expect(listed).toEqual(expect.arrayContaining([made!.fileId, sketch!.fileId]))
+  expect(listed).not.toContain(draft!.fileId)
 })
 
 test("an Admin turns making images off and on; a Member can't, and changes nothing", async ({ request }) => {

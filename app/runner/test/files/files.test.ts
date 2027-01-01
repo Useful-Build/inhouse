@@ -123,7 +123,15 @@ function files(c: FileCaps = caps(), preview?: Preview | null) {
   return { f: createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: c, log: (e) => logs.push(e), ...(preview === undefined ? {} : { preview }) }), logs }
 }
 
-const lendOf = (f: Files) => createLend({ fetch: (url, init) => egress.fetch(url, init), proxyUrl: PROXY_URL, cwd, log: () => undefined, files: () => f })
+/** Lends as an image tool's call does: what was sent is a working file. */
+const lendOf = (f: Files) => {
+  const lend = createLend({ fetch: (url, init) => egress.fetch(url, init), proxyUrl: PROXY_URL, cwd, log: () => undefined, files: () => f, before: () => new Map() })
+  return async (path: string) => {
+    const sent = await lend.send(path)
+    if (sent === 'sent') lend.leaveOut(path)
+    return sent
+  }
+}
 
 async function saveAll(c: FileCaps = caps(), before = new Map<string, string>()) {
   const events: RunEventBody[] = []

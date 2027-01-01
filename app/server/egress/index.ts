@@ -11,6 +11,7 @@ import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { libraryStore } from '../files/store.ts'
 import { makeImages, removeBackgrounds, type ImageDeps } from '../images/make.ts'
+import { chooseImages } from '../images/choose.ts'
 import { noteImageRefusal } from '../images/refusal.ts'
 import { imagesOn } from '../../shared/contract/settings-table.ts'
 import { imageChoices, type ImageChoices } from '../../shared/image-models.ts'
@@ -468,6 +469,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
         ctx.waitUntil(work.then(() => undefined, () => undefined))
         return work
       },
+      choose: (scope, images) => chooseImages(scope, images, { log: mediaDeps.log, files: fileStore({ db: env.DB, bucket: env.FILES }), rpc }),
     } }),
     // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds

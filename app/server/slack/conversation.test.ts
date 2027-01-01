@@ -500,6 +500,34 @@ describe('the end of a turn (failure 6)', () => {
     expect([...w.slack.files.values()]).toMatchObject([{ name: 'stock.csv', sharedIn: { channel: CH, thread_ts: ts } }])
   })
 
+  it('its chosen pictures come first, in the order chosen, and no draft or deleted one comes, whatever is left', async () => {
+    const shared = () => [...w.slack.files.values()].filter(f => f.sharedIn).map(f => f.name)
+    const saved = async (chatId: string, rows: [name: string, pick: number | null][]) => {
+      for (const [i, [name, pick]] of rows.entries()) {
+        const id = `f_${i}x${chatId.slice(-20)}`, key = `files/${chatId}/${id}`
+        await env.FILES.put(key, 'x')
+        await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms, pick) VALUES (?, ?, 'output', ?, ?, 'image/png', 1, 'x', ?, 'saved', ?, ?, ?)").bind(id, chatId, `outputs/${name}`, name, key, turnOf(chatId), i, pick).run()
+        if (name.startsWith('del')) await db.prepare("INSERT INTO library_marks (source, file_id, rev, deleted_at_ms, deleted_by) VALUES ('chat', ?, 1, 1, ?)").bind(id, ada).run()
+      }
+    }
+    const first = await ask()
+    await saved(first.chatId, [['try-1.png', 0], ['notes.csv', null], ['two.png', 2], ['deleted.png', 3], ['one.png', 1], ['try-2.png', 0]])
+    await ends(first.chatId, { texts: ['Here.'] })
+    expect(shared()).toEqual(['one.png', 'two.png', 'notes.csv'])
+
+    // Nothing but drafts: the answer saved no file to put them in, so they are what it has.
+    const second = await ask()
+    await saved(second.chatId, [['own-1.png', 0], ['own-2.png', 0]])
+    await ends(second.chatId, { texts: ['Here.'] })
+    expect(shared().slice(3)).toEqual(['own-1.png', 'own-2.png'])
+
+    // A deleted result is still the answer's: no draft takes its place.
+    const third = await ask()
+    await saved(third.chatId, [['gone-1.png', 0], ['del-1.png', 1]])
+    await ends(third.chatId, { texts: ['Here.'] })
+    expect(shared()).toHaveLength(5)
+  })
+
   it('a file whose answer was lost is not sent again once the thread already has it', async () => {
     const { chatId } = await ask()
     await env.FILES.put('files/slack-lost', 'sku,units\nTEE-1,4\n')

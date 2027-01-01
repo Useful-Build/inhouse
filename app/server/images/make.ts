@@ -398,7 +398,7 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   })
   const today = dayFrom(nowMs)
   const slots = places.map(p => ({ ...p, chatId: run.chatId, turnId: run.turnId, nowMs, bytes: work.large ? LARGE_IMAGE_HOLD_BYTES : IMAGE_HOLD_BYTES }))
-  if (!(await d.files.reserveImages(slots, { model: work.model, call: callId }, { perTurn: FILE_CAPS.maxFilesPerTurn, answerBytes: FILE_CAPS.maxAnswerBytes, perDay: d.choices.perDay, dayFrom: today }))) {
+  if (!(await d.files.reserveImages(slots, { model: work.model, call: callId, draft: run.forFile === true }, { perTurn: FILE_CAPS.maxFilesPerTurn, answerBytes: FILE_CAPS.maxAnswerBytes, perDay: d.choices.perDay, dayFrom: today }))) {
     const { perDay } = d.choices
     const left = Math.max(0, perDay - await d.files.imagesMadeSince(today))
     return left < places.length ? { refused: 'day_limit', perDay, left } : { refused: 'answer_full' }

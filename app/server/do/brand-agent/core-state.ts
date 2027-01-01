@@ -114,7 +114,7 @@ export abstract class AgentCoreState {
   setJobs(d: JobDeps | null): void { this.jobs.setDeps(d) }
 
   /** A turn takes model calls while it runs on a runner, unfenced and not interrupted (8.2). */
-  private admitsCalls(turnId: string): boolean {
+  protected admitsCalls(turnId: string): boolean {
     const t = this.turn(turnId)
     if (!t || t.fenced === 1 || t.interrupt_asked === 1) return false
     // Admitted and pushing before the placement's answer came back is running too (obligation 6).

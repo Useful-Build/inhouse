@@ -129,7 +129,7 @@ export const CANNED: Record<string, Canned> = {
 }
 
 const MUG = 'f_AAAAAAAAAAAAAAAAAAAAAA'
-const MADE = 'Made 1 picture with FLUX 3.1. The person sees it under your answer, and it is saved in the Library.'
+const MADE = "Made 1 picture with FLUX 3.1. It's saved, and the person sees it under your answer."
 const IMAGES_SKILL: NonNullable<CannedChat['calls']>[number] = ['Skill', { skill: 'inhouse:images' }, 'Loaded.']
 Object.assign(CANNED, {
   I01: one('Here is the hero: the mug on linen in morning light.', IMAGES_SKILL, ['make_image', { prompt: 'A stoneware mug on a linen cloth, soft morning light', model: 'black-forest-labs/flux-3.1-image', aspect: '16:9' }, MADE]),
@@ -142,6 +142,9 @@ Object.assign(CANNED, {
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),
   I10: one("I can't make pictures of real people. I can make one of a hand holding the Moss mug instead."),
+  I13: one('Both are square, the mug in soft side light. I kept the tries where the glaze looked truest.', IMAGES_SKILL,
+    ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', count: 2 }, MADE], ['make_image', { prompt: 'The same moss green mug on a wooden shelf', count: 2 }, MADE],
+    ['show_images', { images: ['f_BBBBBBBBBBBBBBBBBBBBBB', 'f_CCCCCCCCCCCCCCCCCCCCCC'] }, 'The person sees these 2 pictures, in this order, as your results. The other 2 are kept as drafts they can open.']),
   I12: one("Here is the leaf logo as an SVG. I haven't seen it drawn.", IMAGES_SKILL, ['make_image', { prompt: 'A simple leaf logo, one flat shape', model: 'recraft/recraft-v4.1-vector' }, 'Made 1 picture with Recraft V4.1 Vector.']),
   I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with FLUX instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
     IMAGES_SKILL, ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', model: 'google/nano-banana-3', resolution: '4K', count: 10 }, "No picture was made: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings."]),

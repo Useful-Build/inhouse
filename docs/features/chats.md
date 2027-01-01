@@ -611,7 +611,7 @@ Chat: what the agent made (S-50, S-51)
             only): H.264 playback in real browsers is live QA's
 
 Chat: pictures the agent makes
-  Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
+  Path:     an answer that uses the built-in `make_image`, `remove_background` or `show_images` tool; the demo: "Make four Riviera prints"
             (the third fails), "Make ten Riviera prints" and "Make two Riviera prints and put them on a page" (the
             pictures are material for the page, so the chat draws none of them)
   Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-light]` while it's covered,
@@ -623,7 +623,7 @@ Chat: pictures the agent makes
             `for_file`) get no place, no light and no count, and aren't drawn under the answer: the status line says the
             plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
             file", the file's card is the result (or the picture the agent put them together into), and the pictures
-            are in the Library like any other. One of them that fails leaves no tile and no Retry while the file may
+            are drafts from the start: kept with the task, and not in the Library's list. One of them that fails leaves no tile and no Retry while the file may
             still come and once it's saved: the agent is told which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
             an Admin's link to Settings. If such an answer ends without saving a file that isn't one of those pictures
             (the agent changed its mind, or the file failed), the pictures are drawn under it after all, still, with
@@ -631,6 +631,18 @@ Chat: pictures the agent makes
             or has gone on to its next turn, because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
             tools' words and in the images, PDF, slides, Word and visual design skills. A call that doesn't say what
             its pictures are for is drawn as the answer's own, as follows.
+            An answer that made more pictures than it delivers ends with `show_images`: the agent names its results, in
+            order ("Choosing your images", then "Chose your images"), and every other picture an image tool made in that answer is a
+            draft. A picture its own code saved in its folder and it didn't name is no draft: it shows after the results, in the chat,
+            the Library and Slack, so the agent is told to delete the working copies it isn't delivering. The choice reaches an open chat as one change, once every picture it names is saved (one the agent made in its own
+            folder is saved by the choice, and not again at the end), and a reload reads the same. The results are in the Library and the drafts
+            aren't; the agent can still work on a draft in a later answer, and whoever could open the file still can. Naming
+            them again replaces the first choice. A result the agent changes afterwards keeps its place with the new picture, and
+            the old one is a draft. A picture that comes after the choice shows after the results too. Only this answer's pictures can be named: one that came back
+            unchanged from an earlier answer is refused before it's sent, and the earlier answer keeps it. A Stop, or a message sent
+            to go now, that comes before the choice is stored leaves nothing of it. With no choice (it was forgotten, the answer was stopped or it failed first) every picture
+            counts as a result; so do the drafts of an answer that has nothing else, in the chat, in Slack and in a routine's count. A result deleted from the Library is still the answer's, so no draft takes its place.
+            A Slack thread gets the results first, in the agent's order, and no draft or deleted file.
             As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
             images"), at the shape asked for; window light covers each place: sun (moonlight in the dark theme) through
             the two windows of the Inhouse mark onto a wall, past an olive branch moving in one breeze across the grid. Once a
@@ -698,10 +710,13 @@ Chat: pictures the agent makes
             earlier one, while one still missing stays), src/screens/chat/status.test.ts (the image step's line ends with its
             pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
-            words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
-            reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, what the agent
+            reads back, and each refusal of a choice), server/images/choose.test.ts (the choice: what the Library gains, a second one, a picture changed
+            after it, another answer's picture refused, a deleted result still one),
+            server/images/choose-restored.test.ts (the choice after a backup and a restore), server/images/own-files.test.ts (a draft worked on in a later answer), server/slack/conversation.test.ts (what a thread
+            gets), runner/test/run/session.test.ts (a chosen picture sent before the call and saved once, an earlier answer's refused), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/do/brand-agent/pictures-live.test.ts (the server's own events, one by one, in the browser's reducer: each
-            picture in its place, and none of those made for a file), e2e/motion/pictures.real.spec.ts (every frame of two
+            picture in its place, none of those made for a file, the choice as one change, and none of it after a Stop), e2e/motion/pictures.real.spec.ts (every frame of two
             pictures arriving on the test build; by hand and nightly, not in a PR's run),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/vector.test.ts (an SVG cleaned, its shape and price, which are kept), server/images/owed.test.ts (a picture
@@ -709,11 +724,15 @@ Chat: pictures the agent makes
             name it first had; when it is given up; a vector model's SVG the same way, cleaned, and one that can't be made safe never kept),
             server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     Edit on a saved picture (one no image tool made) and its absence in a Slack task are unit-tested only, with
+  Gaps:     a Stop in the moment the choice is being written finds it made: it's whole, and shown. Two choices at the same moment
+            can reach an open chat in the other order than they were stored, until a reload. Once every result of an answer was deleted
+            and its 30 days are over, its drafts are all it has and show as its results. The pictures of an answer with
+            nothing but drafts made for a file show in the chat but not in the Library. Whether the agent names its results when it should is known only from the paid
+            eval (evals/images I13, not run yet). Edit on a saved picture (one no image tool made) and its absence in a Slack task are unit-tested only, with
             no browser spec. Whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
-            file too, that picture is only in the Library. A picture made for a file in one answer and used in a
+            file too, that picture is a draft, behind the row under the file's card. A picture made for a file in one answer and used in a
             later one is the first answer's own picture: so too when the agent asks a question between the pictures
             and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one

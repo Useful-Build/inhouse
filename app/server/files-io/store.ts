@@ -15,6 +15,7 @@ import type { Stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from './bytes.ts'
 import type { FileRefusal } from './bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES } from './caps.ts'
+import type { PixelSize } from '../images/size.ts'
 
 interface Row {
   id: string
@@ -40,6 +41,7 @@ interface Row {
   ai_n: number | null
   width: number | null
   height: number | null
+  pick: number | null
 }
 
 /** A saved file with where its bytes are and when it was made. */
@@ -65,15 +67,28 @@ const imageOf = (r: Pick<Row, 'ai_model' | 'ai_call' | 'ai_n' | 'width' | 'heigh
   r.ai_model === null || r.ai_call === null || r.ai_n === null ? {}
     : { image: { call: r.ai_call, n: r.ai_n, model: imageModelName(r.ai_model) ?? r.ai_model, ...(r.width === null || r.height === null ? {} : { width: r.width, height: r.height }) } }
 
+/** Any other picture's size, kept when the agent chose it as a result. */
+const pixelsOf = (r: Pick<Row, 'ai_model' | 'width' | 'height'>): { pixels?: PixelSize } =>
+  r.ai_model !== null || r.width === null || r.height === null ? {} : { pixels: { width: r.width, height: r.height } }
+
+/** What the agent chose of it: a result's place, or 0 for a draft. */
+const pickOf = (r: Pick<Row, 'pick'>): { pick?: number } => (r.pick === null ? {} : { pick: r.pick })
+
+/**
+ * The `chat_files` row is one of its answer's results: not a draft, or the answer has nothing but drafts. One that was
+ * deleted or replaced still counts as the answer's, so a draft never takes its place.
+ */
+export const IS_RESULT = `(chat_files.pick IS NOT 0 OR NOT EXISTS (SELECT 1 FROM chat_files r WHERE r.turn_id = chat_files.turn_id AND r.kind = 'output' AND r.state = 'saved' AND r.pick IS NOT 0))`
+
 const file = (r: Row): StoredFile => ({
   id: r.id, chatId: r.chat_id, kind: r.kind, path: r.path, name: r.name, contentType: r.content_type, bytes: r.bytes, sha256: r.sha256,
-  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r), ...partsOf(r), ...imageOf(r),
+  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r), ...partsOf(r), ...imageOf(r), ...pixelsOf(r), ...pickOf(r),
   preview: r.preview_key !== null && r.preview_bytes !== null && r.preview_pages !== null && r.preview_pages > 0
     ? { r2Key: r.preview_key, bytes: r.preview_bytes, pages: r.preview_pages } : null,
 })
 
 /** The `chat_files` row is in the Library's trash: a person deleted it, and nobody has restored it. */
-const IN_TRASH = "EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = chat_files.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL)"
+export const IN_TRASH = "EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = chat_files.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL)"
 
 /**
  * The saved outputs of the turns `turns` selects (an SQL subquery and its parameters: a history page's turns, so it runs
@@ -89,7 +104,7 @@ export const savedOfTurnsStmt = (chatId: string, turns: Stmt): Stmt => stmt(
 /** A `savedOfTurnsStmt` row: `turn_id IN (...)`, so never null. */
 export type TurnFileRow = Row & { turn_id: string; in_trash: 0 | 1 }
 export const turnFileOf = (r: TurnFileRow): TurnFile =>
-  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r), ...imageOf(r), ...(r.in_trash === 1 ? { deleted: true } : {}) })
+  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r), ...imageOf(r), ...pixelsOf(r), ...pickOf(r), ...(r.in_trash === 1 ? { deleted: true } : {}) })
 
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
@@ -120,6 +135,42 @@ export interface OutputSlot {
   /** Only while nothing holds `path` yet (`outputAt` with this `since`), so two calls saving one file at once can't both. */
   onceSince?: number
 }
+
+/** The statements of `confirm`, for a batch that holds one. */
+function confirmStmts(chatId: string, turnId: string, path: string, sha256: string, nowMs: number, parts?: number): Stmt[] {
+  const match = `SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'pending'`
+  const savedSame = `SELECT 1 FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL`
+  const same = [chatId, turnId, path, sha256] as const
+  const chosen = "chat_id = ? AND turn_id = ? AND path = ? AND sha256 <> ? AND state = 'saved' AND replaced_at_ms IS NULL AND pick > 0"
+  return [
+    stmt(
+      `UPDATE chat_files SET pick = (SELECT pick FROM chat_files WHERE ${chosen}) WHERE id = (${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1) AND EXISTS (SELECT 1 FROM chat_files WHERE ${chosen})`,
+      ...same, ...same, ...same,
+    ),
+    stmt(`UPDATE chat_files SET pick = 0 WHERE ${chosen} AND EXISTS (${match})`, ...same, ...same),
+    // The older current row of the path is superseded, unless it already is this turn's file with this hash.
+    stmt(
+      `UPDATE chat_files SET replaced_at_ms = ? WHERE chat_id = ? AND path = ? AND state = 'saved' AND replaced_at_ms IS NULL
+       AND NOT (turn_id IS ? AND sha256 = ?) AND EXISTS (${match})`,
+      nowMs, chatId, path, turnId, sha256, ...same,
+    ),
+    // The newest matching pending row is saved, unless this file is saved already.
+    stmt(
+      `UPDATE chat_files SET state = 'saved', parts = ? WHERE id = (${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1) AND NOT EXISTS (${savedSame})`,
+      parts ?? null, ...same, ...same,
+    ),
+    // Any other pending copy of the same file (a retried PUT) is dropped: its slot comes free.
+    stmt(`DELETE FROM chat_files WHERE id IN (${match}) AND EXISTS (${savedSame})`, ...same, ...same),
+  ]
+}
+
+/** A file of a turn by its path and hash, as the runner's save names it. `size`: a picture's own, where its row has none yet. */
+export interface ChosenFile { path: string; sha256: string; size: PixelSize | null }
+
+const chosenStmt = (chatId: string, turnId: string): Stmt =>
+  stmt("SELECT * FROM chat_files WHERE chat_id = ? AND turn_id = ? AND kind = 'output' AND state = 'saved' AND pick IS NOT NULL ORDER BY pick, created_at_ms, id", chatId, turnId)
+const choiceOf = (rows: readonly Row[]): { results: StoredFile[]; drafts: string[] } =>
+  ({ results: rows.filter(r => r.pick !== 0).map(file), drafts: rows.filter(r => r.pick === 0).map(r => r.id) })
 
 export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'> }) {
   return {
@@ -177,16 +228,17 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * Takes places for pictures a model is about to make, all of them or none, in one conditional insert before any is
      * paid for: within the turn's `maxPerTurn` files and `maxAnswerBytes` (each at its slot's `bytes`), and the brand's
      * `maxPerDay` pictures made since `dayFrom`. The rows are `reserveOutput`'s, marked with the model and the call that make them and each one's place in it.
+     * `draft`: they're material for a file of the answer, so none is a result unless the agent chooses it.
      */
-    async reserveImages(slots: readonly OutputSlot[], by: { model: string; call: string }, most: { perTurn: number; answerBytes: number; perDay: number; dayFrom: number }): Promise<boolean> {
+    async reserveImages(slots: readonly OutputSlot[], by: { model: string; call: string; draft?: boolean }, most: { perTurn: number; answerBytes: number; perDay: number; dayFrom: number }): Promise<boolean> {
       const { chatId, turnId, nowMs } = slots[0]!
       const bytes = slots.reduce((sum, s) => sum + (s.bytes ?? 0), 0)
       const [r] = await runBatch(db, [stmt(
-        `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, ai_model, ai_call, ai_n)
-         SELECT value ->> 'id', ?, 'output', value ->> 'path', value ->> 'name', '', value ->> 'bytes', '', value ->> 'r2Key', 'pending', ?, NULL, ?, ?, ?, key + 1
+        `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, ai_model, ai_call, ai_n, pick)
+         SELECT value ->> 'id', ?, 'output', value ->> 'path', value ->> 'name', '', value ->> 'bytes', '', value ->> 'r2Key', 'pending', ?, NULL, ?, ?, ?, key + 1, ?
          FROM json_each(?)
          WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') + ? <= ? AND ${ANSWER_BYTES} + ? <= ? AND ${AI_MADE} + ? <= ?`,
-        chatId, turnId, nowMs, by.model, by.call, JSON.stringify(slots.map(s => ({ id: s.id, path: s.path, name: s.name, bytes: s.bytes ?? 0, r2Key: s.r2Key }))),
+        chatId, turnId, nowMs, by.model, by.call, by.draft === true ? 0 : null, JSON.stringify(slots.map(s => ({ id: s.id, path: s.path, name: s.name, bytes: s.bytes ?? 0, r2Key: s.r2Key }))),
         turnId, slots.length, most.perTurn, turnId, bytes, most.answerBytes, most.dayFrom, slots.length, most.perDay,
       )])
       return (r?.meta.changes ?? 0) === slots.length
@@ -315,30 +367,14 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * in one batch (8.5). Idempotent: a repeat, or a retry after a lost reply, answers the same saved row. A retried PUT
      * leaves a duplicate pending row with the same path and hash: the batch drops it (freeing its slot) whether it comes
      * before or after the first confirm, and the turn keeps one saved row for that file. Null when no output of the turn
-     * has that path and hash.
+     * has that path and hash. A file the agent changed after it chose it as a result is saved again: the new one takes
+     * the old one's place, and the old one is a draft.
      */
     async confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number, parts?: number): Promise<StoredFile | null> {
-      const match = `SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'pending'`
-      const savedSame = `SELECT 1 FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL`
-      const same = [chatId, turnId, path, sha256] as const
-      await runBatch(db, [
-        // The older current row of the path is superseded, unless it already is this turn's file with this hash.
-        stmt(
-          `UPDATE chat_files SET replaced_at_ms = ? WHERE chat_id = ? AND path = ? AND state = 'saved' AND replaced_at_ms IS NULL
-           AND NOT (turn_id IS ? AND sha256 = ?) AND EXISTS (${match})`,
-          nowMs, chatId, path, turnId, sha256, ...same,
-        ),
-        // The newest matching pending row is saved, unless this file is saved already.
-        stmt(
-          `UPDATE chat_files SET state = 'saved', parts = ? WHERE id = (${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1) AND NOT EXISTS (${savedSame})`,
-          parts ?? null, ...same, ...same,
-        ),
-        // Any other pending copy of the same file (a retried PUT) is dropped: its slot comes free.
-        stmt(`DELETE FROM chat_files WHERE id IN (${match}) AND EXISTS (${savedSame})`, ...same, ...same),
-      ])
+      await runBatch(db, confirmStmts(chatId, turnId, path, sha256, nowMs, parts))
       const row = await first<Row>(db, stmt(
         "SELECT * FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'saved' ORDER BY created_at_ms DESC, id DESC LIMIT 1",
-        ...same,
+        chatId, turnId, path, sha256,
       ))
       return row ? file(row) : null
     },
@@ -358,7 +394,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
         id, chat_id: f.chatId, kind: 'input', path: `inputs/${id}-${f.name}`, name: f.name, content_type: s.contentType,
         bytes: s.bytes, sha256: s.sha256, r2_key: r2Key, state: 'saved', turn_id: null,
         created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null, preview_key: null, preview_bytes: null, preview_pages: null, parts: null,
-        ai_model: null, ai_call: null, ai_n: null, width: null, height: null,
+        ai_model: null, ai_call: null, ai_n: null, width: null, height: null, pick: null,
       }
       await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
@@ -407,6 +443,42 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     async turnFileAt(chatId: string, turnId: string, path: string): Promise<StoredFile | null> {
       const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND kind = 'output' AND sha256 <> '' ORDER BY created_at_ms DESC, id DESC LIMIT 1", chatId, turnId, path))
       return row ? file(row) : null
+    },
+
+    /** This turn's own file by id, as `turnFileAt` by path. Null for any file that isn't this turn's, or that a newer one of its path replaced. */
+    async turnFileById(chatId: string, turnId: string, id: string): Promise<StoredFile | null> {
+      const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE id = ? AND chat_id = ? AND turn_id = ? AND kind = 'output' AND sha256 <> '' AND replaced_at_ms IS NULL", id, chatId, turnId))
+      return row ? file(row) : null
+    },
+
+    /**
+     * Makes these files of the turn its results, in this order, and its other made pictures drafts, with whatever an earlier
+     * choice named. One batch saves those still pending (`confirm`) and marks them all, so it's the whole choice or nothing,
+     * and a later one replaces it. A file the agent saved itself and never chose stays unchosen. Throws when one of them is
+     * gone: then none is marked. Answers the choice as `chosenOf` reads it.
+     */
+    async choose(chatId: string, turnId: string, results: readonly ChosenFile[], nowMs: number): Promise<{ results: StoredFile[]; drafts: string[] }> {
+      const listed = JSON.stringify(results.map(r => ({ path: r.path, sha256: r.sha256, ...r.size })))
+      const same = "value ->> 'path' = chat_files.path AND value ->> 'sha256' = chat_files.sha256 AND chat_files.replaced_at_ms IS NULL"
+      const mine = (what: string) => `(SELECT ${what} FROM json_each(?) WHERE ${same})`
+      const saved = "chat_id = ? AND turn_id = ? AND kind = 'output' AND state = 'saved'"
+      const out = await runBatch(db, [
+        ...results.flatMap(r => confirmStmts(chatId, turnId, r.path, r.sha256, nowMs)),
+        stmt(
+          `UPDATE chat_files SET pick = COALESCE(${mine('key + 1')}, 0), width = COALESCE(width, ${mine("value ->> 'width'")}), height = COALESCE(height, ${mine("value ->> 'height'")})
+           WHERE ${saved} AND (ai_model IS NOT NULL OR pick IS NOT NULL OR EXISTS ${mine('1')})
+           AND (SELECT COUNT(*) FROM json_each(?) JOIN chat_files ON ${same} WHERE ${saved}) = ?`,
+          listed, listed, listed, chatId, turnId, listed, listed, chatId, turnId, results.length,
+        ),
+        chosenStmt(chatId, turnId),
+      ])
+      if (out.at(-2)!.meta.changes === 0) throw new Error('a chosen file is gone')
+      return choiceOf(out.at(-1)!.results as unknown as Row[])
+    },
+
+    /** The turn's choice as it stands: its results in order, and the ids of its drafts. */
+    async chosenOf(chatId: string, turnId: string): Promise<{ results: StoredFile[]; drafts: string[] }> {
+      return choiceOf(await all<Row>(db, chosenStmt(chatId, turnId)))
     },
 
     /** A saved file by id, with its chat's owner, or null (pending, unknown, or its chat deleted). */

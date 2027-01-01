@@ -20,7 +20,7 @@
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
-import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
+import { createFiles, errnoOf, snapshotOutputs, type Snapshot } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
 import { RootMessage, capSdkMessage, monotonicMs, type CliTools, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
@@ -474,8 +474,9 @@ export async function runSession(deps: {
   let turn = new TurnToolUses()
   const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: runMsg?.previews === true ? deps.preview ?? null : null })
   let files = filesFor(setupFrom)
+  let before: Snapshot = new Map() // `outputs/` as the run found it, its chat's files back in it: what tells a new or changed file.
   // A `library_get` mid-run brings its copy's path in through the run's own restore step, and an image tool its images.
-  const hooks = fileHooks({ ...deps.io, cwd: deps.cwd, log, files: () => files, stop: stopCut.signal })
+  const hooks = fileHooks({ ...deps.io, cwd: deps.cwd, log, files: () => files, before: () => before, stop: stopCut.signal })
   let options: Options
   try {
     const base = baseOptions(setupFrom, deps.cwd, cliEnv(deps.env), abort, store.store, hooks)
@@ -531,7 +532,6 @@ export async function runSession(deps: {
     }
     if (ended) return
     if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
-    let before: Awaited<ReturnType<typeof snapshotOutputs>>
     try {
       before = await snapshotOutputs(deps.cwd, log)
     } catch (e) {

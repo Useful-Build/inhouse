@@ -3,6 +3,7 @@
 // slot's chat is its own, across every turn a question resumed), but the notices, which the send log keys by run: those
 // of the run the slot started and the run it ended on. A run that resumed after two or more questions may undercount
 // its notices; a quiet run asked none, so it is one run and its count is exact. A quiet run rings no bell.
+import { IS_RESULT } from '../files-io/store.ts'
 import { toolErrorOf, wentUnasked } from '../outbox/card.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 
@@ -20,7 +21,7 @@ export interface RunFacts {
   unfinished: number
   /** Questions it asked (`question_ask`). */
   questions: number
-  /** Files it saved for people (its turns' saved outputs, one per path however often it rewrote one). */
+  /** Files it saved for people (its turns' saved outputs, one per path however often it rewrote one), less an answer's drafts. */
   files: number
 }
 
@@ -34,7 +35,7 @@ export async function runFacts(db: D1Database, chatId: string, runIds: readonly 
         (SELECT COUNT(DISTINCT n.turn_id || '|' || n.notice_sha256) FROM notify_sends n
           WHERE n.source = 'agent' AND n.outcome = 'posted' AND n.run_id IN (SELECT value FROM json_each(?))) AS notices,
         (SELECT COUNT(*) FROM questions WHERE chat_id = ?) AS questions,
-        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL) AS files,
+        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL AND ${IS_RESULT}) AS files,
         (SELECT COUNT(*) FROM outbox_actions WHERE id IN (SELECT value FROM json_each(?)) AND chat_id <> ? AND origin = 'routine'
           AND state = 'waiting' AND expires_at_ms > ?) AS waiting`,
   ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(askedActions), chatId, nowMs)

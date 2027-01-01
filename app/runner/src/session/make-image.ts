@@ -1,7 +1,10 @@
-// The runner's half of the image tools (`make_image`, `remove_background`), whose models run on the server.
+// The runner's half of the image tools (`make_image`, `remove_background`), whose models run on the server, and of
+// `show_images`, the agent's choice of its answer's results.
 //
-// Before a call: a picture the agent just wrote (a mask, a crop) is only on this disk until the run ends, so the ones the
-// call names by their `outputs/` path are sent first, through the files route every save takes (files/lend.ts).
+// Before a call: a picture the agent just wrote (a mask, a crop, a finished one) is only on this disk until the run ends, so
+// the ones the call names by their `outputs/` path are sent first, through the files route every save takes (files/lend.ts).
+// For a model it's a working file, so the run's end leaves it out. A chosen one is a result: it's left out only once the
+// server says it saved it, so a choice that was refused or lost never costs the person the file.
 //
 // After it: the images the call made are in `inputs/` before the model reads the tool's answer, as a `library_get` file is, so a
 // deck, a PDF or a page can use one in the same answer. The Worker saved each to the chat's `outputs/`; here it's copied to
@@ -14,7 +17,9 @@ import { LIBRARY_GET_HOOK_TIMEOUT_S, libraryGetHook, readAnswer, type BringInOut
 
 export const MAKE_IMAGE_TOOL = `mcp__${INHOUSE_MCP_SERVER}__make_image`
 export const REMOVE_BACKGROUND_TOOL = `mcp__${INHOUSE_MCP_SERVER}__remove_background`
+export const SHOW_IMAGES_TOOL = `mcp__${INHOUSE_MCP_SERVER}__show_images`
 const IMAGE_TOOLS: readonly string[] = [MAKE_IMAGE_TOOL, REMOVE_BACKGROUND_TOOL]
+const LENDING_TOOLS: readonly string[] = [...IMAGE_TOOLS, SHOW_IMAGES_TOOL]
 
 /** Why a call that names a file it can't work from is refused, and what to do. */
 export const NOT_SENT = {
@@ -22,6 +27,15 @@ export const NOT_SENT = {
   not_a_picture: (path: string) => `${JSON.stringify(path)} isn't a PNG, JPEG or WebP picture. Save it as one of those.`,
   too_large: (path: string) => `${JSON.stringify(path)} is over 12 MB. Make a smaller copy in outputs/ and pass that.`,
   failed: (path: string) => `${JSON.stringify(path)} couldn't be sent. Try the call once more; if it fails again, tell the person.`,
+} as const
+
+/** The same for a picture that can't be named as a result. It's saved at the run's end, as any file the agent made. */
+export const NOT_SHOWN = {
+  earlier: (path: string) => `${JSON.stringify(path)} is from an earlier answer, unchanged, and the person already has it there. Leave it out. If they asked for it again in this answer, save a copy under a new name in outputs/ and name that.`,
+  missing: (path: string) => `${JSON.stringify(path)} isn't a file in outputs/. Name a picture that's there, or pass a file_id.`,
+  not_a_picture: (path: string) => `${JSON.stringify(path)} isn't a PNG, JPEG or WebP picture. Leave it out: the person sees it after the results.`,
+  too_large: (path: string) => `${JSON.stringify(path)} is over 12 MB. Leave it out: the person sees it after the results.`,
+  failed: NOT_SENT.failed,
 } as const
 
 /** The `outputs/` paths a call names, each once. */
@@ -32,24 +46,40 @@ export function pathsToLend(input: unknown): string[] {
 
 /** Sends what a call names before it runs; one it can't send refuses the call, with nothing made or paid. */
 function lendHook(lend: Lend, stop: AbortSignal, log: (entry: Record<string, unknown>) => void): HookCallbackMatcher {
-  const deny = (why: string): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `No picture was made: ${why}` } })
+  const deny = (why: string): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } })
   return {
-    matcher: IMAGE_TOOLS.join('|'),
+    matcher: LENDING_TOOLS.join('|'),
     timeout: LIBRARY_GET_HOOK_TIMEOUT_S,
     onFailure: 'block',
     hooks: [
       async (input: HookInput): Promise<HookJSONOutput> => {
-        if (input.hook_event_name !== 'PreToolUse' || !IMAGE_TOOLS.includes(input.tool_name)) return {}
+        if (input.hook_event_name !== 'PreToolUse' || !LENDING_TOOLS.includes(input.tool_name)) return {}
+        const shows = input.tool_name === SHOW_IMAGES_TOOL
         for (const path of pathsToLend(input.tool_input)) {
-          let sent: Awaited<ReturnType<Lend>> | 'failed'
+          let sent: Awaited<ReturnType<Lend['send']>> | 'failed'
           try {
-            sent = await lend(path, stop)
+            sent = await lend.send(path, stop, shows)
           } catch (e) {
             log({ type: 'image_lend_failed', ...errnoOf(e) })
             sent = 'failed'
           }
-          if (sent !== 'sent') return deny(NOT_SENT[sent](path))
+          if (sent !== 'sent') return deny(shows || sent === 'earlier' ? `Nothing was chosen: ${NOT_SHOWN[sent](path)}` : `No picture was made: ${NOT_SENT[sent](path)}`)
+          if (!shows) lend.leaveOut(path)
         }
+        return {}
+      },
+    ],
+  }
+}
+
+/** After a choice that went through: the server saved each picture it names, so the run's end doesn't save it again. */
+function shownHook(lend: Lend): HookCallbackMatcher {
+  return {
+    matcher: SHOW_IMAGES_TOOL,
+    hooks: [
+      async (input: HookInput): Promise<HookJSONOutput> => {
+        if (input.hook_event_name !== 'PostToolUse' || input.tool_name !== SHOW_IMAGES_TOOL) return {}
+        if (readAnswer(input.tool_response, (o) => (Array.isArray(o.results) ? true : undefined)) === true) pathsToLend(input.tool_input).forEach((path) => lend.leaveOut(path))
         return {}
       },
     ],
@@ -94,8 +124,9 @@ function makeImageHook(bringIn: (path: string, place: string) => Promise<BringIn
 
 /** The session's hooks on the tools that bring files in or work from the agent's own: `files` is the running turn's, `stop` cuts what they fetch. */
 export function fileHooks(d: Parameters<typeof createLend>[0] & { stop: AbortSignal }): Options['hooks'] {
+  const lend = createLend(d)
   return {
-    PreToolUse: [lendHook(createLend(d), d.stop, d.log)],
-    PostToolUse: [libraryGetHook((path) => d.files().bringIn(path, d.stop), d.log), makeImageHook((path, place) => d.files().bringIn(path, d.stop, place), d.log)],
+    PreToolUse: [lendHook(lend, d.stop, d.log)],
+    PostToolUse: [shownHook(lend), libraryGetHook((path) => d.files().bringIn(path, d.stop), d.log), makeImageHook((path, place) => d.files().bringIn(path, d.stop, place), d.log)],
   }
 }

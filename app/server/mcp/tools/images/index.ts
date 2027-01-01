@@ -1,14 +1,17 @@
-// `make_image`, for a new picture or an edit of one, and `remove_background`, which takes no prompt and no choice of model.
-// The work is server/images/make.ts's; this is each call's shape and the words the agent reads. Both answer text only: a picture in a
+// `make_image`, for a new picture or an edit of one, `remove_background`, which takes no prompt and no choice of model, and
+// `show_images`, which says which of an answer's pictures are its results. The work is server/images/make.ts's and
+// server/images/choose.ts's; this is each call's shape and the words the agent reads. Both answer text only: a picture in a
 // result would be read back into every later step's prompt, and the agent can open the file it needs.
 import { z } from 'zod'
 import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { CALL_IMAGES_MAX, type ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { PixelSize } from '../../../images/size.ts'
 import { formatSize, kindOf } from '../../../files/kinds.ts'
+import { FILE_CAPS } from '../../../files-io/caps.ts'
 import { GPT_IMAGE_KEYS, type ImageModelKey } from '../../../../shared/contract/settings-table.ts'
 import { IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
 import { REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
+import type { ChoiceRefused } from '../../../images/choose.ts'
 import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
 import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
@@ -77,6 +80,11 @@ export function makeImageInput(c: ImageChoices): z.ZodType {
 export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
   for_file: FOR_FILE,
+})
+
+export const ShowImagesInputSchema = z.strictObject({
+  images: z.array(PictureSchema).min(1).max(FILE_CAPS.maxFilesPerTurn)
+    .describe('The results, in the order the person should see them: each a `file_id` make_image or remove_background gave you in this answer, or the `outputs/` path of a picture you saved in this answer. Every result, each once.'),
 })
 
 export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Models. Tell the person, and carry on without one.'
@@ -168,12 +176,13 @@ function madeWords(r: ImagesMade, model: { id: string; name: string }, did: stri
   const again = r.made.filter(m => m.again === true)
   // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched. It keeps
   // the name its place had when it couldn't be saved, so a later Retry of that name isn't taken as a wish for one more.
-  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already ${forFile ? 'made and in the Library' : 'here'}: say so, and make another only if they want a new one.`
+  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already ${forFile ? 'made' : 'here'}: say so, and make another only if they want a new one.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. `
     + (forFile
-      ? `${one ? "It's" : "They're"} saved in the Library, and the chat shows the file you put ${one ? 'it' : 'them'} in, not ${one ? 'the picture' : 'the pictures'}: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. Open ${one ? 'it' : 'them'} in inputs/ to use in the file.`
-      : `The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
+      ? `${one ? "It's" : "They're"} kept with this task, and the chat shows the file you put ${one ? 'it' : 'them'} in, not ${one ? 'the picture' : 'the pictures'}: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. Open ${one ? 'it' : 'them'} in inputs/ to use in the file.`
+      : `${one ? "It's" : "They're"} saved, and the person sees ${one ? 'it' : 'them'} under your answer: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
+        + `If not every picture of this answer is one you're delivering, name the results with show_images once the last one is there, before your final text. `
         + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`)
     + fetched
     + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
@@ -230,5 +239,31 @@ export const removeBackground: ToolHandler = tool({
     if (choices === null) return refusal('switched_off', OFF_TEXT)
     const r = await deps.images.cutOut(scoped(scope, args.for_file), args.images, choices)
     return 'refused' in r ? refusedWords(r, args.images.length, lessCutOuts(args.images.length)) : madeWords(r, CUTOUT_MODEL, 'Cut out', args.for_file === true)
+  },
+})
+
+const NOT_CHOSEN = 'Nothing was chosen'
+function choiceRefused(r: ChoiceRefused): ToolResult {
+  if (r.refused === 'stopped') return refusal(r.refused, `${NOT_CHOSEN}: the task was stopped.`)
+  const one = r.images.length === 1
+  switch (r.refused) {
+    case 'not_found': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? "isn't a picture" : "aren't pictures"} of this answer. Name only pictures you made or saved in this answer: the file_id the image tool gave you, or the outputs/ path. One from an earlier answer already shows there: leave it out, or if they asked for it again in this answer, save a copy under a new name in outputs/ and name that.`)
+    case 'not_a_picture': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? "isn't a picture" : "aren't pictures"}. Leave ${one ? 'it' : 'them'} out: the person sees your other files anyway.`)
+    case 'twice': return refusal(r.refused, `${NOT_CHOSEN}: ${ids(r.images)} ${one ? 'is' : 'are'} in the list twice (a file's id and its path are the same picture). Name each picture once.`)
+  }
+}
+
+export const showImages: ToolHandler = tool({
+  input: ShowImagesInputSchema,
+  // Not held back by the switch for making images: the agent's own pictures are results too.
+  async call({ images }, scope, deps) {
+    if (deps.images === undefined) throw new Error('show_images: no image models in the MCP deps')
+    const r = await deps.images.choose(scope, images)
+    if ('refused' in r) return choiceRefused(r)
+    const one = r.results.length === 1
+    return answer(
+      `The person sees ${one ? 'this picture' : `these ${r.results.length} pictures, in this order,`} as your ${one ? 'result' : 'results'}${r.drafts === 0 ? '' : `. The ${r.drafts === 1 ? 'other one is kept as a draft' : `other ${r.drafts} are kept as drafts`} they can open`}. Any other picture you saved in outputs/ in this answer shows after ${one ? 'it' : 'them'}: delete the ones you aren't delivering. Then write your answer, and don't link or list the files. If you still make or change a picture, call show_images again with the whole list.`,
+      { results: r.results.map(f => ({ file_id: f.id, name: f.name })), drafts: r.drafts },
+    )
   },
 })

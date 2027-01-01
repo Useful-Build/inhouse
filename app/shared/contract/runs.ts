@@ -355,7 +355,7 @@ export type FilesMarked = z.infer<typeof FilesMarkedSchema>
  * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
  * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
  * the browser skips it) and may name the receiver's own chats it concerns, `run.started` a run of this person's to follow.
- * A notice carries names and ids, never rows. `files` names only files the Library lists, which every person on the brand sees.
+ * A notice carries names and ids, never rows. `files` names only files every person on the brand may open: the Library's, and drafts (`pick` 0) by their id.
  */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
