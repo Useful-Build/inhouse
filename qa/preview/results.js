@@ -14,7 +14,7 @@ const rows = proof.locator("[data-results-row]");
 async function proves(label, number, count) {
   const figure = main.getByRole("button", { name: new RegExp(`^${label}`) });
   const name = `${label} ${number}`;
-  await qa.check(`The figure reads "${name}"`, async () => (await says(figure)).replace("chevron_right", "").startsWith(name));
+  await qa.check(`The figure reads "${name}"`, async () => (await says(figure)).replace(/chevron_right\s*/, "").startsWith(name));
   await qa.click(figure, name);
   await qa.waitFor(rows.first(), "The records behind it", { timeout: 4000 });
   await qa.check(`${count} records for "${name}"`, async () => (await rows.count()) === count);
