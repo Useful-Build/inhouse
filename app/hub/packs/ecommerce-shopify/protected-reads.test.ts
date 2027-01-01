@@ -160,6 +160,10 @@ describe("a script's own document never reads what the protected reads do, whate
     '{ shopifyqlQuery(query: "FROM sales SHOW customer_email") { tableData { rows } } }',
     'query($q: String!) { shopifyqlQuery(query: $q) { tableData { columns { name } rows } parseErrors } }',
     ...Object.values(PROTECTED_OPERATIONS),
+    // The same reads asking for less: no test mark, and a table without the shop's own fields, which a script may read.
+    PROTECTED_OPERATIONS.CustomerByEmail.replace('cancelledAt test ', 'cancelledAt '),
+    PROTECTED_OPERATIONS.CustomerByOrder.replace('cancelledAt test ', 'cancelledAt '),
+    PROTECTED_OPERATIONS.AnalyticsQuery.replace('  shop { currencyCode ianaTimezone }\n', ''),
   ]
 
   it.each(DOCUMENTS)('%s', async document => {
