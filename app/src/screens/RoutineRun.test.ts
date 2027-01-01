@@ -152,7 +152,7 @@ describe('RoutineRun: files and approvals', () => {
     can: { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person',
   }
 
-  test('each saved file has Open and Download, Open asks for its preview; each drafted approval shows its status and opens Approvals', async () => {
+  test('each saved file is a row with one Open, which asks for its preview; each drafted approval shows its status and opens Approvals', async () => {
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I drafted one order.')]), files: [FILE], approvals: [CARD] })
     const previews: unknown[] = []
     act(() => root.render(createElement(RoutineRun, {
@@ -215,7 +215,7 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('#run-approvals')).toBeNull()
   })
 
-  test('a saved picture enlarges inline with no Open and no preview hint; Open stays for documents', async () => {
+  test('a saved picture is a row with one Open and no picture drawn in it, as a document is', async () => {
     const SVG = { ...FILE, fileId: 'f_BBBBBBBBBBBBBBBBBBBBBB', name: 'refunds-by-product.svg', contentType: 'image/svg+xml', bytes: 2020 }
     const PDF = { ...FILE, fileId: 'f_CCCCCCCCCCCCCCCCCCCCCC', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341 }
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the picture.')]), files: [SVG] })
@@ -302,7 +302,7 @@ describe('RoutineRun: files and approvals', () => {
     warn.mockRestore()
   })
 
-  test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {
+  test("a saved video is a row with one Open, and reads no bytes of it until then", async () => {
     const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the video.')]), files: [MP4] })
     act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {

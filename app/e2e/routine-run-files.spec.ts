@@ -20,7 +20,7 @@ async function openWeeklyRun(page: Page) {
   return sheet
 }
 
-test('a saved picture enlarges above the routine sheet, with no Open; Escape closes only the picture and focus returns', async ({ fx, page }) => {
+test('a saved picture opens above the routine sheet; Escape closes only the picture and focus returns', async ({ fx, page }) => {
   await start(page, fx)
   const sheet = await openWeeklyRun(page)
   const opener = sheet.getByRole('button', { name: 'Open refunds-by-product.svg' })

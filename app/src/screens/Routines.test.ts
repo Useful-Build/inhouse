@@ -155,7 +155,7 @@ test.each([[20, null], [21, 'Show all 21']])('with %i team routines, paused ones
   expect(host.querySelector('[data-show-more]')).toBeNull()
 })
 
-test('a built-in check says it stays restorable, in the delete confirm and under the list', async () => {
+test('a deleted built-in check says it stays restorable, beside the Deleted heading', async () => {
   const r = agent.read().routines.find(x => x.builtIn)!
   await open()
   await act(async () => { await agent.deleteRoutine(r.id) })
