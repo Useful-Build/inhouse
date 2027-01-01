@@ -13,6 +13,9 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { decide } from './decide.mjs'
 
+/** Named, so the harness's own default can't change what a nightly spends. */
+const MODEL = 'claude-sonnet-5-6'
+
 const appDir = path.resolve(import.meta.dirname, '../..')
 const { values: v } = parseArgs({
   options: {
@@ -30,7 +33,7 @@ if (!reportPath) {
     process.exit(2)
   }
   const out = path.resolve(v.out ?? path.join(appDir, 'evals/results', `${new Date().toISOString().slice(0, 10)}-nightly`))
-  const run = spawnSync(process.execPath, ['evals/run.ts', '--target', 'product', '--paid', '--budget', v['max-usd'], '--reps', v.reps, '--cases', v.cases, '--concurrency', v.concurrency, '--out', out], { cwd: appDir, stdio: 'inherit' })
+  const run = spawnSync(process.execPath, ['evals/run.ts', '--target', 'product', '--model', MODEL, '--paid', '--budget', v['max-usd'], '--reps', v.reps, '--cases', v.cases, '--concurrency', v.concurrency, '--out', out], { cwd: appDir, stdio: 'inherit' })
   if (run.status !== 0) {
     console.error(`the harness exited ${run.status}`)
     process.exit(1)
