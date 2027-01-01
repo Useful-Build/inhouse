@@ -103,7 +103,7 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
 
 test('An Admin gives Expert another model: the column saves it, the message box says so and no other mode changes; a mode that is off has no choice', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  for (const [m, on] of [['Max', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6']] as const) await expect(model(page, m, on)).toBeVisible()
+  for (const [m, on] of [['Expert', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6']] as const) await expect(model(page, m, on)).toBeVisible()
   await model(page, 'Expert', 'Opus 5.6').click()
   await expect(page.getByRole('option')).toHaveText([/^Fable 5\.2/, /^Opus 5\.6/, /^Sonnet 5\.6/])
   await keep(page, '1440-model-picker-open')
