@@ -108,8 +108,11 @@ async function withDeadline<T>(ms: number, onDeadline: () => T, fn: (signal: Abo
 /** Definite pre-execution GraphQL error codes where Shopify rejected the request before mutating. */
 const DEFINITE_GQL_REFUSALS = new Set(['ACCESS_DENIED', 'BAD_REQUEST', 'INVALID', 'GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_PARSE_FAILED'])
 
-/** Of those, the codes that say the query itself was refused, never that a permission is missing. */
-const isQueryRefusal = (code: string): boolean => DEFINITE_GQL_REFUSALS.has(code) && code !== 'ACCESS_DENIED'
+/**
+ * Of those, the codes by which Shopify refuses what was asked. A missing permission isn't one, and neither is a document
+ * that doesn't parse or validate: that is our own broken query, and says nothing of the order.
+ */
+const QUERY_REFUSALS = new Set(['BAD_REQUEST', 'INVALID'])
 
 const PATHS_MAX = 3
 const PATH_MAX_CHARS = 120
@@ -136,7 +139,7 @@ export type LookupDoc = MutationDoc | { query: `query ${string}`; variables: Rec
 
 /**
  * The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult and the detail
- * it was made with (`why`). `refusedQuery`: Shopify refused the document by a definite code, even beside part of its data.
+ * it was made with (`why`). `refusedQuery`: Shopify refused what was asked (`QUERY_REFUSALS`), even beside part of its data.
  * Only for a lookup, where nothing can have gone out: a mutation goes by `result` alone. `paths`: where its errors point.
  */
 export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult; why?: string; refusedQuery?: boolean; paths?: string[] }
@@ -262,7 +265,7 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
       return fail('rate_limited', none ? 'no' : 'unknown', undefined, none ? throttleWaitMs(body.extensions) : undefined)
     }
     const named = [...new Set(codes)].slice(0, 10)
-    const seen = { refusedQuery: allCoded && codes.every(isQueryRefusal), paths: errorPaths(doc.query, errors) }
+    const seen = { refusedQuery: allCoded && codes.every(c => QUERY_REFUSALS.has(c)), paths: errorPaths(doc.query, errors) }
     if (noMutationResult && allCoded && codes.every(c => DEFINITE_GQL_REFUSALS.has(c))) return { ...fail('upstream_rejected', 'no', named.join(',')), ...seen }
     return { ...fail('upstream_unavailable', 'unknown', [...named, ...(allCoded ? [] : ['uncoded'])].join(',')), ...seen }
   }

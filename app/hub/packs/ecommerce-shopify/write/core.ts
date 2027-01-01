@@ -120,9 +120,13 @@ export function checkShopifyAccountState(status: HubResult<AccountStatus>, expec
 }
 
 
-/** Which of our own fields Shopify refused in a lookup, one line for each. */
+/** Which of our own fields Shopify refused in a lookup, one line for each; a refusal that names none is still one line. */
 function logRefusedPaths(tool: string, answer: MutationAnswer): void {
-  if (!answer.ok) for (const path of answer.paths ?? []) log('hub_lookup_refused', { accountId: SHOPIFY_WRITE_ACCOUNT, tool, step: answer.why, path })
+  if (answer.ok) return
+  const line = { accountId: SHOPIFY_WRITE_ACCOUNT, tool, step: answer.why }
+  const paths = answer.paths ?? []
+  for (const path of paths) log('hub_lookup_refused', { ...line, path })
+  if (answer.refusedQuery && paths.length === 0) log('hub_lookup_refused', line)
 }
 
 /** A grant from another store than the configured one says nothing of this one. */
@@ -231,9 +235,10 @@ export class ShopifyWriteCore {
    * approved store and account status (paused, connectedAtMs), acquires a write token whose grant covers the operation's
    * scope, then re-checks config, the store, the scope and the account status after every awaited step right before each
    * upstream request. An operation with a lookup (a refund) sends that one query first: any way it fails is `sent: 'no'`
-   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry. An
-   * operation Shopify finishes later (`settle`) is done only once a read after the send shows it. A send with no clear answer
-   * is settled by reading: once where the operation has a `confirm`, a few times where it has a `readBack` (a cancel, which
+   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry; after
+   * a lookup Shopify refused, one more query may take its place, to say why (`refused`), and no mutation is sent. An operation
+   * Shopify finishes later (`settle`) is done only once a read after the send shows it. A send with no clear answer is
+   * settled by reading: once where the operation has a `confirm`, a few times where it has a `readBack` (a cancel, which
    * Shopify only queues).
    */
   async run(req: ShopifyWriteInput): Promise<WriteResult> {
@@ -446,11 +451,11 @@ export class ShopifyWriteCore {
 
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
-   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
-   * queries (orders, variants, a refund's or a discount code's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
+   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most four
+   * queries (orders, variants, a refund's or a discount code's lookup, and why Shopify refused a refund's), no retry. The customer is asked only when the grant holds `read_customers`; variants
    * only when it holds `read_products` or `write_products` (else `variants: null`). Orders or variants that fail or don't read fail the whole
    * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked;
-   * one Shopify refuses outright is a reason of its own, found with one more query, and no card is made.
+   * one Shopify refuses outright is a reason of its own, found with that fourth query, and no card is made.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined && req.discountCode === undefined) return { ok: true, value: { orders: null, variants: null } }

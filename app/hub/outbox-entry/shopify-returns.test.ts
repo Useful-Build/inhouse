@@ -645,7 +645,7 @@ describe('a refund whose lookup Shopify refuses', () => {
     expect(refusal(await w.refund())).toBe('return_processed')
   })
 
-  it.each([['a server fault', 'INTERNAL_SERVER_ERROR'], ['a missing permission', 'ACCESS_DENIED'], ['an error with no code', null]])('%s is no refusal of the refund, and asks nothing more', async (_, code) => {
+  it.each([['a server fault', 'INTERNAL_SERVER_ERROR'], ['a missing permission', 'ACCESS_DENIED'], ['an error with no code', null], ['a query of ours that doesn\'t validate', 'GRAPHQL_VALIDATION_FAILED'], ['one that doesn\'t parse', 'GRAPHQL_PARSE_FAILED']])('%s is no refusal of the refund, and asks nothing more', async (_, code) => {
     const w = refused(b => partly(b, code))
     await w.process()
     const before = w.fake.reads.length

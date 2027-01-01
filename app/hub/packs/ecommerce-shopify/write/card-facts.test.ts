@@ -238,6 +238,29 @@ describe('a refund about to be asked for', () => {
     expect(w.fake.writes).toEqual([])
   })
 
+  it('a refused lookup that names no field is still logged once, and one of our own queries Shopify can\'t read is no refusal of the refund', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const w = world()
+    const inner = w.fake.fetch
+    let error: Record<string, unknown> = {}
+    w.fake.fetch = async q => {
+      const isLookup = (await q.clone().text()).includes('query RefundSuggestion')
+      const r = await inner(q)
+      if (!isLookup) return r
+      const body = await r.json() as { data: { order: Record<string, unknown> } }
+      body.data.order.suggestedRefund = null
+      return Response.json({ ...body, errors: [{ message: 'x', ...error }] }, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+    }
+    const logged = () => vi.mocked(console.log).mock.calls.map(c => JSON.parse(c[0] as string) as Record<string, unknown>).filter(l => l.event === 'hub_lookup_refused')
+    error = { extensions: { code: 'BAD_REQUEST' } }
+    expect(await refundOf(w)).toMatchObject({ problem: 'refund_refused' })
+    expect(logged()).toEqual([{ event: 'hub_lookup_refused', accountId: SHOPIFY_WRITE_ACCOUNT, tool: 'card_facts', step: 'BAD_REQUEST' }])
+    vi.mocked(console.log).mockClear()
+    error = { extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }
+    expect(await refundOf(w)).toBeUndefined()
+    expect(logged()).toEqual([])
+  })
+
   it('a payment that does not say whether it is manual is never taken for one that is not', () => {
     const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' }, presentmentMoney: { amount, currencyCode: 'USD' } })
     const answer = (parent: Record<string, unknown>) => ({
