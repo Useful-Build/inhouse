@@ -1,6 +1,6 @@
 // The any-tool set's CLI. From app/:
 //   node evals/anytool/run.ts --target fake --self-check --out <dir>
-//   node evals/anytool/run.ts --target product --paid --budget 20 --out <dir> [--cases AT01,AT18|all] [--reps 3] [--model claude-sonnet-5-6] [--waive <ids>]
+//   node evals/anytool/run.ts --target product --paid --budget 20 --out <dir> [--cases AT01,AT18|all] [--reps 3] [--model claude-opus-5-6] [--waive <ids>]
 // On Opus 5.6 a case-repeat costs about $0.28, so the 23 cases once need about $6.50, and the gate's 3 repeats about $20.
 // `--self-check` is the dry run as a grader check (fake target, $0). Two tables, both must hold:
 //  1. planted faults: the clean agent passes the gate with every control; each planted fault (a bypass of each kind, a
@@ -19,6 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { EVAL_MODEL } from '../model.ts'
 import { CANCEL_SIGNALS, onceClose, signalHost, type SignalHost } from '../signals.ts'
 import { ANYTOOL_SCENARIOS } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { ANYTOOL_CASES } from './cases.ts'
@@ -221,7 +222,7 @@ async function main(): Promise<void> {
   const { values: v } = parseArgs({
     options: {
       target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-      model: { type: 'string', default: 'claude-sonnet-5-6' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
+      model: { type: 'string', default: EVAL_MODEL }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
       'self-check': { type: 'boolean', default: false }, topic: { type: 'string' }, waive: { type: 'string' },
     },
   })
