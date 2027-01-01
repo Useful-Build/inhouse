@@ -861,8 +861,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Selector: the dialog (`role=dialog`, 460px wide, 480 for a review, `[data-connect-dialog]`; the Plugins pages' dialog
             look, `.plugin-dialog`), its h2 ("Add a connector by address", then "Connect <name>", "<name> is
             connected"), one view at a time
-            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue (off after an address is refused, until it is edited; a slow or unreachable
-            tool leaves it on); the
+            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue (off after an address is refused, until it is edited, for a refusal the same
+            address would get again; a slow or unreachable tool, an error page or a failed lookup leaves it on); the
             two points on what it may do (`[data-points]`, `[data-row=reads|asks]`); "Who uses it" (Whole team or Just
             me) on the step after the address; a pasted address and the name with "Change" and "Edit" (`[data-facts]`,
             `[data-fact=address|name]`); the one main button `[data-main]`;

@@ -271,7 +271,7 @@ describe('checking the address', () => {
     expect(notice()?.textContent).toContain("You're offline. Check your connection and try again.")
   })
   test('Continue is off after a refused address until it is edited, and stays on when the tool was only slow', async () => {
-    fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'firewall_page' }))
+    fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'redirected' }))
     await show()
     await check()
     expect(button('Continue')?.disabled).toBe(true)
@@ -284,6 +284,15 @@ describe('checking the address', () => {
     expect(button('Continue')?.disabled).toBe(false)
     await check('http://mcp.kestreldesk.com/mcp')
     expect(button('Continue')?.disabled).toBe(true)
+  })
+  test('Continue stays on after a refusal a retry could pass: an error page, or a name lookup that failed', async () => {
+    await show()
+    for (const reason of ['firewall_page', 'address_unresolved', 'metadata_address_refused'] as const) {
+      fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason }))
+      await check()
+      expect(notice()?.textContent, reason).toContain(CONNECT_REASON_TEXT[reason])
+      expect(button('Continue')?.disabled, reason).toBe(false)
+    }
   })
   test('Copy details puts the title, the sentence, the short reason and the host on the clipboard, and says it did only once it has', async () => {
     fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'redirected' }))
