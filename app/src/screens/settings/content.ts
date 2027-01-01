@@ -187,7 +187,7 @@ export interface Env {
   /** The theme saved in this browser, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
-  toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
+  toast: (text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }) => void
   /** Copies text, and says it did. */
   copy: (text: string, done: string) => void
   /** Hands the browser a file to save. */
@@ -469,7 +469,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const pausedRow = agent.paused ? [R(`${me.name} paused Inhouse`, 'Tasks, routines and jobs stopped', 'value', `Today, ${fmtTime(agent.paused, d0)}`, { who: me.name, avatar: { who: me.id, size: 32 } })] : []
   const downloadHistory = () => {
     if (env.exportFromServer) {
-      env.exportFromServer().catch((e: unknown) => { env.toast(historyRefused(e), { icon: 'info', tier: 'error' }) })
+      // Clicks during a download share it, and each hears the same failure: one key, one toast.
+      env.exportFromServer().catch((e: unknown) => { env.toast(historyRefused(e), { icon: 'info', tier: 'error', key: 'change-history-csv' }) })
       return
     }
     // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.

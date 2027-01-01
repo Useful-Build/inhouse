@@ -471,7 +471,8 @@ Settings: Change history
   Covered:  e2e/settings-agent-data.spec.ts, e2e/sample-data.spec.ts, e2e/pages-polish.spec.ts,
             e2e/settings-pages-phone.spec.ts, server/api/audit.test.ts (the joined tool changes and the routine's name),
             server/db/audit-read.test.ts (whom a line names, a reviewed tool's ask), src/screens/settings/audit-row.test.ts, e2e/api/audit.spec.ts (the CSV is the page, a row per tool change),
-            src/screens/settings/data-access.test.ts (what a failed download says), e2e/real/change-history-csv.spec.ts (a failed
+            src/screens/settings/data-access.test.ts (what a failed download says),
+            src/screens/settings/history-download.test.ts (one toast), src/agent/http/transport-crumbs.test.ts (a cut-off file), e2e/real/change-history-csv.spec.ts (a failed
             download stays in the app)
   Gaps:     a refresh's tool changes split across two pages read as two lines (the page joins within a page only); the
             demo's log is sample data with no tool changes or routine lines

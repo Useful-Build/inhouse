@@ -73,7 +73,8 @@ export async function exportAudit(c: ApiCtx): Promise<Response> {
   const stores = storesOf(c)
   // Absent, or null after a reset, is the default zone. A stored zone no runtime knows fails here, before any byte is sent.
   const zoneRow = (await stores.settings.list(BRAND_OWNER, 'brand')).find(r => r.key === 'g:tz')
-  const timeZone = (zoneRow?.value ?? DEFAULT_TZ) as string
+  const timeZone = zoneRow?.value ?? DEFAULT_TZ
+  if (typeof timeZone !== 'string') throw new Error('audit export: the brand time zone is not a string')
   const when = csvClock(timeZone)
   let next: Awaited<ReturnType<Stores['audit']['page']>> | null = await stores.audit.page({ limit: EXPORT_PAGE, beforeId: null })
   const encoder = new TextEncoder()
