@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { MessagePartSchema } from '../../../shared/contract/chat.ts'
 import type { MessagePart } from '../../../shared/contract/chat.ts'
 import { ChatEventSchema, TurnFileSchema } from '../../../shared/contract/runs.ts'
-import type { ChatEvent } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, TurnFile } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { HISTORY_PAGE } from '../../api/chats.ts'
 import { ASKER, world } from '../../outbox/test-support.ts'
@@ -182,6 +182,10 @@ const NEVER_STORED: Partial<Record<MessagePart['type'], string>> = {
   suggestions: 'only the demo\'s sample answers',
   error: 'the browser makes it from a failed turn\'s end, live and after a reload alike, and the property compares it',
 }
+/** Fields of a saved file no event of a run has, with what shows them alike live and after a reload. */
+const NEVER_IN_AN_EVENT: Partial<Record<keyof TurnFile, string>> = {
+  deleted: 'a person deletes a file after it was saved: the Library\'s notice marks it in an open tab (src/state/file-marks.test.ts), and the history marks it after a reload (server/api/library.test.ts)',
+}
 
 beforeAll(() => world(env.DB))
 
@@ -229,7 +233,7 @@ describe('a reload shows the same chat a person watched live', () => {
     const kinds = (options: readonly { shape: { type: { value: string } } }[]) => options.map(o => o.shape.type.value).sort()
     expect([...made.events].sort(), 'a kind of event no script makes: add a move for it (chat-script.ts)').toEqual(kinds(ChatEventSchema.options))
     expect([...made.parts, ...Object.keys(NEVER_STORED)].sort(), 'a kind of part no script makes: add a move for it, or say in NEVER_STORED why no stored chat has one').toEqual(kinds(MessagePartSchema.options))
-    expect([...made.fileFields].sort(), 'a field of a saved file no script sends: send it from the `file` move (chat-script.ts)').toEqual(Object.keys(TurnFileSchema.shape).sort())
+    expect([...made.fileFields, ...Object.keys(NEVER_IN_AN_EVENT)].sort(), 'a field of a saved file no script sends: send it from the `file` move (chat-script.ts), or say in NEVER_IN_AN_EVENT what shows it').toEqual(Object.keys(TurnFileSchema.shape).sort())
   })
 
   it.each(KNOWN_FAULTS)('still to fix: $sees', async ({ script, says }) => {

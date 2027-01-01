@@ -291,7 +291,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
-  const readActive = startLive(followRuns, id => openChatKey(get(), agent.read()) === id, () => staleThreads(() => true))
+  const readActive = startLive(set, followRuns, id => openChatKey(get(), agent.read()) === id, () => staleThreads(() => true))
 
   const order = sendOrder()
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including

@@ -11,7 +11,8 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeEgressRpc } from '../egress/testing/harness.ts'
 import { newFileId } from '../files-io/bytes.ts'
-import { fileStore } from '../files-io/store.ts'
+import { stmt } from '../db/sql.ts'
+import { fileStore, savedOfTurnsStmt, turnFileOf, type TurnFileRow } from '../files-io/store.ts'
 import { png, pngChunk, tEXt } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
 import { chooseImages, type ChooseDeps } from './choose.ts'
@@ -141,6 +142,26 @@ describe('a draft is still its task\'s file (failure 2)', () => {
     await db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (0, ?, ?, ?, 'customer_lookup', '7001')").bind(OWNER, chatId, TURN).run()
     expect(await library.live(result!)).toBeNull()
     expect(await library.byId(draft!)).toBeNull()
+  })
+})
+
+describe('a file that was chosen and then deleted', () => {
+  it('is still its answer\'s result in the history, marked deleted, and a restore gives it its place back', async () => {
+    const [draft, first, second] = await made(3)
+    await world().choose(first!, second!)
+    const at = { actorId: OWNER, requestId: 'req-result', nowMs: 5 }
+    const shown = async () => {
+      const turns = savedOfTurnsStmt(chatId, stmt('SELECT ?', TURN))
+      return Object.fromEntries((await db.prepare(turns.sql).bind(...turns.params).all<TurnFileRow>()).results.map(turnFileOf).map(f => [f.fileId, [f.pick, f.deleted]]))
+    }
+    const gone = await library.delete([{ id: first!, ifRev: 1 }, { id: second!, ifRev: 1 }], at)
+    if (!('ok' in gone)) throw new Error('not deleted')
+    expect(await shown()).toEqual({ [draft!]: [0, undefined], [first!]: [1, true], [second!]: [2, true] })
+    // No draft is listed in its place.
+    expect(await listed()).toEqual([])
+    expect(await library.restore([{ id: first!, ifRev: gone.ok.find(f => f.id === first)!.rev }], { ...at, requestId: 'req-back' })).toHaveProperty('ok')
+    expect(await shown()).toEqual({ [draft!]: [0, undefined], [first!]: [1, undefined], [second!]: [2, true] })
+    expect(await listed()).toEqual([first])
   })
 })
 

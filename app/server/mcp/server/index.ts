@@ -14,9 +14,10 @@ import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS, makeImageWords } from '../registry
 import { makeImageInput } from '../tools/images/index.ts'
 import { NO_IMAGE_CHOICES, type ImageChoices } from '../../../shared/image-models.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
+import type { FilesMarked } from '../../../shared/contract/runs.ts'
 import { readCustomerDetails } from '../../db/customer-reads.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
-import { AFTER_CUSTOMER_DETAILS, CUSTOMER_DETAILS_STAY_TEXT, ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
+import { AFTER_CUSTOMER_DETAILS, CUSTOMER_DETAILS_STAY_TEXT, markedFilesOf, ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
 import type { InhouseToolName, OwnPart } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
@@ -64,9 +65,9 @@ export interface McpDeps {
   images?: ToolDeps['images']
   /**
    * The sockets' live notice (BrandAgent `listsChanged`): a tool's declared `changes` after a call that succeeded, the
-   * person lists to the run's person only. Absent: no notice (unit tests, the test build's fakes hook).
+   * person lists to the run's person only, with the Library files it deleted. Absent: no notice (unit tests, the test build's fakes hook).
    */
-  changed?: (lists: readonly LiveList[], scope: McpScope) => Promise<void>
+  changed?: (lists: readonly LiveList[], scope: McpScope, files?: FilesMarked) => Promise<void>
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
 }
@@ -224,7 +225,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       if (result.isError !== true && changes.length > 0 && deps.changed) {
         // A failed notice is logged, never the call's failure: what the tool did stands, and the tabs catch up on focus.
         try {
-          await deps.changed(changes, scope)
+          await deps.changed(changes, scope, markedFilesOf(result))
         } catch (err) {
           console.error({ event: 'live_notice_failed', tool: name, error: safeError(err) })
         }

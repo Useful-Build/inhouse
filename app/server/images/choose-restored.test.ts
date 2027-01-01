@@ -4,9 +4,9 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
-import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
-import { backup } from './backup.ts'
-import { restore } from './restore.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { backup } from '../../ops/backup/backup.ts'
+import { restore } from '../../ops/backup/restore.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000

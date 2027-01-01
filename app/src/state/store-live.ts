@@ -5,7 +5,9 @@
 // socket, so none of it happens there.
 import { agent } from '../agent'
 import { reportError } from '../report-error'
+import { takeMarks } from './file-marks'
 import { logFailure } from './store-helpers'
+import type { SetUi } from './store-types'
 
 type FollowRuns = (list: readonly { runId: string; chatId: string }[]) => Promise<void>
 
@@ -43,10 +45,11 @@ export function attachSeen(runId: string): void {
 }
 
 /** Wires the store to the live notices; answers the read of the active runs that a catch-up ends with. */
-export function startLive(followRuns: FollowRuns, isOpen: (chatId: string) => boolean, gap: () => void): () => void {
+export function startLive(set: SetUi, followRuns: FollowRuns, isOpen: (chatId: string) => boolean, gap: () => void): () => void {
   const readActive = () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) }
   agent.live({
     runStarted: r => { expectAttach(r, isOpen); void followRuns([r]).catch(logFailure('could not follow the answer being written')) },
+    filesMarked: files => set(s => takeMarks(files, s)),
     caughtUp: () => { readActive(); gap() },
     trouble: (what, e) => reportError('attach', e, what),
   })

@@ -221,8 +221,13 @@ Library: select and delete
   Path:     Library -> Select -> Delete
   Selector: confirm dialog, toast "Undo"
   Expected: delete asks first, Undo restores, the delete survives a reload; a deleted file is restored later from
-            Recently deleted (below)
-  Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts
+            Recently deleted (below). A delete or a restore, here or from a chat's Delete card, tells every open tab which
+            files it was (at most 100, the most one request may name), so the tasks that show them say so at once
+            (docs/features/chats.md, "Chat: a file deleted from the Library"). It names only files everyone on the
+            team may open: the Library's, and drafts by their id
+  Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts, server/api/library.test.ts (the files a delete and a
+            restore name; a refused one names none), server/api.test.ts and server/do/brand-agent/sockets.test.ts (the
+            notice carries them to every tab), server/mcp/tools/library/delete.test.ts (the card's delete names them)
 
 Library: Recently deleted
   Path:     Library -> Recently deleted (the last place in the panel; a chip on a phone)
@@ -320,7 +325,8 @@ Library: the agent deletes Library files, on the person's Delete
             to the agent, no card). A copy `library_get` was making of a file when it is deleted publishes nothing.
             Prompt v19 says to use it when the person asks. Demo: "delete the price list from the Library" shows the
             card for the sample `kestrel-price-list-nov.pdf`; Delete removes it from the demo's Library, Keep leaves it,
-            and asked again once it is gone the agent says it found nothing to delete
+            and asked again once it is gone the agent says it found nothing to delete. "Delete three of the prints
+            from the Library", in a task that made prints, shows the card for the last three it made
   Covered:  server/mcp/tools/library/delete.test.ts (no card, an open, kept, expired and withdrawn card, a routine,
             another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
             and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
@@ -333,7 +339,8 @@ Library: the agent deletes Library files, on the person's Delete
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
-  Gaps:     a Stop that lands while the delete is being written doesn't take it back, nor does one in the very millisecond of a Delete still on its way (the Library's restore does); no
+  Gaps:     the demo's Library page doesn't list the pictures a demo task makes, so a deleted one can't be restored from it;
+            a Stop that lands while the delete is being written doesn't take it back, nor does one in the very millisecond of a Delete still on its way (the Library's restore does); no
             update or rename tool; no real-browser spec of the card on a product turn (the sandbox
             spec drives the routes)
 

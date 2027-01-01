@@ -258,6 +258,24 @@ describe('pending until confirm (failure 2)', () => {
     expect(got.headers.get('content-type')).toBe('text/csv')
   })
 
+  it("a file in the Library's trash isn't brought into the next run's folder, and a restored one is; the chat still counts as holding files, so the run asks", async () => {
+    const { grant, h } = await setup()
+    for (const [name, at] of [['outputs/a.csv', 5], ['outputs/b.csv', 6]] as const) {
+      await putFile(h, name, `${name}\n`)
+      await files.confirm(grant.chatId, grant.turnId, name, await sha(`${name}\n`), at)
+    }
+    const listed = async () => (await (await handleEgress(egressRequest('/files/', { method: 'GET' }), h.deps, NO_CAPTURE)).json<{ files: { path: string }[] }>()).files.map(f => f.path).sort()
+    expect(await listed()).toEqual(['outputs/a.csv', 'outputs/b.csv'])
+    await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) SELECT id, 'chat', 10, 'm_egress_files', 2 FROM chat_files WHERE chat_id = ?").bind(grant.chatId).run()
+    expect(await listed()).toEqual([])
+    // Said to hold none, a run's start would skip the list, and a warm folder would keep the deleted copies.
+    expect(await files.holdsAny(grant.chatId)).toBe(true)
+    // The chat's own list of files (route 40) is as it was.
+    expect(await files.listCurrent(grant.chatId)).toHaveLength(2)
+    await db.prepare("UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id IN (SELECT id FROM chat_files WHERE chat_id = ? AND name = 'a.csv')").bind(grant.chatId).run()
+    expect(await listed()).toEqual(['outputs/a.csv'])
+  })
+
   it('the listing a run restores from names videos last, whatever their age: the restore budget is spent on them last', async () => {
     const { grant, h } = await setup()
     const row = (kind: 'input' | 'output', name: string, type: string, at: number) =>

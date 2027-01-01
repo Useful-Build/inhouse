@@ -13,7 +13,6 @@ import { Asks, DELIVER_KIND, TURN_END_KIND } from '../../do/brand-agent/asks.ts'
 import type { AsksCore } from '../../do/brand-agent/asks.ts'
 import type { TaskContext, TaskHandler } from '../../do/brand-agent/scheduler.ts'
 import { filesPort } from '../../do/brand-agent/compose.ts'
-import { chatFileKey } from '../../db/r2-keys.ts'
 import { fileStore } from '../../files-io/store.ts'
 import { concat, pngChunk } from '../../files-io/testing/images.ts'
 import { chooseImages } from '../../images/choose.ts'
@@ -276,15 +275,15 @@ export class Play {
         const sent = async () => {
           const [id, sha] = [id22('f_'), String(made).padStart(64, '0')]
           await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
-            VALUES (?, ?, 'output', ?, ?, 'image/png', ?, ?, ?, 'pending', ?, NULL, ?)`).bind(id, chat, path, path.slice('outputs/'.length), HEADER.length, sha, chatFileKey(chat, id), t.turn_id, h.clock.now + ++this.files).run()
-          await env.FILES.put(chatFileKey(chat, id), HEADER)
+            VALUES (?, ?, 'output', ?, ?, 'image/png', ?, ?, ?, 'pending', ?, NULL, ?)`).bind(id, chat, path, path.slice('outputs/'.length), HEADER.length, sha, `chats/${id}`, t.turn_id, h.clock.now + ++this.files).run()
           return sha
         }
         // The runner sends the picture just before the call, and says it's saved only for one the call didn't take.
         await sent()
         const made1 = await env.DB.prepare("SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND state = 'saved' AND ai_model IS NOT NULL ORDER BY created_at_ms DESC LIMIT 1").bind(chat, t.turn_id).first<string>('id')
         const answer = await chooseImages({ chatId: chat, turnId: t.turn_id }, [path, ...(made1 === null ? [] : [made1])], {
-          files: fileStore({ db: env.DB, bucket: env.FILES }), rpc: { imagesChosen: turnId => h.core.imagesChosen(turnId) }, now: () => h.clock.now, log: e => { throw new Error(JSON.stringify(e)) },
+          // Its bytes are all the same header, so no bucket is asked.
+          files: { ...fileStore({ db: env.DB, bucket: {} as never }), readBytes: async () => new Response(HEADER).body }, rpc: { imagesChosen: turnId => h.core.imagesChosen(turnId) }, now: () => h.clock.now, log: e => { throw new Error(JSON.stringify(e)) },
         })
         if ('refused' in answer) throw new Error(`the choice was refused: ${JSON.stringify(answer)}`)
         if (m.changed) this.push({ type: 'file_saved', path, bytes: HEADER.length, contentType: 'image/png', sha256: await sent() })

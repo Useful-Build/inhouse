@@ -89,7 +89,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   await expect(line).toHaveCount(0)
 })
 
-// An image the agent saved shows under its answer, from the Library's own signed-in file route; the page's CSP
+// An image the agent saved shows under its answer, from the task's own signed-in file route; the page's CSP
 // stays as it is (the image is same-origin), and the chip below keeps Download.
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const FILE = 'f_Chartaaaaaaaaaaaaaaaaa'
@@ -99,7 +99,7 @@ test('an image the agent saved shows inline under its answer, from the Library f
   const RUN2 = 'r_Imageaaaaaaaaaaaaaaaaa'
   const TURN2 = 't_Imageaaaaaaaaaaaaaaaaa'
   const imageReads: string[] = []
-  await page.route(`**/api/library/${FILE}/download`, route => { imageReads.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }) })
+  await page.route(`**/api/files/${FILE}`, route => { imageReads.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }) })
   const run = await fakeRun(page, chatId, RUN2, TURN2)
   const frame = (event: Record<string, unknown>) => run.frame(chatId, event)
   await signInAs(context, 'dana')

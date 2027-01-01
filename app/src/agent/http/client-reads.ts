@@ -404,7 +404,7 @@ export class HttpAgentReads extends HttpAgentBase {
   /** A notice: its lists read again, or a run to follow. */
   private liveNotice(n: SocketNotice) {
     if (n.type === 'run.started') { crumb('run.started', { id: n.runId }); this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
-    this.stale(n.lists, n.chats)
+    this.stale(n.lists, n.chats); if (n.files) this.liveOn?.filesMarked(n.files)
   }
   /**
    * The named lists are stale (live.ts): the ones held here are read again (one read at a time per list: a notice while

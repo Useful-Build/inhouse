@@ -2,7 +2,7 @@
 import { adminNames, doOrAsk } from '../lib/admins'
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
-import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
+import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, LiveHandlers, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
 import { AgentError, isNoData } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { demoNow } from './demo-clock'
@@ -566,6 +566,9 @@ export class MockAgentCore {
   protected approvalsListeners = new Set<() => void>()
   /** What reads again when the tools change (`onChanged`): another scenario or Reset demo shows other tools behind an open page. */
   protected toolsListeners = new Set<() => void>()
+  /** What reads again when a Library file is deleted or restored (`onChanged`): a routine's run open on its sheet. */
+  protected libraryListeners = new Set<() => void>()
+  protected liveHandlers = new Set<LiveHandlers>()
   /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts. */
   protected slackListed: readonly string[] = ['ops-alerts']
   /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */

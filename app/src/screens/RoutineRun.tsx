@@ -2,7 +2,7 @@
 // wrote (route 175), read-only, the files it saved, the approvals it drafted and the changes it made. The run's chat is the team's, so nobody
 // types into it; "Ask about this" starts the person's own chat with the report as its quote. Run chats never show in
 // Recent chats: they belong to the routine principal, and this is the one way in.
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { agent } from '../agent'
 import { AgentError } from '../agent/types'
@@ -18,6 +18,7 @@ import { useChanged } from '../state/store-hooks'
 import { useCtx, useUi } from '../state/store'
 import { panelKindOf } from '../state/side-panel'
 import { Button, Icon, IconButton } from '../ui'
+import { DeletedFiles } from './chat/AnswerFiles'
 import { AgentPart } from './chat/Parts'
 import { kickerOf, kickerTone, whoseCard } from './chat/ask-card'
 import type { Whose } from './chat/ask-card'
@@ -34,35 +35,33 @@ interface Page { messages: StoredMessage[]; next: string | null; files: TurnFile
 
 /**
  * The run's chat, newest page first and older pages on "Show earlier": undefined while the first page is read,
- * 'failed' when it couldn't be. Read again on Try again (`attempt`). A change on Approvals or Routines reads the first page
- * again, so a drafted approval's status stays live and a run that just ended shows its report; the older pages read so
+ * 'failed' when it couldn't be. Read again on Try again (`attempt`). A change on Approvals, Routines or the Library reads the
+ * first page again, so a drafted approval's status and a deleted file stay live and a run that just ended shows its report; the older pages read so
  * far stay. `onMissing` (a stable function) hears of a run that isn't there to read, or isn't this person's.
  */
 function useRunChat(routineId: string, chatId: string, attempt: number, onMissing?: (chatId: string) => void) {
   const [got, setGot] = useState<{ key: string; page: Page | 'failed' }>()
   const [older, setOlder] = useState<'loading' | 'failed' | null>(null)
-  const changed = useChanged(['approvals', 'routines'])
+  const changed = useChanged(['approvals', 'routines', 'library'])
   const key = `${routineId}|${chatId}|${attempt}`
+  const shown = useRef<string>(undefined)
+  // One read counts at a time: a change drops the one on its way, so an older answer never lands on a newer one.
   useEffect(() => {
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor, files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } })
+      if (!live) return
+      shown.current = key
+      const newest = { messages: p.messages, next: p.nextCursor }
+      setGot(g => ({ key, page: { ...(g?.key === key && g.page !== 'failed' ? withNewestPage(g.page, newest, chatId) : newest), files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } }))
     }, (e: unknown) => {
       console.warn('Inhouse: could not read the run.', e)
-      if (!live) return
+      // A run already on screen stays there.
+      if (!live || shown.current === key) return
       setGot({ key, page: 'failed' })
       if (e instanceof AgentError && e.code === NOT_FOUND) onMissing?.(chatId)
     })
     return () => { live = false }
-  }, [routineId, chatId, key, onMissing])
-  useEffect(() => {
-    if (changed === 0) return
-    let live = true
-    agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } } : g))
-    }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
-    return () => { live = false }
-  }, [changed, routineId, chatId, key])
+  }, [changed, routineId, chatId, key, onMissing])
   const page = got?.key === key ? got.page : undefined
   const more = () => {
     if (!page || page === 'failed' || page.next === null) return
@@ -182,7 +181,11 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
   const name = listed ?? deleted?.name ?? 'Routine run'
   const parts = page && page !== 'failed' ? reportParts(page.messages) : []
   const quote = reportQuote(parts)
-  const files = page && page !== 'failed' ? page.files : []
+  const saved = page && page !== 'failed' ? page.files : []
+  const files = saved.filter(f => !f.deleted)
+  // The preview beside the report goes with its file.
+  const previewGone = preview != null && saved.some(f => f.deleted && f.fileId === preview.fileId)
+  useEffect(() => { if (previewGone) onPreview?.(null) }, [previewGone, onPreview])
   const approvals = page && page !== 'failed' ? page.approvals : []
   // A card the report draws in full (an ask part of the run's chat) isn't listed again as a row: it's answered there.
   const inReport = new Set(parts.flatMap(p => (p.part.type === 'ask' ? [p.part.actionId] : [])))
@@ -257,6 +260,7 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
                 </ul>
               </section>
             )}
+            <DeletedFiles files={saved} className={files.length > 0 ? 'mt-2.5' : 'mt-7'} />
 
             <RunCards id="run-approvals" title="Drafted approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
             <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />

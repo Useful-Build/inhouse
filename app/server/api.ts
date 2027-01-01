@@ -8,12 +8,13 @@ import type { AccessRow } from './access-matrix.ts'
 import { AccessRefusedError, closedAfterRefusal, objectGate } from './auth/index.ts'
 import type { AuthStores, authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
-import { SECURITY_HEADERS, apiError, isUnchanged, keepPhotoHeaders } from './http.ts'
+import { SECURITY_HEADERS, apiError, isUnchanged, keepPhotoHeaders, markedBy } from './http.ts'
 import { RELEASE_HEADER } from '../shared/release-header.ts'
 import { respond, withSecurityHeaders } from '../shared/security-headers.ts'
 import { STORE_BINDINGS, matchRoute } from './routes.ts'
 import type { HandlerEnv, Route } from './routes.ts'
 import type { LiveList } from '../shared/contract/keys.ts'
+import type { FilesMarked } from '../shared/contract/runs.ts'
 import type { Principal } from './auth/principal.ts'
 import { safeError } from './safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from './trace/span.ts'
@@ -29,8 +30,8 @@ export interface ApiParts {
   stores: (env: Env) => AuthStores
   routes: readonly Route[]
   accessMatrix: readonly AccessRow[]
-  /** The sockets' live notice (BrandAgent `listsChanged`): a write row's lists after its 2xx, the person lists to `ownerId` only. */
-  changed: (env: Env, lists: readonly LiveList[], ownerId: string | null) => Promise<void>
+  /** The sockets' live notice (BrandAgent `listsChanged`): a write row's lists after its 2xx, the person lists to `ownerId` only, with the Library files it deleted or restored. */
+  changed: (env: Env, lists: readonly LiveList[], ownerId: string | null, files?: FilesMarked) => Promise<void>
 }
 
 /** The caller as a span names it: a person's role, or the service token's name. */
@@ -77,8 +78,8 @@ interface Outcome { outcome: string | undefined }
  * Tells the open tabs `lists` changed, after the answer. A failed notice is logged (`at`: the route, or the sign-in),
  * never the request's failure: the tab that wrote has its answer, the others catch up on focus.
  */
-function tell(parts: ApiParts, env: Env, ctx: ExecutionContext, lists: readonly LiveList[], ownerId: string | null, requestId: string, at: { method: string; pattern: string } | { step: 'sign-in' }): void {
-  ctx.waitUntil(parts.changed(env, lists, ownerId).catch((err: unknown) => {
+function tell(parts: ApiParts, env: Env, ctx: ExecutionContext, lists: readonly LiveList[], ownerId: string | null, requestId: string, at: { method: string; pattern: string } | { step: 'sign-in' }, files?: FilesMarked): void {
+  ctx.waitUntil(parts.changed(env, lists, ownerId, ...(files === undefined ? [] : [files])).catch((err: unknown) => {
     console.error({ event: 'live_notice_failed', requestId, ...at, error: safeError(err) })
   }))
 }
@@ -155,7 +156,7 @@ async function answer(parts: ApiParts, request: Request, env: Env, ctx: Executio
   // A write's 2xx, or the redirect a read that writes answers with (the sign-in's return), unless the handler said its
   // answer changed nothing (`changedNothing`).
   const told = (response.status >= 200 && response.status < 300 || (route.method === 'GET' && response.status === 303)) && !isUnchanged(response)
-  if (changes.length > 0 && told) tell(parts, env, ctx, changes, ownerOf(principal), requestId, { method: route.method, pattern: route.pattern })
+  if (changes.length > 0 && told) tell(parts, env, ctx, changes, ownerOf(principal), requestId, { method: route.method, pattern: route.pattern }, markedBy(response))
   // The photo route's stricter CSP and caching survive the wrap (only those exact values: http.ts).
   return keepPhotoHeaders(response, withSecurityHeaders(SECURITY_HEADERS, response))
 }

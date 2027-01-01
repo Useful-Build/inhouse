@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// What an answer shows of the files it saved once some are deleted from the Library (AnswerFiles.tsx). Ways it could fail, written first:
+//  - a deleted picture is drawn, leaves a broken image, a file row or a Download, or takes another's place with it;
+//  - the line miscounts, says "1 images", calls a video or a sheet an image, or shows when nothing is deleted;
+//  - an answer whose every file is deleted shows nothing at all, so nobody knows it had any;
+//  - a restore puts the picture somewhere else, or an answer with nothing deleted is drawn another way than before;
+//  - a picture that's there but can't be read loses its file row.
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { TurnFile } from '../../../shared/contract/runs'
+import { placesOf, type AnswerCall } from './made-images'
+
+const { AnswerFiles } = await import('./AnswerFiles')
+const { rivieraFiles } = await import('../../agent/demo-files')
+const { agent } = await import('../../agent')
+// The part's own lazy chunk, in before the first test draws it.
+await (await import('./media-chunk')).mediaChunk.load()
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const files: TurnFile[] = rivieraFiles(1, 10).map(({ fileId, name, bytes, contentType, image }) => ({ turnId: 't_1', fileId, name, bytes, contentType, image }))
+const call = (count: number, over: Partial<AnswerCall> = {}): AnswerCall => ({ call: 'demo_1', count, width: 1, height: 1, notMade: [], live: true, ...over })
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  // jsdom has none: a video waits for its card to come near the screen.
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
+
+/** An answer's own part, as the task draws it. */
+const answer = async (saved: TurnFile[], calls: AnswerCall[] = []) => {
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: saved, places: placesOf(saved, calls), live: false, phone: false, shownFileId: null, canWrite: true, onRetry: () => {} }))); await vi.dynamicImportSettled() })
+}
+const line = () => host.querySelector('[data-files-deleted]')?.textContent ?? null
+const sheet: TurnFile = { turnId: 't_1', fileId: 'f_demoWeeklyNumbersCsv01', name: 'week.csv', bytes: 9, contentType: 'text/csv' }
+const clip: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketColoursMp401', name: 'clip.mp4', bytes: 9, contentType: 'video/mp4' }
+const chart: TurnFile = { turnId: 't_1', fileId: 'f_demoRefundsByProduct01', name: 'chart.svg', bytes: 9, contentType: 'image/svg+xml' }
+const gone = (f: TurnFile): TurnFile => ({ ...f, deleted: true })
+
+test('a deleted picture leaves the answer with no picture, row or Download of its own, and one line counts it; a restore puts it back in its place', async () => {
+  const calls = [call(4, { live: false })]
+  const four = files.slice(0, 4)
+  await answer(four, calls)
+  const whole = host.innerHTML
+  expect(line()).toBeNull()
+  await answer([four[0]!, gone(four[1]!), four[2]!, gone(four[3]!)], calls)
+  expect([...host.querySelectorAll('[data-output-image]')].map(i => i.getAttribute('src'))).toEqual([four[0]!, four[2]!].map(f => agent.taskFileUrl(f.fileId)))
+  expect(host.querySelector('[data-file-card]')).toBeNull()
+  for (const f of [four[1]!, four[3]!]) expect(host.innerHTML).not.toContain(f.name)
+  expect(line()).toBe('2 images deleted')
+  await answer(four, calls)
+  expect(host.innerHTML).toBe(whole)
+})
+
+test('an answer whose every file is deleted has the line alone', async () => {
+  await answer([gone(files[0]!)], [call(1, { live: false })])
+  expect(host.textContent).toBe('1 image deleted')
+  expect(host.querySelector('img, button, ol')).toBeNull()
+})
+
+test.each([
+  [[gone(files[0]!), gone(files[1]!), gone(files[2]!)], '3 images deleted'],
+  [[gone(sheet)], '1 file deleted'],
+  [[gone(sheet), gone(clip)], '2 files deleted'],
+  [[gone(sheet), gone(chart)], '1 image and 1 file deleted'],
+  [[gone(files[0]!), gone(clip), gone(chart), gone(sheet), files[1]!], '2 images and 2 files deleted'],
+] as const)('the line counts pictures and other files apart (%#: %s)', async (saved, words) => {
+  await answer([...saved])
+  expect(line()).toBe(words)
+})
+
+test("a picture that exists but can't be read keeps its file row, beside the line for a deleted one", async () => {
+  await answer([files[0]!, gone(files[1]!)], [call(2, { live: false })])
+  await act(async () => { host.querySelector('img')!.dispatchEvent(new Event('error')) })
+  expect([...host.querySelectorAll('[data-file-card]')]).toHaveLength(1)
+  expect(host.querySelector('[data-file-card]')!.textContent).toContain(files[0]!.name)
+  expect(line()).toBe('1 image deleted')
+})

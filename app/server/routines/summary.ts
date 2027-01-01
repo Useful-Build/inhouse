@@ -35,7 +35,7 @@ export async function runFacts(db: D1Database, chatId: string, runIds: readonly 
         (SELECT COUNT(DISTINCT n.turn_id || '|' || n.notice_sha256) FROM notify_sends n
           WHERE n.source = 'agent' AND n.outcome = 'posted' AND n.run_id IN (SELECT value FROM json_each(?))) AS notices,
         (SELECT COUNT(*) FROM questions WHERE chat_id = ?) AS questions,
-        (SELECT COUNT(*) FROM chat_files f WHERE f.chat_id = ? AND f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL AND ${IS_RESULT}) AS files,
+        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL AND ${IS_RESULT}) AS files,
         (SELECT COUNT(*) FROM outbox_actions WHERE id IN (SELECT value FROM json_each(?)) AND chat_id <> ? AND origin = 'routine'
           AND state = 'waiting' AND expires_at_ms > ?) AS waiting`,
   ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(askedActions), chatId, nowMs)

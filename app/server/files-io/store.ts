@@ -75,10 +75,10 @@ const pixelsOf = (r: Pick<Row, 'ai_model' | 'width' | 'height'>): { pixels?: Pix
 const pickOf = (r: Pick<Row, 'pick'>): { pick?: number } => (r.pick === null ? {} : { pick: r.pick })
 
 /**
- * The `chat_files` row `f` is one of its answer's results: not a draft, or the answer has nothing but drafts. One that was
+ * The `chat_files` row is one of its answer's results: not a draft, or the answer has nothing but drafts. One that was
  * deleted or replaced still counts as the answer's, so a draft never takes its place.
  */
-export const IS_RESULT = `(f.pick IS NOT 0 OR NOT EXISTS (SELECT 1 FROM chat_files r WHERE r.turn_id = f.turn_id AND r.kind = 'output' AND r.state = 'saved' AND r.pick IS NOT 0))`
+export const IS_RESULT = `(chat_files.pick IS NOT 0 OR NOT EXISTS (SELECT 1 FROM chat_files r WHERE r.turn_id = chat_files.turn_id AND r.kind = 'output' AND r.state = 'saved' AND r.pick IS NOT 0))`
 
 const file = (r: Row): StoredFile => ({
   id: r.id, chatId: r.chat_id, kind: r.kind, path: r.path, name: r.name, contentType: r.content_type, bytes: r.bytes, sha256: r.sha256,
@@ -87,21 +87,24 @@ const file = (r: Row): StoredFile => ({
     ? { r2Key: r.preview_key, bytes: r.preview_bytes, pages: r.preview_pages } : null,
 })
 
+/** The `chat_files` row is in the Library's trash: a person deleted it, and nobody has restored it. */
+export const IN_TRASH = "EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = chat_files.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL)"
+
 /**
  * The saved outputs of the turns `turns` selects (an SQL subquery and its parameters: a history page's turns, so it runs
  * in the page's own batch), oldest first, as their live `file` events named them. A superseded one (a later turn saved
- * the same path) is still its turn's file, as it was live. Bounded by the page's turns times the outputs a turn may save
+ * the same path) is still its turn's file, as it was live, and one in the Library's trash is named as deleted. Bounded by the page's turns times the outputs a turn may save
  * (`FILE_CAPS.maxFilesPerTurn`). Its rows read with `turnFileOf`.
  */
 export const savedOfTurnsStmt = (chatId: string, turns: Stmt): Stmt => stmt(
-  `SELECT * FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND turn_id IN (${turns.sql})
+  `SELECT *, ${IN_TRASH} AS in_trash FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND turn_id IN (${turns.sql})
    ORDER BY created_at_ms, id`,
   chatId, ...turns.params,
 )
 /** A `savedOfTurnsStmt` row: `turn_id IN (...)`, so never null. */
-export type TurnFileRow = Row & { turn_id: string }
+export type TurnFileRow = Row & { turn_id: string; in_trash: 0 | 1 }
 export const turnFileOf = (r: TurnFileRow): TurnFile =>
-  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r), ...imageOf(r), ...pixelsOf(r), ...pickOf(r) })
+  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r), ...imageOf(r), ...pixelsOf(r), ...pickOf(r), ...(r.in_trash === 1 ? { deleted: true } : {}) })
 
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
@@ -254,7 +257,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     async outputAt(at: { chatId: string; turnId: string; path: string }, since: number): Promise<'kept' | 'deleted' | 'saving' | null> {
       const r = await first<{ kept: number; deleted: number }>(db, stmt(
         `SELECT (state = 'saved' OR sha256 <> '') AS kept,
-          EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = chat_files.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL) AS deleted
+          ${IN_TRASH} AS deleted
          ${HELD} ORDER BY kept DESC LIMIT 1`, ...heldParams(at, since)))
       return r === null ? null : r.kept === 1 ? (r.deleted === 1 ? 'deleted' : 'kept') : 'saving'
     },
@@ -388,10 +391,13 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       return file(row)
     },
 
-    /** The chat's current saved files: attachments first, then outputs, each newest first (the restore order). */
-    async listCurrent(chatId: string): Promise<StoredFile[]> {
+    /**
+     * The chat's current saved files: attachments first, then outputs, each newest first (the restore order). `forRun`:
+     * the ones a run's work folder gets, so none in the Library's trash.
+     */
+    async listCurrent(chatId: string, forRun = false): Promise<StoredFile[]> {
       return (await all<Row>(db, stmt(
-        `SELECT * FROM chat_files WHERE chat_id = ? AND state = 'saved' AND replaced_at_ms IS NULL
+        `SELECT * FROM chat_files WHERE chat_id = ? AND state = 'saved' AND replaced_at_ms IS NULL${forRun ? ` AND NOT ${IN_TRASH}` : ''}
          ORDER BY CASE kind WHEN 'input' THEN 0 ELSE 1 END, created_at_ms DESC, id DESC`,
         chatId,
       ))).map(file)
@@ -400,7 +406,8 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     /**
      * Whether the chat holds a file a run's start could list: a saved one (`listCurrent`'s) or an output still pending,
      * whose confirm may land after the next turn's start (the confirm is drained after the turn that saved it ended).
-     * False means `listCurrent` answers none, and keeps answering none until something is uploaded or saved again.
+     * False means `listCurrent` answers none, and keeps answering none until something is uploaded or saved again. One in
+     * the Library's trash counts: the start's list is what takes its copy out of a warm folder, and a restore can bring it back.
      */
     async holdsAny(chatId: string): Promise<boolean> {
       return (await first(db, stmt(

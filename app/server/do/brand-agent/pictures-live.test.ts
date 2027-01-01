@@ -74,6 +74,21 @@ describe('pictures in an answer that is still being written', () => {
       expect(events.findLastIndex(e => e.type === 'file')).toBeGreaterThan(at)
     }, playOptions)
   })
+  it('a picture deleted while the answer runs stays deleted in the open tab when the choice comes', async () => {
+    await inAgent(async h => {
+      const play = await new Play(h).open()
+      for (const m of [SEND, { do: 'images', missed: false, forFile: false }, { do: 'choose', changed: false }, { do: 'end', how: 'done' }] satisfies Move[]) await play.play(m)
+      const run = h.turns()[0]!.run_id
+      let v = emptyView()
+      for (const e of h.events(run)) {
+        // The Library's notice marks the tab's files (src/state/file-marks.ts) just before the choice.
+        if (e.type === 'images.chosen') v = { ...v, files: v.files.map(f => ({ ...f, deleted: true as const })) }
+        v = reduce(v, e, AT, run)
+      }
+      const byPick = (pick: number) => v.files.find(f => f.pick === pick)
+      expect([0, 1, 2].map(pick => byPick(pick)?.deleted)).toEqual([true, undefined, true])
+    }, playOptions)
+  })
   it('a chosen file the agent then changes takes its own place: the whole choice is told again, and the old one is a draft', async () => {
     await inAgent(async h => {
       const play = await new Play(h).open()

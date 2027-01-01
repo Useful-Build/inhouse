@@ -44,7 +44,7 @@ function follow(a: Agent): { frames: RunFrame[]; announced: string[]; follow(run
   const frames: RunFrame[] = []
   const announced: string[] = []
   const follow = (runId: string) => { a.attach(runId, f => frames.push(f)) }
-  a.live({ runStarted: r => { if (r.chatId === CHAT) { announced.push(r.runId); follow(r.runId) } }, caughtUp: () => undefined, trouble: () => undefined })
+  a.live({ runStarted: r => { if (r.chatId === CHAT) { announced.push(r.runId); follow(r.runId) } }, caughtUp: () => undefined, filesMarked: () => undefined, trouble: () => undefined })
   return { frames, announced, follow }
 }
 

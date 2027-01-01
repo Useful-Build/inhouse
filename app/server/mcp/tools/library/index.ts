@@ -36,7 +36,7 @@ import { DELETE, KEEP, LibraryDeleteInputSchema, deleteCardOf } from '../../../q
 import type { StoredDelete } from '../../../questions/library-delete.ts'
 import { questionStore } from '../../../questions/store.ts'
 import { libraryDeleteOf } from '../../../questions/types.ts'
-import { answer, refusal, tool } from '../../server/tool.ts'
+import { answer, refusal, tool, withMarkedFiles } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 /** What to do when a search finds nothing: try once more, then say so, never guess the file. */
@@ -110,10 +110,10 @@ async function deleteConfirmed(card: StoredDelete, questionId: string, scope: To
       && (await library.deletedBy(card.files.map(f => f.id), scope.memberId)).size === card.files.length)
   if (!done) return refusal('changed', DELETE_TEXTS.changed)
   const n = card.files.length
-  return answer(
+  return withMarkedFiles(answer(
     `Deleted ${n} Library ${n === 1 ? 'file' : 'files'}, as the person confirmed: ${card.files.map(f => JSON.stringify(f.name)).join(', ')}. ${LIBRARY_DATA_TEXT}`,
     { question_id: questionId, answer: DELETE, deleted: card.files.map(f => ({ file_id: f.id, name: f.name, type: f.type, size: f.size })) },
-  )
+  ), { ids: card.files.map(f => f.id), deleted: true })
 }
 
 /** The Library area's handlers (composed in ../index.ts). */

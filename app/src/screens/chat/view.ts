@@ -312,11 +312,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }), ...(ev.pick === undefined ? {} : { pick: ev.pick }) }] }
-    // The files and what was chosen of each, as a reload reads them (what the grid makes of it is its own).
+    // The files and what was chosen of each, as a reload reads them (what the grid makes of it is its own). One deleted
+    // meanwhile stays so: no event of a run says that.
     case 'images.chosen': {
       const results = new Map(ev.results.map(f => [f.fileId, f]))
       const had = new Set(v.files.map(f => f.fileId))
-      return { ...v, files: [...v.files.map(f => results.get(f.fileId) ?? (ev.drafts.includes(f.fileId) ? { ...f, pick: 0 } : f)), ...ev.results.filter(f => !had.has(f.fileId))] }
+      return { ...v, files: [...v.files.map(f => ({ ...f, ...(results.get(f.fileId) ?? (ev.drafts.includes(f.fileId) ? { pick: 0 } : {})) })), ...ev.results.filter(f => !had.has(f.fileId))] }
     }
     case 'images': {
       const { type: _, turnId, ...call } = ev

@@ -568,7 +568,8 @@ Chat: what the agent made (S-50, S-51)
             "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
   Expected: a PNG, JPEG, WEBP or GIF the agent or a connected tool saved shows under its answer in the grid of the entry
             below, whole in a square tile with its Download on it; one alone is the same card, at most 380 px wide; from the
-            Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
+            task's own signed-in file route (route 41: same origin, no CSP change, and it still serves a picture saved
+            again later under the same name, so the earlier answer keeps its own), and an SVG it saved shows the same way from its
             preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in a framed card as a
             player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
             loaded only once the card is near the screen, from the file's download route, which answers byte ranges
@@ -709,7 +710,8 @@ Chat: pictures the agent makes
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, what the agent
             reads back, and each refusal of a choice), server/images/choose.test.ts (the choice: what the Library gains, a second one, a picture changed
-            after it, another answer's picture refused), server/images/own-files.test.ts (a draft worked on in a later answer), server/slack/conversation.test.ts (what a thread
+            after it, another answer's picture refused, a deleted result still one),
+            server/images/choose-restored.test.ts (the choice after a backup and a restore), server/images/own-files.test.ts (a draft worked on in a later answer), server/slack/conversation.test.ts (what a thread
             gets), runner/test/run/session.test.ts (a chosen picture sent before the call and saved once), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/do/brand-agent/pictures-live.test.ts (the server's own events, one by one, in the browser's reducer: each
             picture in its place, none of those made for a file, and the choice as one change), e2e/motion/pictures.real.spec.ts (every frame of two
@@ -744,6 +746,40 @@ Chat: pictures the agent makes
             a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
             through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
             answer ends, not until its call does; none was seen on house
+
+Chat: a file deleted from the Library
+  Path:     an answer that saved pictures or files -> one is deleted on the Library page, by the agent's Delete card or by a
+            teammate, or restored from Recently deleted (demo: "Make ten Riviera prints", then "Delete three of the
+            prints from the Library" and Delete on the card)
+  Selector: `[data-files-deleted]`
+  Expected: the answer draws nothing of a deleted file: no picture, no file card, no Download, and the side panel closes
+            if it showed the file. One quiet line under what's left says how many are gone: "1 image deleted", "3 images deleted", "1
+            file deleted" for anything that isn't a picture, "2 images and 1 file deleted" for both. With every file
+            gone the line stands alone under the words. A restore puts each picture back in its own place. Both show at
+            once in every open tab, in a task that is open or was opened before, and the same after a reload, for
+            everyone who can see the task, its owner too, whoever deleted it. The same in a routine run's sheet: the
+            count beside Saved files leaves the deleted ones out. The files brought into the agent's folder for the
+            next turn leave out the deleted ones, and a restored one comes back. An answer with nothing deleted looks
+            as it did. Who may open a file's address hasn't changed: a task's owner can still open a deleted one they have the
+            address of, and nobody else can. A picture that exists but can't be read still has its file card
+  Covered:  e2e/chat-images.spec.ts (three of ten, then the rest), e2e/visual.spec.ts (chat-images-deleted),
+            e2e/api/library.spec.ts (a teammate's delete and restore reach two tabs),
+            src/screens/chat/AnswerFiles.test.ts (the line's words, all deleted, a restore in place, nothing deleted),
+            src/screens/chat/made-images.test.ts (no place for a deleted picture), src/state/file-marks.test.ts (every open
+            tab and older pages, a page read before the notice, the side panel, the demo),
+            src/screens/RoutineRun.test.ts (a run's sheet), server/files-io/store.test.ts and server/api/library.test.ts
+            (the history's mark), server/api/routes-wired.test.ts and server/mcp/tools/library/delete.test.ts (a person's and the
+            agent's delete name their files all the way to the notice), server/egress/files.test.ts (the next turn's folder), server/api/attachments.test.ts
+            (an earlier version of a picture is still served)
+  Gaps:     an SVG saved again under the same name still shows as a file card in the earlier answer: its preview comes from
+            the Library, which serves only the newest. A delete made while a tab's connection was down shows there once
+            the task is read again, but an older page of its history already on screen keeps the file until a reload.
+            A reload while an answer is still running can show a file of it that was just deleted until the next reload.
+            A delete that lands between a page reading the task and its connection opening shows once the task is read
+            again: a new connection hears that the Library changed, not which files. In the large viewer: when the picture
+            it was opened on is deleted, it closes even if the person has paged on to another, and opens again by itself
+            if that picture is restored while others are left.
+            The line goes, with the files, when the trash is emptied (up to 30 days)
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

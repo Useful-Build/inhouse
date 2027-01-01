@@ -1,6 +1,6 @@
 // Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the window light while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
-// composer, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
+// composer, pictures deleted from the Library, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { advanceUntil } from './support/checks.js'
@@ -170,6 +170,37 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(composer).toContainText(/riviera-prints-[0-9a-f]+-4\.webp/)
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeFocused()
+})
+
+test('Images: pictures deleted from the Library leave their answer at once, and a line under the rest says how many; deleting the rest leaves the line alone', async ({ page }) => {
+  await ask(page, TEN)
+  await answered(page, DONE.ten)
+  await expect(tiles(page)).toHaveCount(10)
+  const line = log(page).locator('[data-files-deleted]')
+  await expect(line).toHaveCount(0)
+  const say = async (words: string) => {
+    await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(words)
+    await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+  }
+  const card = log(page).locator('[data-library-delete]')
+  await say('Delete three of the prints from the Library')
+  await expect(card.getByRole('list', { name: 'Files to delete' }).getByRole('listitem')).toHaveCount(3)
+  // Asking deletes nothing.
+  await expect(tiles(page)).toHaveCount(10)
+  await card.getByRole('button', { name: 'Delete 3 files' }).click()
+  await expect(tiles(page)).toHaveCount(7)
+  await expect(line).toHaveText('3 images deleted')
+  await expect(log(page).getByRole('button', { name: 'Show all 7' })).toBeVisible()
+  await answered(page, 'Done. I deleted 3 files from the Library.')
+  // Nothing takes their place: no file card, no failed picture.
+  await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+  await expect(log(page).locator('[data-picture="failed"]')).toHaveCount(0)
+
+  await say('Delete the other prints from the Library')
+  await card.getByRole('button', { name: 'Delete 7 files' }).click()
+  await expect(line).toHaveText('10 images deleted')
+  await expect(grid(page)).toHaveCount(0)
+  await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
 })
 
 test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {

@@ -13,7 +13,7 @@ import { SMALL_PICTURE_TYPE, hasSmallPicture } from '../files/small-picture.ts'
 import type { LibraryRow, OwnReader, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
 import { previewHtml } from '../../shared/files/safe-markup.ts'
-import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
+import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson, markedFiles } from '../http.ts'
 import { fileResponse } from '../files-io/range.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
@@ -126,10 +126,10 @@ export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
   })
 }
 
-async function answer(c: ApiCtx, out: WriteOutcome): Promise<Response> {
+async function answer(c: ApiCtx, out: WriteOutcome, deleted: boolean): Promise<Response> {
   if ('not_found' in out) return apiError('not_found')
   if ('conflict' in out) return apiError('conflict', { current: LibraryFilesSchema.parse({ items: await view(c, out.conflict) }) })
-  return apiJson(LibraryFilesSchema.parse({ items: await view(c, out.ok) }))
+  return markedFiles(apiJson(LibraryFilesSchema.parse({ items: await view(c, out.ok) })), { ids: out.ok.map(f => f.id), deleted })
 }
 
 const write = (to: 'delete' | 'restore') => async (c: ApiCtx): Promise<Response> => {
@@ -137,7 +137,7 @@ const write = (to: 'delete' | 'restore') => async (c: ApiCtx): Promise<Response>
   if ('error' in body) return body.error
   const items: LibraryWrite['items'] = body.ok.items
   const library = storesOf(c).library
-  return answer(c, await library[to](items, writer(c)))
+  return answer(c, await library[to](items, writer(c)), to === 'delete')
 }
 
 /** Row 65, `POST /api/library/delete` `{ items: [{ id, ifRev }] }`: a soft delete (a mark) of 1 to 100 listed files. */

@@ -4,14 +4,19 @@
 // list or only some of the ones it did, deletes again what the person restored, or can't be undone by the Library's own
 // restore.
 import { fc, test } from '@fast-check/vitest'
+import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { runs } from '../../../../shared/testing/prop-runs.ts'
+import { FakeBrandAgentRpc } from '../../../do/brand-agent/testing/fake-brand-agent-rpc.ts'
+import { egressDeps } from '../../../egress/index.ts'
 import { DELETE, DELETE_OPTIONS, KEEP, deleteCardOf, deleteQuestion } from '../../../questions/library-delete.ts'
 import { newFileId } from '../../../files-io/bytes.ts'
 import { questionStore } from '../../../questions/store.ts'
 import { QUESTION_TTL_MS } from '../../../questions/types.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
+import { TOOL_USE_ID_META_KEY } from '../../server/index.ts'
 import { dataOf } from '../../server/test-support.ts'
+import { markedFilesOf } from '../../server/tool.ts'
 import type { ToolDeps, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { DELETE_TEXTS, LIBRARY_DATA_TEXT } from './index.ts'
@@ -108,6 +113,7 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     const r = await remove3(kept.scope, ids)
     expect(r.isError).toBeUndefined()
     expect(dataOf(r)).toEqual({ question_id: kept.id, answer: 'Keep', deleted: [] })
+    expect(markedFilesOf(r)).toBeUndefined()
     expect(r.content[0]!.text).toBe(DELETE_TEXTS.kept)
 
     const expired = await card(MEMBER, chat, ids)
@@ -156,6 +162,8 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     const line = await db.prepare("SELECT actor_id, args_json FROM audit_log WHERE action = 'library.deleted' AND req_id = ?").bind(c.scope.requestId).first<{ actor_id: string; args_json: string }>()
     expect(line).toEqual({ actor_id: MEMBER, args_json: JSON.stringify({ fileIds: listed }) })
     expect(await db.prepare("SELECT COUNT(*) AS n FROM activity_lines WHERE source = 'library' AND template = 'library_deleted' AND actor_id = ? AND source_key IN (SELECT value || '|rev2' FROM json_each(?))").bind(MEMBER, JSON.stringify(listed)).first('n')).toBe(3)
+    // The files it deleted, for the notice to the tasks that show them.
+    expect(markedFilesOf(r)).toEqual({ ids: listed, deleted: true })
     // The same call run again (a resume that was retried) says the same and writes nothing more.
     const again = await remove3({ ...c.scope, requestId: `req-${uniq()}` }, listed)
     expect(dataOf(again)).toEqual(dataOf(r))
@@ -166,6 +174,22 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     // Restored by a person: the old call, run once more, never deletes them again.
     expect(errorOf(await remove3({ ...c.scope, requestId: `req-${uniq()}` }, listed))).toBe('changed')
     expect(await live(all)).toEqual(all)
+  })
+
+  it("through the agent's real wiring, the delete's notice names the files to every open tab", async () => {
+    const chat = await newChat(MEMBER), ids = await files(2)
+    const c = await card(MEMBER, chat, ids)
+    expect(await questions.answer(c.id, [DELETE], at(MEMBER))).toBe(true)
+    // BrandAgent is a fake that says what it was told: everything between the tool and it is the egress's own.
+    const agent = new FakeBrandAgentRpc()
+    const wired = { ...(env as unknown as Record<string, unknown>), BRAND_AGENT: { getByName: () => agent } } as unknown as Env
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'library_delete', arguments: { file_ids: ids }, _meta: { [TOOL_USE_ID_META_KEY]: c.scope.toolUseId } } }
+    const res = await egressDeps(wired, ctx, { runner: 'runner-test' } as never).mcp(
+      new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } }), c.scope)
+    expect((await res.json<{ result: { isError?: boolean } }>()).result.isError).toBeUndefined()
+    expect(await live(ids)).toEqual([])
+    expect(agent.calls.filter(x => x.method === 'listsChanged').map(x => x.args)).toEqual([[['library', 'activity'], MEMBER, { ids, deleted: true }]])
   })
 
   it('all or none: a file that changed after the card was shown stops the whole delete', async () => {

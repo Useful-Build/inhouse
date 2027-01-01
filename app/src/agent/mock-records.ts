@@ -2,6 +2,7 @@
 import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, ProposalStanding, SetAsideReason, StoredMessage, WaitingMemory } from './types'
+import type { TurnFile } from '../../shared/contract/runs'
 import { AgentError, isNoData } from './types'
 import type { AnswerCovers, CheckRulesClient, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
@@ -31,6 +32,7 @@ import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
 import { MockAgentCore } from './mock-core'
 import { demoFile } from './demo-files'
+import { fileSize, fileType } from '../lib/file-meta'
 
 const NO_FILES: LibraryFile[] = []
 
@@ -508,6 +510,18 @@ export class MockAgentRecords extends MockAgentCore {
     for (const id of ids) { const s = this.conflict(`${prefix}:${id}`, 1, () => ({ id, rev: this.rev(`${prefix}:${id}`, 1) })); if (s) return s }
     return null
   }
+  /** As the server's notice after a delete or a restore: the tasks that show the files hear of it. */
+  private async tellMarked(written: Promise<void>, ids: string[], deleted: boolean) {
+    await written
+    this.liveHandlers.forEach(on => on.filesMarked({ ids, deleted }))
+    this.libraryListeners.forEach(l => l())
+  }
+  /** A file an answer saved, as the task's history names it now: marked while it's in the Library's trash. */
+  protected asKept = (f: TurnFile): TurnFile => (this.state.libraryDeleted[f.fileId] ? { ...f, deleted: true } : f)
+  protected inLibrary = (saved: readonly TurnFile[] = []): TurnFile[] => saved.filter(f => !this.state.libraryDeleted[f.fileId])
+  /** What a delete card can list: the Library's live files, and the ones the asking chat saved. */
+  protected deletable = (saved?: readonly TurnFile[]) =>
+    [...this.listFiles(), ...this.inLibrary(saved).map(f => ({ id: f.fileId, name: f.name, type: fileType(f.name), size: fileSize(f.bytes) }))]
   deleteFiles(ids: string[]) {
     const stale = this.staleAmong('file', ids)
     if (stale) return stale
@@ -515,18 +529,19 @@ export class MockAgentRecords extends MockAgentCore {
     for (const id of ids) libraryDeleted[id] = true
     const { at } = this.stamp()
     const filesDeleted = { ...this.server.filesDeleted, ...Object.fromEntries(ids.map(id => [id, at])) }
-    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted }, { filesDeleted })
+    return this.tellMarked(this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted }, { filesDeleted }), ids, true)
   }
   restoreFiles(ids: string[]) {
     const stale = this.staleAmong('file', ids)
     if (stale) return stale
     const libraryDeleted = { ...this.state.libraryDeleted }
     for (const id of ids) delete libraryDeleted[id]
-    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted })
+    return this.tellMarked(this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted }), ids, false)
   }
 
   uploadFiles = (_files: File[]): Promise<LibraryFile[]> => this.rejected('unavailable', "Uploads aren't connected in this demo.", true)
   fileDownloadUrl = (id: string): string | null => demoFile(id)?.path ?? null
+  taskFileUrl = (id: string): string | null => demoFile(id)?.path ?? null
   filePreviewUrl = (id: string): string | null => demoFile(id)?.path ?? null
 
   setAside(id: string, reason: SetAsideReason | null, asked = false, _why?: string) {
@@ -626,7 +641,7 @@ export class MockAgentRecords extends MockAgentCore {
       files: (report.files ?? []).map(fileId => {
         const f = demoFile(fileId)
         if (!f) throw new Error(`Sample data: the run "${chatId}" saved "${fileId}", which isn't one of the demo's files.`)
-        return { turnId, fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.preview ? { previewPages: f.preview.pages } : {}), ...(f.parts === undefined ? {} : { parts: f.parts }) }
+        return this.asKept({ turnId, fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.preview ? { previewPages: f.preview.pages } : {}), ...(f.parts === undefined ? {} : { parts: f.parts }) })
       }),
       nextCursor: null,
       approvals: (await this.demoActions()).list().filter(c => c.routineRun?.runChatId === chatId),

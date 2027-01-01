@@ -190,7 +190,6 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   // are the approvals notice (a settled card or an answered question adds the agent's follow-up to its chat, and an open
   // chat reads its thread again on that notice, as in the product) and a check-back's run, announced as the server's
   // `run.started` is, so the open chat follows it.
-  private liveHandlers = new Set<LiveHandlers>()
   live = (on: LiveHandlers): (() => void) => {
     this.liveHandlers.add(on)
     return () => { this.liveHandlers.delete(on) }
@@ -199,7 +198,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
   onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {
-    const hears = [...(lists.includes('approvals') ? [this.approvalsListeners] : []), ...(lists.includes('tools') ? [this.toolsListeners] : [])]
+    const hears = [...(lists.includes('approvals') ? [this.approvalsListeners] : []), ...(lists.includes('tools') ? [this.toolsListeners] : []), ...(lists.includes('library') ? [this.libraryListeners] : [])]
     hears.forEach(set => set.add(l))
     return () => { hears.forEach(set => set.delete(l)) }
   }

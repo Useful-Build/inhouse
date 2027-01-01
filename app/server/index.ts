@@ -33,7 +33,7 @@ export { DenyEgress } from './egress/deny.ts'
 // `changed`: a write row's lists to the open tabs, through the BrandAgent that holds the sockets.
 const parts: ApiParts = {
   authenticate, checkOrigin, checkAccess, stores: env => openStores(env), routes, accessMatrix,
-  changed: (env, lists, ownerId) => brandAgent(env).listsChanged(lists, ownerId),
+  changed: (env, lists, ownerId, files) => brandAgent(env).listsChanged(lists, ownerId, files),
 }
 
 // The paths Access lets through without a sign-in (a Bypass app each, set by the ops repo) are open with everything

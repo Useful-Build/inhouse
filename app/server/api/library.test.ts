@@ -25,6 +25,7 @@ import { SECURITY_HEADERS, keepPhotoHeaders } from '../http.ts'
 import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
 import { HTML_PREVIEW_STAMP, HTML_STAMP } from '../../shared/files/safe-markup.ts'
+import { markedBy } from '../http.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 import { LIBRARY_TEXT_HEADER } from '../../shared/contract/files.ts'
 import { readTextHead } from '../../src/screens/library/text-head.ts'
@@ -420,6 +421,31 @@ describe('the chat-title rule (test 5, OC 2)', () => {
     const listed = await listAll(personPrincipal(C, 'member'))
     expect(listed.find(f => f.id === r)).toMatchObject({ place: 'routines', link: { to: 'routines' }, from: 'From a routine', madeByAgent: true })
     expect(listed.find(f => f.id === png)).toMatchObject({ kind: 'images', type: 'PNG', src: `/api/library/${png}/download` })
+  })
+})
+
+describe('the files a delete or a restore names for the open tasks', () => {
+  it("the task's own history marks what a teammate deleted, and takes the mark off when they restore it", async () => {
+    const chat = await newChat(A), png = await output(chat, `${uniq()}.png`, 'x', 'image/png')
+    const turn = await db.prepare('SELECT turn_id FROM chat_files WHERE id = ?').bind(png).first<string>('turn_id')
+    await db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, at_ms) VALUES (?, ?, 'r_marks', ?, 0, 'user', 'Make a logo', 1)").bind(`${turn}.u`, chat, turn).run()
+    const shown = async () => (await stores.chats.page(chat, A, null, 50))!.files.map(f => [f.fileId, f.deleted])
+    expect(await shown()).toEqual([[png, undefined]])
+    expect((await del(personPrincipal(C, 'member'), [{ id: png, ifRev: 1 }])).status).toBe(200)
+    expect(await shown()).toEqual([[png, true]])
+    expect((await restore(personPrincipal(B, 'member'), [{ id: png, ifRev: 2 }])).status).toBe(200)
+    expect(await shown()).toEqual([[png, undefined]])
+  })
+  it("a teammate's delete and restore name exactly the files they changed; a refused one, or one of a file kept apart, names none", async () => {
+    const chat = await newChat(A), teammate = personPrincipal(C, 'member')
+    const [x, y] = [await output(chat, `${uniq()}.png`, 'x', 'image/png'), await output(chat, `${uniq()}.png`, 'y', 'image/png')]
+    expect(markedBy(await del(teammate, [{ id: x, ifRev: 1 }, { id: y, ifRev: 1 }]))).toEqual({ ids: [x, y], deleted: true })
+    expect(markedBy(await restore(teammate, [{ id: y, ifRev: 2 }]))).toEqual({ ids: [y], deleted: false })
+    // Made once its task had read a customer's details: nobody's Library lists it, so no write finds it to name.
+    await db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (20, ?, ?, 't_lib_marks', 'customer_lookup', '7001')").bind(A, chat).run()
+    const apart = await output(chat, `${uniq()}.png`, 'z', 'image/png', { atMs: 30 })
+    const refused = [await del(teammate, [{ id: y, ifRev: 1 }]), await del(teammate, [{ id: apart, ifRev: 1 }]), await del(personPrincipal(A, 'member'), [{ id: apart, ifRev: 1 }])]
+    expect(refused.map(r => [r.status, markedBy(r)])).toEqual([[409, undefined], [404, undefined], [404, undefined]])
   })
 })
 

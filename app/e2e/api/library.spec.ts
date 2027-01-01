@@ -10,7 +10,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectConflict, expectError, imageBytes, me, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditMax, expectOneLine, writeSql } from './db.ts'
-import { answerOf, createChat, send } from './chat-kit.ts'
+import { answerOf, createChat, send, Tab } from './chat-kit.ts'
 import { needsLocalD1, needsWatchBuild } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 import { HTML_PREVIEW_STAMP } from '../../shared/files/safe-markup.ts'
@@ -279,6 +279,10 @@ test.describe('uploads, listing and the byte path', () => {
     for (const items of [[{ id: csv.id, ifRev: 1 }, { id: csv.id, ifRev: 1 }], [], Array.from({ length: 101 }, () => ({ id: csv.id, ifRev: 1 }))]) {
       expect((await write(request, dana, 'delete', items)).status).toBe(400)
     }
+    // Every open tab hears which file a delete and a restore changed, a teammate's two tabs here; a refused one names none.
+    const tabs = [await Tab.open(dana), await Tab.open(dana)]
+    const named = (t: Tab) => t.messages.flatMap(m => (m.type === 'changed' && m.files?.ids.includes(csv.id) ? [m.files] : []))
+    const told = (n: number) => Promise.all(tabs.map(t => t.until(() => named(t).length >= n, `${n} notices that name the file`)))
     // A stale revision on one of two files: 409 with both as they are, and neither changed.
     const stale = await write(request, leo, 'delete', [{ id: csv.id, ifRev: 1 }, { id: other.id, ifRev: 7 }])
     const current = expectConflict(stale) as { items: File_[] }
@@ -288,6 +292,7 @@ test.describe('uploads, listing and the byte path', () => {
     const gone = await write(request, leo, 'delete', [{ id: csv.id, ifRev: 1 }])
     expect(gone.status, gone.text).toBe(200)
     expect(gone.json.items[0]).toMatchObject({ id: csv.id, rev: 2 })
+    await told(1)
     expect(await ids(request, dana)).not.toContain(csv.id)
     const trash = (await pagesOf(request, dana, true)).find(f => f.id === csv.id)
     expect(trash, 'the trash lists it').toMatchObject({ id: csv.id, rev: 2 })
@@ -299,6 +304,11 @@ test.describe('uploads, listing and the byte path', () => {
     const back = await write(request, dana, 'restore', [{ id: csv.id, ifRev: 2 }])
     expect(back.status, back.text).toBe(200)
     expect(back.json.items[0]).toMatchObject({ id: csv.id, rev: 3 })
+    await told(2)
+    for (const t of tabs) {
+      expect(named(t)).toEqual([{ ids: [csv.id], deleted: true }, { ids: [csv.id], deleted: false }])
+      t.close()
+    }
     expect(await ids(request, leo)).toContain(csv.id)
     expect((await call(request, leo, 'GET', `/api/library/${csv.id}/download`)).bytes.toString()).toBe(CSV)
     // A restore of a file that was never deleted is a no-op that answers the file as it is.

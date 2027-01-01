@@ -97,6 +97,8 @@ export const TurnFileSchema = z.object({
   pixels: z.object({ width: MadeImageSchema.shape.width.unwrap(), height: MadeImageSchema.shape.height.unwrap() }).optional(),
   /** What the agent chose of its answer's pictures: 1 and up is a result and its place, 0 a draft. Absent: never chosen, so it's shown. */
   pick: z.number().int().min(0).optional(),
+  /** It's in the Library's trash: its answer says so in place of it, until a restore. A live `file` event never has it. */
+  deleted: z.literal(true).optional(),
 })
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
@@ -343,17 +345,24 @@ export const SocketClientMsgSchema = z.discriminatedUnion('type', [
 ])
 
 /**
+ * The files one Library delete (`deleted`) or restore put there, for the tasks that show them. At most 100: what one
+ * request may name (`LibraryWriteSchema`), so a notice is never cut short.
+ */
+export const FilesMarkedSchema = z.object({ ids: z.array(FileIdSchema).min(1).max(100), deleted: z.boolean() })
+export type FilesMarked = z.infer<typeof FilesMarkedSchema>
+
+/**
  * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
  * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
  * the browser skips it) and may name the receiver's own chats it concerns, `run.started` a run of this person's to follow.
- * A notice carries names and ids, never rows.
+ * A notice carries names and ids, never rows. `files` names only files every person on the brand may open: the Library's, and drafts (`pick` 0) by their id.
  */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
   z.object({ type: z.literal('attached'), runId: RunIdSchema, lastSeq: z.number().int().min(0), live: z.boolean() }),
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
   // `chats`: the chats of the receiver's own that this notice concerns (an approvals notice for one chat's card). Absent: unknown, so every chat it holds may be stale.
-  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32), chats: z.array(ChatIdSchema).max(32).optional() }),
+  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32), chats: z.array(ChatIdSchema).max(32).optional(), files: FilesMarkedSchema.optional() }),
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   // Chat v2 only: a followed run's live frames, in the order they were made.
   z.object({ type: z.literal('live'), runId: RunIdSchema, frames: z.array(LiveFrameSchema).min(1) }),

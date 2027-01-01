@@ -617,6 +617,13 @@ describe('live notices (names only, two audiences)', () => {
     expect(notices(theirs)).toEqual([{ type: 'changed', lists: ['permissions', 'channels'] }])
   }))
 
+  it("the files a Library delete or restore named go with the team's lists, to every socket of every person", () => inAgent(async h => {
+    const tabs = [accepted(h, owner), accepted(h, owner), accepted(h, other), accepted(h, admin)]
+    const files = { ids: ['f_AAAAAAAAAAAAAAAAAAAAAA'], deleted: true }
+    h.hub.changed(['library', 'activity'], MEMBER, undefined, files)
+    for (const ws of tabs) expect(notices(ws)).toEqual([{ type: 'changed', lists: ['library', 'activity'], files }])
+  }))
+
   it('a socket past its lease is closed 4401 and told nothing; a socket gone from the runtime stops nobody else', () => inAgent(async h => {
     const short = accepted(h, { ...owner, expMs: T0 + 10 * MIN })
     const gone = accepted(h, other)
