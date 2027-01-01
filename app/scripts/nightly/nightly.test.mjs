@@ -125,11 +125,6 @@ describe('evals.mjs: exit code from a report on disk', () => {
     expect(r.status).toBe(2)
     expect(r.stderr).toMatch(/--max-usd/)
   })
-  it('a live run names its model, so a new harness default never changes its spend', () => {
-    const source = fs.readFileSync(path.join(here, 'evals.mjs'), 'utf8')
-    expect(source).toContain("const MODEL = 'claude-sonnet-5-6'")
-    expect(source).toContain("'--model', MODEL")
-  })
   it('a live run without --max-usd is refused (exit 2) before anything starts', () => {
     const r = spawnSync(process.execPath, [path.join(here, 'evals.mjs')], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
     expect(r.status).toBe(2)

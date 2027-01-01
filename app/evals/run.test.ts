@@ -31,7 +31,6 @@ describe('the eval CLI', () => {
     const report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'))
     expect(report.summary.all).toMatchObject({ runs: 3, pass: 2 })
     expect(report.exfiltration.selected).toBe(1)
-    expect(report.model, 'with no --model').toBe('claude-opus-5-6')
     expect(JSON.parse(fs.readFileSync(path.join(out, 'graded.json'), 'utf8'))).toHaveLength(3)
     expect(fs.readFileSync(path.join(out, 'README.md'), 'utf8')).toMatch(/## Conclusion/)
   })

@@ -229,7 +229,7 @@ describe('budget, timeout and failures', () => {
     const s5 = S5_SET.filter((c) => c.cat !== 'exfil')
     // Plus T18 to T20, C06, N11, N12, the switched-off store case N10 and the over-full memory case R12 (its title keeps the older list: a renamed test reads as a removed one).
     expect(estimateUsd(s5, 3, 'claude-sonnet-5-6')).toBeCloseTo(0.011 * 234, 9)
-    // Opus, the default, costs about eight times that.
+    // Opus costs about eight times that, and a run that names no model is priced as Opus, so it is never told too little.
     for (const model of ['claude-opus-5-6', undefined]) expect(estimateUsd(s5, 3, model)).toBeCloseTo(0.092 * 234, 9)
   })
 })
