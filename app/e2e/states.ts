@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
 import { draftRows, openDraft } from './support/approvals.js'
+import type { DemoSwitches } from './support/fx.js'
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -27,6 +28,8 @@ export type UiState = {
   a11y?: boolean
   /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
   settings?: Record<string, string>
+  /** Demo-only switches the page is seeded with. */
+  demo?: DemoSwitches
 }
 
 // Opens the sidebar drawer on a phone; on desktop the sidebar is always there.
@@ -113,6 +116,11 @@ export const STATES: UiState[] = [
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
+  {
+    // One day of data is one bar on the month's axis, never a block across the chart.
+    name: 'act-usage-one-day', scenario: 'Normal', hash: '#/usage', ready: 'Breakdown',
+    demo: { oneDayMonth: true },
+  },
   // Ready with its last row: this computer's dictation is asked for after the rest of the page.
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Your voice stays on this computer.', true),
   page_('act-settings-memory', 'Normal', '#/memory', 'Waiting for you', true),
@@ -654,7 +662,7 @@ export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
   const client = mockClient(page)
   if (s.settings) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { settings: s.settings })
-  else await client.seed({ scenario: s.scenario, theme, once: false })
+  else await client.seed({ scenario: s.scenario, theme, once: false, demo: s.demo })
   if (s.before) await s.before(page)
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()
