@@ -475,11 +475,21 @@ function labelOf(block: Record<string, unknown>, name: string, label: string): s
  */
 const ENGINE_SPEND_LIMIT = `API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`
 
-/** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
+/**
+ * What the chat says when the model's own safety check declined the request and that ended the turn. The engine writes a
+ * text of its own about the decline (`error` set, `stop_reason` `refusal`), which is never shown: it talks about Claude
+ * Code and a message id, and the turn can still go on and answer after it. Only the turn's `result` says it ended there.
+ */
+const MODEL_DECLINED = 'The AI model declined this request. Try rephrasing it, or start a new task.'
+
+/** The blocks of one SDK message the chat shows, in order; empty for anything but an assistant message or a declined end. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
-  if (truncated || message.type !== 'assistant') return []
+  if (truncated) return []
+  if (message.type === 'result') return message.is_error === true && message.stop_reason === 'refusal' ? [{ kind: 'text', text: MODEL_DECLINED }] : []
+  if (message.type !== 'assistant') return []
   const inner = message.message
   if (!isRecord(inner) || !Array.isArray(inner.content)) return []
+  if (message.error !== undefined && inner.stop_reason === 'refusal') return []
   const parent = typeof message.parent_tool_use_id === 'string' && message.parent_tool_use_id !== '' ? message.parent_tool_use_id : undefined
   const subagent = typeof message.parent_tool_use_id === 'string'
   const helperId = parent !== undefined && HelperIdSchema.safeParse(parent).success ? parent : undefined

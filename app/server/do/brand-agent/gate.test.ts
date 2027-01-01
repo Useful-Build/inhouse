@@ -1200,6 +1200,22 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number), timing: expect.any(Object) })
   }))
 
+  it('a turn the model declined ends failed with the plain sentence, and its calls so far are settled', () => inAgent(async h => {
+    const a = await liveTurn(h)
+    for (const [id, micro] of [['c1', 90_000], ['c2', 40_000]] as const) {
+      ask(h, a.turnId, id, 100_000)
+      await settle()
+      await h.core.renewModelCall(a.turnId, id, U(0))
+      await h.core.releaseModelCall(a.turnId, id, { usage: U(micro), cut: false })
+    }
+    const message = { type: 'assistant', parent_tool_use_id: null, error: 'invalid_request', message: { stop_reason: 'refusal', content: [{ type: 'text', text: "API Error: Opus 5.6's safeguards flagged this message." }] } }
+    h.push(a.turnId, ev.started(), { type: 'sdk', truncated: false, message }, { type: 'sdk', truncated: false, message: { type: 'result', subtype: 'success', is_error: true, stop_reason: 'refusal' } }, ev.finished('success', true), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    expect(h.events(a.runId).filter(e => e.type === 'part')).toMatchObject([{ part: { type: 'text', text: 'The AI model declined this request. Try rephrasing it, or start a new task.' } }])
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'sdk_error' })
+    expect(ledger(h).at(-1)).toEqual(['settle', 130_000])
+  }))
+
   it('a clamped step posts the close-to-cap notice once in the turn, and a step sent as asked posts none', () => inAgent(async h => {
     tightCap(h, 9_700_000)
     const a = await liveTurn(h)

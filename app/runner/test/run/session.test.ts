@@ -1568,6 +1568,8 @@ describe('sessionEnv', () => {
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
         // Claude Code's commit and PR workflow text stays out of the agent's context.
         'CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS',
+        // A declined request never moves to a model the turn may not call.
+        'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK',
         'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS', 'MCP_PROTOCOL_NEGOTIATION', 'MCP_DISCOVERY_CACHE',
         // The prompt cache lifetime, for the conversation and the helpers.
         'CLAUDE_CODE_PROMPT_CACHE_TTL', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL',
