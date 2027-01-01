@@ -9,6 +9,7 @@
 //  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a saved video isn't a player; a drafted
 //    approval shows no status, or not in the card's own words (a teammate's card reads as the viewer's), or a card the
 //    report draws in full is listed again as a row;
+//  - a file deleted while the run is being read comes back with the older answer;
 //  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -18,7 +19,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
 const fake = vi.hoisted(() => ({
-  routineRunChat: vi.fn(), go: vi.fn(),
+  routineRunChat: vi.fn(), go: vi.fn(), changed: 0,
   filePreviewUrl: (id: string) => `/api/library/${id}/preview`,
   taskFileUrl: (id: string) => `/api/files/${id}`,
 }))
@@ -36,7 +37,7 @@ vi.mock('./chat/Parts', () => ({
 }))
 const DATA = vi.hoisted(() => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
 vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({ data: DATA }), useAgentData: () => DATA }))
-vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
+vi.mock('../state/store-hooks', () => ({ useChanged: () => fake.changed }))
 vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
@@ -57,7 +58,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 let asked: string[]
 beforeEach(() => {
-  fake.routineRunChat.mockReset(); asked = []
+  fake.routineRunChat.mockReset(); fake.changed = 0; asked = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -241,6 +242,32 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('[data-files-deleted]')?.textContent).toBe('1 image and 1 file deleted')
     expect(host.textContent).not.toContain('weekly-summary.pdf')
     expect(new Set(previews)).toEqual(new Set([null]))
+  })
+
+  test.each(['before', 'after'] as const)('a file deleted while the run is first read stays gone when the read after the notice answers %s the first one', async when => {
+    const reads: ((p: RoutineRunChat) => void)[] = []
+    fake.routineRunChat.mockImplementation(() => new Promise(r => { reads.push(r) }))
+    await show()
+    fake.changed = 1
+    await show()
+    expect(reads).toHaveLength(2)
+    const old = () => reads[0]!({ ...page([said(1, 'Saved one.')]), files: [FILE] })
+    const now = () => reads[1]!({ ...page([said(1, 'Saved one.')]), files: [{ ...FILE, deleted: true }] })
+    for (const answer of when === 'before' ? [now, old] : [old, now]) { answer(); await flush() }
+    expect(report()).toEqual(['Saved one.'])
+    expect(host.querySelectorAll('[data-run-file]')).toHaveLength(0)
+    expect(host.querySelector('[data-files-deleted]')?.textContent).toBe('1 file deleted')
+  })
+
+  test('a read after a notice that fails leaves the run as it was shown', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fake.routineRunChat.mockResolvedValueOnce(page([said(1, 'All matched.')])).mockRejectedValueOnce(new Error('down'))
+    await show()
+    fake.changed = 1
+    await show()
+    expect(warn).toHaveBeenCalled()
+    expect(report()).toEqual(['All matched.'])
+    warn.mockRestore()
   })
 
   test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {

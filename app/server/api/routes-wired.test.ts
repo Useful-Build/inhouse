@@ -6,6 +6,7 @@
 //     requireObject: api.ts must turn that into 500, so the wiring can't pass with a skipped check;
 //  4. such a handler reads or writes a store before its requireObject (harmless while the owner is the caller, but a
 //     later owner-from-input change would read another person's data before the refusal);
+//  5. a Library delete's or restore's notice loses the files it names on the way out, so open tasks go on showing them;
 //  6. the photo route's stricter CSP and caching are lost in api.ts's wrap, or another handler can loosen the site's.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -115,6 +116,22 @@ describe('each wired route runs its handler (failure 1)', () => {
     expect((await call('/api/settings/technical', { token: tokens.member })).body.items).toEqual([
       expect.objectContaining({ key: 'stage', value: 'Act' }), expect.objectContaining({ key: 'tm:fable:on', value: 'off' }),
     ])
+  })
+})
+
+describe("a Library delete and restore name their files in the notice, from the handler to the tabs (failure 5)", () => {
+  it('the ids one uploaded, deleted and restored file had; the upload names none', async () => {
+    const told: unknown[][] = []
+    const by = async (path: string, init: RequestInit) => {
+      const res = await api({ ...parts(), changed: async (_env, lists, _owner, ...files) => { told.push([lists, ...files]) } }, new Request(`${BRAND.origin}${path}`, {
+        ...init, method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': tokens.member, Origin: BRAND.origin, ...init.headers },
+      }), env, ctx, `req-${++k}`)
+      expect(res.status, path).toBeLessThan(300)
+      return res.json<{ id: string }>()
+    }
+    const { id } = await by('/api/library/uploads', { body: 'a,1\n', headers: { 'Content-Length': '4', 'X-File-Name': `wired-${k}.csv` } })
+    for (const [what, ifRev] of [['delete', 1], ['restore', 2]] as const) await by(`/api/library/${what}`, { body: JSON.stringify({ items: [{ id, ifRev }] }), headers: { 'Content-Type': 'application/json' } })
+    expect(told).toEqual([[['library', 'activity']], [['library'], { ids: [id], deleted: true }], [['library'], { ids: [id], deleted: false }]])
   })
 })
 

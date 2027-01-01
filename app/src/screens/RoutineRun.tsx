@@ -2,7 +2,7 @@
 // wrote (route 175), read-only, the files it saved, the approvals it drafted and the changes it made. The run's chat is the team's, so nobody
 // types into it; "Ask about this" starts the person's own chat with the report as its quote. Run chats never show in
 // Recent chats: they belong to the routine principal, and this is the one way in.
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { agent } from '../agent'
 import { AgentError } from '../agent/types'
@@ -44,26 +44,24 @@ function useRunChat(routineId: string, chatId: string, attempt: number, onMissin
   const [older, setOlder] = useState<'loading' | 'failed' | null>(null)
   const changed = useChanged(['approvals', 'routines', 'library'])
   const key = `${routineId}|${chatId}|${attempt}`
+  const shown = useRef<string>(undefined)
+  // One read counts at a time: a change drops the one on its way, so an older answer never lands on a newer one.
   useEffect(() => {
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor, files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } })
+      if (!live) return
+      shown.current = key
+      const newest = { messages: p.messages, next: p.nextCursor }
+      setGot(g => ({ key, page: { ...(g?.key === key && g.page !== 'failed' ? withNewestPage(g.page, newest, chatId) : newest), files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } }))
     }, (e: unknown) => {
       console.warn('Inhouse: could not read the run.', e)
-      if (!live) return
+      // A run already on screen stays there.
+      if (!live || shown.current === key) return
       setGot({ key, page: 'failed' })
       if (e instanceof AgentError && e.code === NOT_FOUND) onMissing?.(chatId)
     })
     return () => { live = false }
-  }, [routineId, chatId, key, onMissing])
-  useEffect(() => {
-    if (changed === 0) return
-    let live = true
-    agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } } : g))
-    }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
-    return () => { live = false }
-  }, [changed, routineId, chatId, key])
+  }, [changed, routineId, chatId, key, onMissing])
   const page = got?.key === key ? got.page : undefined
   const more = () => {
     if (!page || page === 'failed' || page.next === null) return

@@ -260,7 +260,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
             "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
-            rows, for what went ahead with nobody asked), "Ask about this", Steps
+            rows, for what went ahead with nobody asked), `data-files-deleted`, "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
@@ -269,6 +269,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             a drafted approval's row says where its card got to exactly as the card does (`kickerOf`), and a teammate's
             card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
             chat) has no row too, so one card shows once (#2291);
+            a saved file deleted from the Library has no row, no Download and no place in "Saved 3 files", its preview
+            closes, and one line under Saved files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
+            a restore brings it back (docs/features/chats.md, "Chat: a file deleted from the Library");
             the report is what the run answered: the one-line notes the agent wrote while it worked ("Let me check the
             stock") are left out of it and of "Ask about this", as a task folds them away; its cards and tables stay, and so
             do a text of more than one line and the line just before a card, which can hold what was found; a run that
@@ -345,7 +348,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/Routines.test.ts (a deleted routine's run opens with its line),
-            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
+            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out, a deleted file's row, count,
+            preview and line, and a delete while the run is being read),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,

@@ -753,12 +753,17 @@ Chat: a file deleted from the Library
             src/screens/chat/made-images.test.ts (no place for a deleted picture), src/state/file-marks.test.ts (every open
             tab and older pages, a page read before the notice, the side panel, the demo),
             src/screens/RoutineRun.test.ts (a run's sheet), server/files-io/store.test.ts and server/api/library.test.ts
-            (the history's mark), server/egress/files.test.ts (the next turn's folder), server/api/attachments.test.ts
+            (the history's mark), server/api/routes-wired.test.ts and server/mcp/tools/library/delete.test.ts (a person's and the
+            agent's delete name their files all the way to the notice), server/egress/files.test.ts (the next turn's folder), server/api/attachments.test.ts
             (an earlier version of a picture is still served)
   Gaps:     an SVG saved again under the same name still shows as a file card in the earlier answer: its preview comes from
             the Library, which serves only the newest. A delete made while a tab's connection was down shows there once
             the task is read again, but an older page of its history already on screen keeps the file until a reload.
             A reload while an answer is still running can show a file of it that was just deleted until the next reload.
+            A delete that lands between a page reading the task and its connection opening shows once the task is read
+            again: a new connection hears that the Library changed, not which files. In the large viewer: when the picture
+            it was opened on is deleted, it closes even if the person has paged on to another, and opens again by itself
+            if that picture is restored while others are left.
             The line goes, with the files, when the trash is emptied (up to 30 days)
 
 Chat: a saved file's card
