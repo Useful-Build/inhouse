@@ -221,7 +221,7 @@ export const RunStartFields = z.strictObject({
   /** `""` resumes after a deferred tool call's answer, so it's allowed only with `resume: true`. */
   prompt: z.string().max(PROMPT_MAX_CHARS),
   model: Model,
-  /** The engine's background (Haiku-class) model; subagents use `model`. */
+  /** The engine's background model (its titles and small jobs); subagents use `model`. */
   sideModel: Model,
   /** Set by the Worker (the brand's agent instructions and the house prompt). */
   systemPrompt: z.string().refine((p) => utf8.encode(p).length <= SYSTEM_PROMPT_MAX_BYTES, { message: `system prompt over ${SYSTEM_PROMPT_MAX_BYTES} bytes` }),

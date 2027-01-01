@@ -38,8 +38,8 @@ describe('turn outcomes, each with its own words', () => {
     expect(v.turns[T].state).toBe('failed')
   })
   test('cap_reached names the cheaper mode only when the server says there is one', () => {
-    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
-    expect(lastText(v)).toBe("There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise the monthly spending limit in Settings.")
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached', cheaper: 'Fast' })
+    expect(lastText(v)).toBe("There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like Fast, and ask again, or an admin can raise the monthly spending limit in Settings.")
   })
   test('a turn that fails before it starts still shows what was asked', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' })

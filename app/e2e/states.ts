@@ -324,7 +324,7 @@ export const STATES: UiState[] = [
     act: async page => {
       // On a phone team settings are read-only text (D4): the shot is the page as it opens.
       if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      for (const name of ['Max', 'Fast', 'Instant']) {
+      for (const name of ['Expert', 'Fast']) {
         const other = page.getByRole('switch', { name, exact: true })
         await other.click()
         await expect(other).not.toBeChecked()

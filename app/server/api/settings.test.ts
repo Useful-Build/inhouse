@@ -77,16 +77,16 @@ describe('scopes (failure 1)', () => {
 })
 
 describe("a mode's model", () => {
-  it('takes one of the four models or a reset, for a mode that exists; anything else is refused and nothing is saved', async () => {
+  it('takes one of the three models or a reset, for a mode that exists; anything else, Haiku included, is refused and nothing is saved', async () => {
     let rev = 0
-    for (const value of ['fable', 'opus', 'sonnet', 'haiku', null]) {
+    for (const value of ['fable', 'opus', 'sonnet', null]) {
       const r = await json(techPut('tm:fable:model', { value, ifRev: rev }).res)
       expect(r, String(value)).toMatchObject({ status: 200, body: { value } })
       rev = r.body.rev as number
     }
     const before = await snapshot(db)
-    for (const value of ['', 'gone', 'Fable', 'claude-fable-5-2', true]) expect((await json(techPut('tm:fable:model', { value, ifRev: rev }).res)).status, String(value)).toBe(400)
-    expect((await json(techPut('tm:gpt-x:model', { value: 'opus', ifRev: 0 }).res)).status).toBe(404)
+    for (const value of ['', 'haiku', 'gone', 'Fable', 'claude-fable-5-2', true]) expect((await json(techPut('tm:fable:model', { value, ifRev: rev }).res)).status, String(value)).toBe(400)
+    for (const mode of ['gpt-x', 'haiku']) expect((await json(techPut(`tm:${mode}:model`, { value: 'opus', ifRev: 0 }).res)).status, mode).toBe(404)
     expect((await json(put('brand', 'tm:fable:model', { value: 'opus', ifRev: 0 }).res)).status).toBe(404)
     expect(await snapshot(db)).toEqual(before)
   })

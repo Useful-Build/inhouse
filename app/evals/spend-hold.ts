@@ -3,7 +3,6 @@
 // of the capability run (2026-12-02, Sonnet 5.5 medium, product target). Prints JSON; the write-up is
 // evals/results/2026-12-04-s45-spend-hold.md. Run in app/: `node evals/spend-hold.ts > evals/results/2026-12-04-s45-spend-hold/holds.json`
 import { readFileSync } from 'node:fs'
-import { MODES } from '../shared/modes.ts'
 import { CATALOG } from '../server/model/catalog.ts'
 import type { Price } from '../server/model/catalog.ts'
 import { clampMaxTokens, priceWorst } from '../server/model/pricing.ts'
@@ -30,8 +29,8 @@ const worst = (price: Price, input: number, maxTokens: number, searches: number)
 /** The names two entries had when this was measured; their prices are the same today. */
 const MEASURED_AS: Readonly<Record<string, string>> = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5' }
 
-/** Each model's row under the mode that ran it then, which has the model's own id. */
-const labelOf = (id: string) => MODES.find(m => m.id === id)!.label
+/** Each model's row under the mode that ran it then, by the name that mode had. */
+const RAN_BY: Readonly<Record<(typeof CATALOG)[number]['id'], string>> = { fable: 'Max', opus: 'Smart', sonnet: 'Fast', haiku: 'Instant' }
 
 const models = CATALOG.map(m => {
   const price = m.price as Price
@@ -60,7 +59,7 @@ const models = CATALOG.map(m => {
       maxTokensAt60Cents: call <= 600_000 ? MAX_OUTPUT_TOKENS : clampMaxTokens(price, STANDARD, { inputTokens: input, rate: 'cacheWrite5m', searchUses: 0 }, MAX_OUTPUT_TOKENS, MIN_CLAMPED_OUTPUT_TOKENS, 600_000),
     }
   })
-  return { label: labelOf(m.id), name: MEASURED_AS[m.id] ?? m.name, perContext }
+  return { label: RAN_BY[m.id], name: MEASURED_AS[m.id] ?? m.name, perContext }
 })
 
 // Real turns: the capability run's 30 repeats (route 42 cost per repeat).

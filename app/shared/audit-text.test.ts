@@ -41,8 +41,10 @@ describe('auditText', () => {
 describe('setting names and values under the registry as it is now (fix round 1)', () => {
   it("uses the page's label where the key has one, the raw key otherwise", () => {
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: true }, names).detail).toBe('Require approval for all team rules: on')
-    expect(auditText({ action: 'setting.changed', scope: 'technical', key: 'tm:fable:effort', value: 'High' }, names).detail).toBe('Effort for Max: High')
-    for (const [key, value, detail] of [['tm:fable:model', 'opus', 'Model for Max: Opus 5.6'], ['tm:opus:model', 'fable', 'Model for Smart: Fable 5.2'], ['tm:haiku:on', 'off', 'Model Instant: off']] as const) {
+    expect(auditText({ action: 'setting.changed', scope: 'technical', key: 'tm:fable:effort', value: 'High' }, names).detail).toBe('Effort for Expert: High')
+    for (const [key, value, detail] of [['tm:fable:model', 'opus', 'Model for Expert: Opus 5.6'], ['tm:opus:model', 'fable', 'Model for Smart: Fable 5.2'], ['tm:fable:on', 'off', 'Expert: off'],
+      // Lines from before the mode went still read.
+      ['tm:haiku:on', 'off', 'Instant: off'], ['tm:haiku:model', 'opus', 'Model for Instant: Opus 5.6'], ['tm:fable:model', 'haiku', 'Model for Expert: Haiku 5.5']] as const) {
       expect(auditText({ action: 'setting.changed', scope: 'technical', key, value }, names).detail).toBe(detail)
     }
     for (const [key, value, detail] of [

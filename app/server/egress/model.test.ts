@@ -521,13 +521,22 @@ describe('the model and the counts (failure 7)', () => {
     const res = await call(h, { ...small, model: 'claude-opus-5-6' })
     expect([res.status, await json(res)]).toEqual([403, { type: 'error', error: { type: 'permission_error', message: 'model_off' } }])
   })
-  it('only the grant model and side model; the side model is off when Haiku is', async () => {
+  it('only the grant model and side model; the side model goes by no mode\'s switch', async () => {
     const h = await harness()
     expect((await call(h, { ...small, model: 'claude-opus-5-6' })).status).toBe(403)
     expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(200)
     h.settings['tm:haiku:on'] = 'off'
-    expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(403)
-    expect(h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as ModelCallWorst).model)).toEqual(['claude-haiku-5-5'])
+    expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(200)
+    expect(h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as ModelCallWorst).model)).toEqual(['claude-haiku-5-5', 'claude-haiku-5-5'])
+    for (const on of ['on', 'off']) {
+      const today = await harness({}, { ...GRANT, model: 'claude-opus-5-6', sideModel: 'claude-sonnet-5-6', pickerId: 'opus' })
+      today.settings['tm:sonnet:on'] = on
+      expect((await call(today, { ...small, model: 'claude-sonnet-5-6' })).status, `Fast ${on}`).toBe(200)
+    }
+  })
+  it('a turn that started on the mode that is gone finishes on its model', async () => {
+    const h = await harness({}, { ...GRANT, model: 'claude-haiku-5-5', pickerId: 'haiku' })
+    expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(200)
   })
   // An Opus turn's helpers run on Sonnet. Ways it could fail: the helpers' model is refused (helpers
   // can't run), any other model passes once the grant has a helper model, a switched-off helper model still runs, or a

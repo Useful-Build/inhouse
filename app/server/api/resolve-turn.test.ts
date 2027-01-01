@@ -46,9 +46,9 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_on': false }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
-  it('defaults: the catalogue effort, Haiku as the side model, 100 turns, no WebFetch host until an Admin lists one, web search off without a row', async () => {
+  it('defaults: the catalogue effort, Sonnet as the side model, 100 turns, no WebFetch host until an Admin lists one, web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
-      model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 100, webFetchDomains: [], webFetchOn: true, webFetchTyped: true, webSearch: false,
+      model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-sonnet-5-6', maxTurns: 100, webFetchDomains: [], webFetchOn: true, webFetchTyped: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-6',
     })
     // A brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
@@ -90,13 +90,13 @@ describe('resolveTurnSettings (F)', () => {
 
   it('follows the settings: effort label, Haiku off, the turn budget and a host list', async () => {
     expect(await resolveTurnSettings(store({ 'tm:opus:effort': 'Highest', 'tm:haiku:on': 'off', 't:max_turns': '100', 't:webfetch': 'example.com\ndocs.example.org', 't:websearch': false }), 'opus')).toEqual({
-      model: 'claude-opus-5-6', pickerId: 'opus', effort: 'max', sideModel: 'claude-opus-5-6', maxTurns: 100, webFetchDomains: ['example.com', 'docs.example.org'], webFetchOn: true, webFetchTyped: true, webSearch: false,
+      model: 'claude-opus-5-6', pickerId: 'opus', effort: 'max', sideModel: 'claude-sonnet-5-6', maxTurns: 100, webFetchDomains: ['example.com', 'docs.example.org'], webFetchOn: true, webFetchTyped: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-6',
     })
   })
 
   // The helpers' model. Ways it could fail: an Opus or Fable turn's helpers stay on the dearer model
-  // while Sonnet is on, move to Sonnet while it's off, or a Sonnet or Haiku turn's helpers move to another model.
+  // while Sonnet is on, move to Sonnet while it's off, or a Sonnet turn's helpers move to another model.
   it('the helpers\' model: Sonnet for an Opus or Fable turn while Sonnet is on, else the turn\'s own model', async () => {
     const onFable = { 'tm:fable:model': 'fable' }
     for (const picker of ['opus', 'fable']) {
@@ -105,15 +105,14 @@ describe('resolveTurnSettings (F)', () => {
       expect(off, picker).toMatchObject({ subagentModel: picker === 'opus' ? 'claude-opus-5-6' : 'claude-fable-5-2' })
     }
     expect(await resolveTurnSettings(store({}), 'sonnet')).toMatchObject({ subagentModel: 'claude-sonnet-5-6' })
-    expect(await resolveTurnSettings(store({}), 'haiku')).toMatchObject({ subagentModel: 'claude-haiku-5-5' })
   })
 
-  // The rule is the turn's model's, not its mode's; the two helpers are always Sonnet and Haiku. Ways it could fail: Instant
-  // given Opus keeps its helpers on Opus, Max on Haiku moves them up to Sonnet, or a mode's model becomes every turn's helper.
+  // The rule is the turn's model's, not its mode's; the helper and the side model are always Sonnet. Ways it could fail: Fast
+  // given Opus keeps its helpers on Opus, or a mode's model becomes every turn's helper.
   it('a mode given another model: the turn is that mode\'s, on that model, and its helpers follow the model', async () => {
-    expect(await resolveTurnSettings(store({ 'tm:haiku:model': 'opus' }), 'haiku')).toMatchObject({ pickerId: 'haiku', model: 'claude-opus-5-6', effort: 'low', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' })
-    expect(await resolveTurnSettings(store({ 'tm:fable:model': 'haiku' }), 'fable')).toMatchObject({ pickerId: 'fable', model: 'claude-haiku-5-5', effort: 'xhigh', subagentModel: 'claude-haiku-5-5', sideModel: 'claude-haiku-5-5' })
-    expect(await resolveTurnSettings(store({ 'tm:sonnet:model': 'fable', 'tm:haiku:model': 'fable' }), 'opus')).toMatchObject({ pickerId: 'opus', model: 'claude-opus-5-6', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' })
+    expect(await resolveTurnSettings(store({ 'tm:sonnet:model': 'opus' }), 'sonnet')).toMatchObject({ pickerId: 'sonnet', model: 'claude-opus-5-6', effort: 'medium', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-sonnet-5-6' })
+    expect(await resolveTurnSettings(store({ 'tm:fable:model': 'sonnet' }), 'fable')).toMatchObject({ pickerId: 'fable', model: 'claude-sonnet-5-6', effort: 'xhigh', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-sonnet-5-6' })
+    expect(await resolveTurnSettings(store({ 'tm:sonnet:model': 'fable' }), 'opus')).toMatchObject({ pickerId: 'opus', model: 'claude-opus-5-6', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-sonnet-5-6' })
   })
 
   it('refuses an unknown model and a switched-off one', async () => {

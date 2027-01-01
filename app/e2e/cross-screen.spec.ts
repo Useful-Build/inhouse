@@ -106,12 +106,12 @@ test('Chats: a new chat starts clean, with no old reply and the default model', 
 
 test('Settings reach other screens: model, spending cap, alert level and member roles', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  await page.getByRole('radio', { name: 'Make Max the default', exact: true }).click()
-  await expect(page.getByRole('radio', { name: 'Make Max the default', exact: true })).toBeChecked()
+  await page.getByRole('radio', { name: 'Make Expert the default', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Make Expert the default', exact: true })).toBeChecked()
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
   await side(page).getByRole('button', { name: 'New Task' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
   const cap = page.getByRole('textbox', { name: 'Monthly limit' })

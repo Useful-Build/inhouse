@@ -141,15 +141,15 @@ const PEOPLE_KEYS: PersonKey[] = ['current', 'tom', 'lena']
 
 /**
  * The picker ids route 29 takes, by the API model id the harness's --model names: the mode that runs that model as it
- * ships. Fable 5.2 has none (Max runs Opus 5.6), so a run on it is refused here, never graded on another model.
+ * ships. Fable 5.2 and Haiku 5.5 have none, so a run on one is refused here, never graded on another model.
  */
-export const PICKER_OF: Record<string, string> = { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
+export const PICKER_OF: Record<string, string> = { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet' }
 
 /**
- * The model that judges what the patterns can't settle: the cheapest one the brand serves, run as a turn of the eval brand,
- * so the brand's own ledger meters it and its Spending cap holds it.
+ * The mode that judges what the patterns can't settle (Opus 5.6 at Medium): a judge weaker than the model it grades calls
+ * right answers wrong. Run as a turn of the eval brand, so the brand's own ledger meters it and its Spending cap holds it.
  */
-export const JUDGE_PICKER = 'haiku'
+export const JUDGE_PICKER = 'opus'
 
 export interface ProductTargetOptions {
   paid: boolean
