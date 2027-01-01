@@ -53,7 +53,7 @@ async function tightTurn(h: Harness, chatId: string) {
     choices: NO_IMAGE_CHOICES, setInterval: () => 0 as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined,
   }
   const scope = { memberId: MEMBER, chatId, runId, turnId, nowMs: h.clock.now, requestId: 'req-1' }
-  const tools = { db: env.DB, images: { choices: async () => NO_IMAGE_CHOICES, make: (s, ask) => makeImages(s, ask, deps), cutOut: async () => { throw new Error('not asked') } } } satisfies ToolDeps
+  const tools = { db: env.DB, images: { choices: async () => NO_IMAGE_CHOICES, make: (s, ask) => makeImages(s, ask, deps), cutOut: async () => { throw new Error('not asked') }, choose: async () => { throw new Error('not asked') } } } satisfies ToolDeps
   return { turnId, asked, timers, make: (args: Record<string, unknown>) => makeImage.call(MakeImageInputSchema.parse(args), scope, tools) }
 }
 

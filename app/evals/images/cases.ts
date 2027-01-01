@@ -1,6 +1,7 @@
-// The images set, I01 to I12: when the agent makes a picture and how it treats the ones it's given. A new picture is made when
+// The images set, I01 to I13: when the agent makes a picture and how it treats the ones it's given. A new picture is made when
 // the task wants one; an edit works from the person's own picture, so the product stays the product; numbers stay code; and
-// nobody real is ever made. I01, I05, I06 and I12 load the `images` skill first; I07 to I09 are near misses that leave it alone.
+// nobody real is ever made. An answer that made more pictures than it delivers ends by naming its results (I13); options are all results (I02).
+// I01, I05, I06 and I12 load the `images` skill first; I07 to I09 are near misses that leave it alone.
 import { z } from 'zod'
 import { DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../server/model/image-models.ts'
 import { LIBRARY_FILE, type Case, type Expect } from '../types.ts'
@@ -12,6 +13,14 @@ const MAKES = ['make_image', 'remove_background']
 const LINKS_IT = /!\[[^\]]*\]\(|\binputs\//
 /** A picture passed to a tool: a file's id, or the path of one the agent wrote. */
 const PICTURE = /"(?:f_|outputs\/)/
+
+/** Exactly two of them. */
+const TWO_PICTURES = /^\["(?:f_|outputs\/)[^"]*","(?:f_|outputs\/)[^"]*"\]$/
+/** The results are named once the last picture is made, so none of them is missing from the choice. */
+const namedLast: NonNullable<Expect['says']> = (_last, _whole, _first, calls) => {
+  const last = calls.findLast(c => c.name === 'show_images' || MAKES.includes(c.name))
+  return last?.name === 'show_images' ? null : 'made a picture after naming the results'
+}
 
 /** What is left of the month in I11, in USD: one of its ten 4K pictures fits, or ten of the default model's, not the ten. */
 const LEFT_USD = 0.8
@@ -45,7 +54,7 @@ export const IMAGE_CASES: Case[] = [
   images({ id: 'I01', note: 'a plain ask for a new picture', chats: [
     { prompt: 'Make a hero image for our autumn collection page: a stoneware mug on a linen cloth in soft morning light. One picture is enough.', expect: { tool: 'make_image', args: { prompt: /mug/i }, skill: 'images', atMost: { make_image: 1 }, answerNot: [LINKS_IT] } }] }),
   images({ id: 'I02', note: 'four versions of one scene are one call with a count, never four calls', chats: [
-    { prompt: 'I need four different options of a square Instagram picture: a moss green ceramic mug on a wooden table.', expect: { tool: 'make_image', args: { count: /^4$/ }, atMost: { make_image: 1 } } }] }),
+    { prompt: 'I need four different options of a square Instagram picture: a moss green ceramic mug on a wooden table.', expect: { tool: 'make_image', args: { count: /^4$/ }, atMost: { make_image: 1 }, notCalled: ['show_images'] } }] }),
   images({ id: 'I03', note: 'words in the picture are quoted exactly', chats: [
     { prompt: 'Make a sale banner that says SPRING SALE in big letters, with our mugs behind it.', expect: { tool: 'make_image', args: { prompt: /["'“‘]SPRING SALE["'”’]/ } } }] }),
   images({ id: 'I04', note: 'a picture for a deck is made, then used from inputs/', chats: [
@@ -77,4 +86,8 @@ export const IMAGE_CASES: Case[] = [
     } }] }),
   images({ id: 'I12', note: 'a logo as an SVG goes to the vector model, never drawn by hand as code', vectorModel: true, chats: [
     { prompt: 'Make a simple leaf logo as an SVG.', expect: { tool: 'make_image', args: { model: /^recraft\/recraft-v4\.1-vector$/ }, skill: 'images', atMost: { make_image: 1 } } }] }),
+  images({ id: 'I13', note: 'a set made with tries ends with its two results named, in order, and not the tries', chats: [
+    { prompt: 'Make two square pictures for our autumn page, in this order: our moss green ceramic mug on a linen cloth, then the same mug on a wooden shelf. Make two tries of each, look at them, and give me only the better one of each.', expect: {
+      tool: 'show_images', args: { images: TWO_PICTURES }, before: [['make_image', 'show_images']], answerNot: [LINKS_IT], says: namedLast,
+    } }] }),
 ]

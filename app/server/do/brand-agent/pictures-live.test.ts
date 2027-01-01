@@ -3,7 +3,8 @@
 // the browser's reducer. A reload reads the same pictures another way (db/chats.ts), so only this path shows a picture
 // that lost its call on its way to the live `file` event. It would fail if:
 //  - a finished picture showed beside its covered place instead of in it, so two pictures took more than two tiles;
-//  - a picture made for a file showed at any moment before the answer's end, or once the file was saved.
+//  - a picture made for a file showed at any moment before the answer's end, or once the file was saved;
+//  - the agent's choice came in pieces: a result shown before the others were saved, or one of its own files by itself.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ASKER, world } from '../../outbox/test-support.ts'
@@ -53,5 +54,39 @@ describe('pictures in an answer that is still being written', () => {
   it('those made for a file are never drawn: the file is all the answer shows', async () => {
     expect(await played([SEND, { do: 'images', missed: false, forFile: true }, { do: 'say', parts: 1 }, { do: 'file', deck: false, pages: 1 }, { do: 'end', how: 'done' }]))
       .toEqual([['text/plain']])
+  })
+  it('the choice of the results is one change, and no file it names is told of by itself', async () => {
+    await inAgent(async h => {
+      const play = await new Play(h).open()
+      for (const m of [SEND, { do: 'images', missed: false, forFile: false }, { do: 'choose', changed: false }, { do: 'images', missed: true, forFile: false }, { do: 'say', parts: 1 }, { do: 'end', how: 'done' }] satisfies Move[]) await play.play(m)
+      const events = h.events(h.turns()[0]!.run_id)
+      const at = events.findIndex(e => e.type === 'images.chosen')
+      const chosen = events[at] as Extract<(typeof events)[number], { type: 'images.chosen' }>
+      expect(events.filter(e => e.type === 'images.chosen')).toHaveLength(1)
+      expect(chosen.results.map(f => [f.pick, f.contentType, f.pixels])).toEqual([[1, 'image/png', { width: 40, height: 50 }], [2, 'image/jpeg', undefined]])
+      // Every file it names is saved by then: a reload at that moment reads the same.
+      const saved = (await env.DB.prepare("SELECT id, pick FROM chat_files WHERE chat_id = ? AND state = 'saved' AND pick IS NOT NULL ORDER BY pick").bind(play.chat).all<{ id: string; pick: number }>()).results
+      expect(saved).toEqual([...chosen.drafts.map(id => ({ id, pick: 0 })), ...chosen.results.map(f => ({ id: f.fileId, pick: f.pick }))])
+      const told = events.filter(e => e.type === 'file')
+      expect(told.map(e => e.fileId)).not.toContain(chosen.results[0]!.fileId)
+      // The one that came after the choice has no place in it.
+      expect(told.map(e => e.pick)).toEqual([undefined, undefined, undefined])
+      expect(events.findLastIndex(e => e.type === 'file')).toBeGreaterThan(at)
+    }, playOptions)
+  })
+  it('a chosen file the agent then changes takes its own place: the whole choice is told again, and the old one is a draft', async () => {
+    await inAgent(async h => {
+      const play = await new Play(h).open()
+      for (const m of [SEND, { do: 'images', missed: false, forFile: false }, { do: 'choose', changed: true }, { do: 'end', how: 'done' }] satisfies Move[]) await play.play(m)
+      const events = h.events(h.turns()[0]!.run_id)
+      const [first, second, ...more] = events.filter(e => e.type === 'images.chosen')
+      expect(more).toEqual([])
+      expect(second!.results.map(f => f.pick)).toEqual([1, 2])
+      expect(second!.results[0]!.name).toBe(first!.results[0]!.name)
+      expect(second!.results[0]!.fileId).not.toBe(first!.results[0]!.fileId)
+      expect(second!.results[1]).toEqual(first!.results[1])
+      expect([...second!.drafts].sort()).toEqual([...first!.drafts, first!.results[0]!.fileId].sort())
+      expect(events.filter(e => e.type === 'file')).toHaveLength(2)
+    }, playOptions)
   })
 })

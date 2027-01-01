@@ -82,11 +82,11 @@ If the model you'd pick isn't in the list, take the one whose strengths come nea
 |---|---|
 | Several options of one scene they described | One call, `count` as asked |
 | An open brief with no scene, or "some ideas" | 2 or 3 calls, each a different place, angle or moment |
-| A product in a generated scene, on FLUX or Muse, and no number asked | `count: 3`. Use the one where the product is most accurate, not the prettiest |
+| A product in a generated scene, on FLUX or Muse, and no number asked | `count: 3`. Deliver the one where the product is most accurate, not the prettiest, and name it with `show_images` |
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make in the chat, except one you make for a page, a deck or a document of the same answer: pass `for_file: true` on that call, and the chat shows the file instead. A call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make in the chat, unless you say otherwise. For one you make for a page, a deck or a document of the same answer, pass `for_file: true` on that call, and the chat shows the file instead. When you made more than you're delivering (tries, steps, cut-outs, empty scenes), name the results with `show_images` at the end, and the rest are kept as drafts. A call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
@@ -163,4 +163,6 @@ At the stop, deliver the best one with its fault named, and say what would fix i
 
 ## In your answer
 
-The person sees every picture under your answer, so don't link or list them (one made with `for_file: true` shows only in its file). Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.
+**Name the results first.** If you made more pictures than you're delivering, call `show_images` once the last one is there and before your final text, with every result in the order they should see them: a picture's `file_id`, or its `outputs/` path when `keep.py` made it. Tries, steps, cut-outs and empty scenes stay out of the list: they're kept as drafts the person can open. Don't save a copy of a picture just to give it another name. When they asked for options, or every picture is a result, don't call it. If you change or make a picture after that, call it again with the whole list.
+
+The person sees the results under your answer, so don't link or list them. Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.

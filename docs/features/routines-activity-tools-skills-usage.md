@@ -296,7 +296,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
             stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
             its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
-            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
+            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"; pictures the agent kept as drafts aren't counted),
+            served as route 86's line
             `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
             result words); route 175 also answers the approval cards the run asked for that the reader sees on
             Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a

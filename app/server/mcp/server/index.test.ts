@@ -39,8 +39,8 @@ const THE_20 = [
   'check_back',
   // What to reorder, and what a person said about buying it.
   'supply_get', 'supply_save', 'purchase_order_close',
-  // New pictures and edits.
-  'make_image', 'remove_background',
+  // New pictures and edits, and which of them are the answer's results.
+  'make_image', 'remove_background', 'show_images',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
@@ -130,7 +130,7 @@ describe("make_image in the list, as the brand's Admins set it", () => {
   type Images = NonNullable<Parameters<typeof handleMcp>[2]['images']>
   const listed = async (choices?: Images['choices']) => {
     const unused = async () => { throw new Error('not called') }
-    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }), SCOPE, { db, ...(choices ? { images: { choices, make: unused, cutOut: unused } } : {}) })
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }), SCOPE, { db, ...(choices ? { images: { choices, make: unused, cutOut: unused, choose: unused } } : {}) })
     return ((await res.json()) as { result: { tools: { name: string; description: string; inputSchema: { properties: Record<string, { enum?: string[]; default?: string }> } }[] } }).result.tools
   }
   it('names only the models that are on, with their default; no other tool changes', async () => {

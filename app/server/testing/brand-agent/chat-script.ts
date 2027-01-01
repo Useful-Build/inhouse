@@ -13,6 +13,10 @@ import { Asks, DELIVER_KIND, TURN_END_KIND } from '../../do/brand-agent/asks.ts'
 import type { AsksCore } from '../../do/brand-agent/asks.ts'
 import type { TaskContext, TaskHandler } from '../../do/brand-agent/scheduler.ts'
 import { filesPort } from '../../do/brand-agent/compose.ts'
+import { chatFileKey } from '../../db/r2-keys.ts'
+import { fileStore } from '../../files-io/store.ts'
+import { concat, pngChunk } from '../../files-io/testing/images.ts'
+import { chooseImages } from '../../images/choose.ts'
 import { ASKER, fresh } from '../../outbox/test-support.ts'
 import { MIN, SEC, T0, d1Chat, ev, settle } from './core-harness.ts'
 import type { Harness, inAgent } from './core-harness.ts'
@@ -36,6 +40,8 @@ export type Move =
   | { do: 'file'; deck: boolean; pages: number | null | 'unsaid' }
   /** An image model's call of two pictures: one that comes, and one that comes too or doesn't. `forFile`: made for a file of the answer. */
   | { do: 'images'; missed: boolean; forFile: boolean }
+  /** The agent saves a picture of its own and chooses it with the newest one made; `changed`: then it saves it again, changed. */
+  | { do: 'choose'; changed: boolean }
   | { do: 'file refused'; reason: FileRefusalReason }
   | { do: 'files left out' }
   | { do: 'job progress' }
@@ -65,6 +71,7 @@ const moveArb: fc.Arbitrary<Move> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ do: fc.constant('helper ends' as const), well: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('file' as const), deck: fc.boolean(), pages: fc.constantFrom(3, null, 'unsaid' as const) }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('images' as const), missed: fc.boolean(), forFile: fc.boolean() }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('choose' as const), changed: fc.boolean() }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant('file refused' as const), reason: fc.constantFrom(...Object.values(FILE_REFUSAL)) }) },
   { weight: 1, arbitrary: fc.constant({ do: 'files left out' as const }) },
   { weight: 1, arbitrary: fc.constant({ do: 'job progress' as const }) },
@@ -99,6 +106,9 @@ const assistant = (parent: string | null, ...content: Record<string, unknown>[])
 const result = (parent: string | null, id: string, content: string, isError = false): RunEventBody =>
   ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: parent, message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) }] } } })
 const writeAnswer = (status: 'sent' | 'failed') => JSON.stringify({ approval_id: 'ac_1', status, message: status === 'sent' ? 'Tagged.' : 'Not sent.' })
+
+/** A PNG's header, 40 by 50: all that is read of a picture the agent chose. */
+const HEADER = concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [0, 0, 0, 40, 0, 0, 0, 50, 8, 0, 0, 0, 0]))
 
 let made = 0
 /** Ids of the length the schemas ask for, never used twice in the shared D1. */
@@ -160,6 +170,7 @@ export class Play {
     const files = filesPort(env)
     h.files.confirm = files.confirm
     h.files.previewed = files.previewed
+    h.files.chosenOf = files.chosenOf
     h.files.inputs.set(chat, [])
     return this
   }
@@ -257,6 +268,26 @@ export class Play {
           h.core.emitTurnFile(t.turn_id, `outputs/${id}.jpg`, sha)
         }
         if (m.missed) h.core.imagesNoted(t.turn_id, { ...call, notMade: [{ n: 1, name: `${call.call}-1`, why: 'late' }] })
+        return this.said(m)
+      }
+      case 'choose': {
+        if (t === undefined) return
+        const path = `outputs/final ${++made}.png`
+        const sent = async () => {
+          const [id, sha] = [id22('f_'), String(made).padStart(64, '0')]
+          await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
+            VALUES (?, ?, 'output', ?, ?, 'image/png', ?, ?, ?, 'pending', ?, NULL, ?)`).bind(id, chat, path, path.slice('outputs/'.length), HEADER.length, sha, chatFileKey(chat, id), t.turn_id, h.clock.now + ++this.files).run()
+          await env.FILES.put(chatFileKey(chat, id), HEADER)
+          return sha
+        }
+        // The runner sends the picture just before the call, and says it's saved only for one the call didn't take.
+        await sent()
+        const made1 = await env.DB.prepare("SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND state = 'saved' AND ai_model IS NOT NULL ORDER BY created_at_ms DESC LIMIT 1").bind(chat, t.turn_id).first<string>('id')
+        const answer = await chooseImages({ chatId: chat, turnId: t.turn_id }, [path, ...(made1 === null ? [] : [made1])], {
+          files: fileStore({ db: env.DB, bucket: env.FILES }), rpc: { imagesChosen: turnId => h.core.imagesChosen(turnId) }, now: () => h.clock.now, log: e => { throw new Error(JSON.stringify(e)) },
+        })
+        if ('refused' in answer) throw new Error(`the choice was refused: ${JSON.stringify(answer)}`)
+        if (m.changed) this.push({ type: 'file_saved', path, bytes: HEADER.length, contentType: 'image/png', sha256: await sent() })
         return this.said(m)
       }
       case 'file refused':

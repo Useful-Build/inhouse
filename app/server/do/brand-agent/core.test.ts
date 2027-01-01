@@ -653,6 +653,28 @@ describe('ingest and the session (4.5, 4.7)', () => {
     expect(h.events(a.runId)).toHaveLength(before)
   }))
 
+  it("the agent's choice of its pictures is told from what is stored, in order, and never for a turn that is over", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-cho01'))
+    await settle()
+    const file = (n: number, pick?: number) => ({ id: `f_CHOSE${n}AAAAAAAAAAAAAAAA`, chatId: 'c1', kind: 'output' as const, path: `outputs/p-${n}.png`, name: `p-${n}.png`, contentType: 'image/png', bytes: 10, sha256: String(n).repeat(64), turnId: a.turnId, ...(pick === undefined ? {} : { pick }) })
+    const keep = (...files: ReturnType<typeof file>[]) => { for (const f of files) h.files.pending.set(`c1 ${a.turnId} ${f.path} ${f.sha256}`, f) }
+    h.push(a.turnId, ev.started(), ev.text('reading'))
+    // Nothing is chosen: nothing is said.
+    keep(file(1), file(2), file(3))
+    expect(await h.core.imagesChosen(a.turnId)).toBe(true)
+    expect(typesOf(h.events(a.runId))).not.toContain('images.chosen')
+    keep(file(1, 2), file(2, 0), file(3, 1))
+    expect(await h.core.imagesChosen(a.turnId)).toBe(true)
+    expect(h.events(a.runId).at(-1)).toMatchObject({ type: 'images.chosen', turnId: a.turnId, results: [{ fileId: file(3).id, name: 'p-3.png', pick: 1 }, { fileId: file(1).id, pick: 2 }], drafts: [file(2).id] })
+    expect(typesOf(h.events(a.runId))).not.toContain('file')
+    h.push(a.turnId, ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    const before = h.events(a.runId).length
+    expect(await h.core.imagesChosen(a.turnId)).toBe(false)
+    expect(await h.core.imagesChosen('t_never')).toBe(false)
+    expect(h.events(a.runId)).toHaveLength(before)
+  }))
+
   it("a stopped turn takes no more of the server's files, while its runner still flushes: nothing is queued, shown or left to show on a reload", () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-med02'))
     await settle()

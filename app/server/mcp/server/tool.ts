@@ -8,6 +8,7 @@ import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 import type { ImageChoices } from '../../../shared/image-models.ts'
+import type { ChoiceRefused, ImagesChosen } from '../../images/choose.ts'
 import type { ImageRun, ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
@@ -41,7 +42,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 30 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back`, the three supply tools, `make_image` and `remove_background`); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 31 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back`, the three supply tools and the three image tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -53,7 +54,7 @@ export const INHOUSE_TOOL_NAMES = [
   'library_search', 'library_get', 'library_delete',
   'check_back',
   'supply_get', 'supply_save', 'purchase_order_close',
-  'make_image', 'remove_background',
+  'make_image', 'remove_background', 'show_images',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -76,7 +77,7 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   // The plan, the supply facts and the team's rules are the team's, the same for every member.
   supply_get: 'team', supply_save: 'team', purchase_order_close: 'team',
   // A picture is the team's, like any file the agent makes, and so are the Library files it may start from.
-  make_image: 'team', remove_background: 'team',
+  make_image: 'team', remove_background: 'team', show_images: 'team',
 }
 
 /**
@@ -98,7 +99,7 @@ export const AFTER_CUSTOMER_DETAILS: Record<InhouseToolName, 'open' | 'refused'>
   library_search: 'open', library_get: 'open', library_delete: 'open',
   check_back: 'open',
   supply_get: 'open', supply_save: 'refused', purchase_order_close: 'open',
-  make_image: 'open', remove_background: 'open',
+  make_image: 'open', remove_background: 'open', show_images: 'open',
 }
 /** What the agent reads when one of them is refused. */
 export const CUSTOMER_DETAILS_STAY_TEXT = "Not done: this chat read a customer's details, and those stay in the chat that asked. Nothing was saved or sent. Say so, and offer to do this in a new chat without the customer's details."
@@ -126,7 +127,7 @@ export interface ToolDeps {
   checkOff?: CheckOffDoor
   // The image models (server/images/make.ts) and what the Admins chose for them, as it is now (null: switched off). Absent:
   // the image tools throw.
-  images?: { choices(): Promise<ImageChoices | null>; make(scope: ImageScope, ask: ImagesAsk, choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ImageScope, images: readonly string[], choices: ImageChoices): Promise<ImagesMade | ImagesRefused> }
+  images?: { choices(): Promise<ImageChoices | null>; make(scope: ImageScope, ask: ImagesAsk, choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ImageScope, images: readonly string[], choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; choose(scope: ToolScope, images: readonly string[]): Promise<ImagesChosen | ChoiceRefused> }
 }
 
 /** An image call's scope: the tool's own, and whether the call said its pictures go in a file of this answer. */

@@ -574,6 +574,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async imagesNoted(turnId: string, images: CallImages): Promise<void> {
     this.core.imagesNoted(turnId, images)
   }
+  async imagesChosen(turnId: string): Promise<boolean> {
+    return this.core.imagesChosen(turnId)
+  }
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })

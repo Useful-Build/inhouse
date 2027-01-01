@@ -17,7 +17,7 @@ import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { ActiveRun, ModelCallTiming, PauseState, PlaceQueuedWhy, PlaceTry, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, ModelCallTiming, PauseState, PlaceQueuedWhy, PlaceTry, SendTurnInput, SendTurnResult, TurnFile } from '../../../shared/contract/runs.ts'
 import type { CallImages, MadeImage } from '../../../shared/contract/images.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
@@ -192,6 +192,10 @@ export interface ChatFile {
   parts?: number
   /** A picture an image model made: its call, place, model and size. */
   image?: MadeImage
+  /** Any other picture's size, once the agent chose it as a result. */
+  pixels?: TurnFile['pixels']
+  /** What the agent chose of it: a result's place, or 0 for a draft. Absent: nothing. */
+  pick?: number
 }
 
 export interface FileLedgerPort {
@@ -206,6 +210,8 @@ export interface FileLedgerPort {
   inputsOf(chatId: string, fileIds: readonly string[]): Promise<{ ok: true; files: ChatFile[] } | { missing: string[] }>
   /** Whether the chat holds a saved file or an output still waiting for its confirm: false, and the run's file list is empty. */
   holdsAny(chatId: string): Promise<boolean>
+  /** Which of the turn's pictures are its results, in order, and the ids of its drafts. Both empty: the agent chose nothing. */
+  chosenOf(chatId: string, turnId: string): Promise<{ results: ChatFile[]; drafts: string[] }>
 }
 
 /** The ports compose.ts builds for one BrandAgent. */
@@ -556,6 +562,8 @@ export interface BrandAgentRpc {
   emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean>
   /** How one call's pictures stand (server/images/make.ts), for the places the chat holds for them. Nothing once the turn is no longer open. */
   imagesNoted(turnId: string, images: CallImages): Promise<void>
+  /** The agent's choice of this turn's results was stored (server/images/choose.ts): the open tabs are told it, whole. False when the turn is over. */
+  imagesChosen(turnId: string): Promise<boolean>
   /**
    * `check_back`: this turn asks for its chat to be opened again in `minutes`, to read a job's status (check-back.ts).
    * One waits per chat, three in a row at most, never from a routine's run or a long job's step. Throws on a time or

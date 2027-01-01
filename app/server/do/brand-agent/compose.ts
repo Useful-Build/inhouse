@@ -40,6 +40,8 @@ export function filesPort(env: Env): FileLedgerPort {
       ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }),
       ...(f.parts === undefined ? {} : { parts: f.parts }),
       ...(f.image === undefined ? {} : { image: f.image }),
+      ...(f.pixels === undefined ? {} : { pixels: f.pixels }),
+      ...(f.pick === undefined ? {} : { pick: f.pick }),
     })
   return {
     async confirm(chatId, turnId, path, sha256, nowMs, parts) {
@@ -55,6 +57,10 @@ export function filesPort(env: Env): FileLedgerPort {
       return 'missing' in r ? r : { ok: true, files: r.files.map(chatFile) }
     },
     holdsAny: chatId => files.holdsAny(chatId),
+    async chosenOf(chatId, turnId) {
+      const { results, drafts } = await files.chosenOf(chatId, turnId)
+      return { results: results.map(chatFile), drafts }
+    },
   }
 }
 

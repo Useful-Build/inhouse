@@ -37,7 +37,7 @@ const INHOUSE_ALL = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'approval_request', 'approval_get', 'approval_list',
   'approval_withdraw', 'question_ask', 'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_search', 'history_read', 'notification_send', 'member_find', 'skill_save', 'supply_get', 'supply_save', 'purchase_order_close',
-  'make_image', 'remove_background',
+  'make_image', 'remove_background', 'show_images',
 ]
 /** Tool names a call could carry: the built-ins, ours, other servers', look-alikes and junk. */
 const toolName = fc.oneof(

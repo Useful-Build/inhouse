@@ -744,7 +744,7 @@ export function createFiles(deps: {
     await emit({ type: 'file_preview', path, sha256, pages })
   }
 
-  /** A working file, as it stood when a tool took it (lend.ts): not one of the answer's unless it changed since. */
+  /** A file as it stood when a tool took it (lend.ts): a working file, or a result the server saved. Not saved here unless it changed since. */
   const working = new Map<string, string>()
   const leaveOut = (path: string, was: string): void => { working.set(path, was) }
 

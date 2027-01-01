@@ -12,7 +12,7 @@ import { openStores } from '../db/stores.ts'
 import { jobStoppedBody } from '../do/brand-agent/jobs/notice.ts'
 import { resultNeverRan, SILENT_CANCELS } from '../do/brand-agent/projection.ts'
 import type { Scheduler, TaskContext, TaskHandler } from '../do/brand-agent/scheduler.ts'
-import { fileStore } from '../files-io/store.ts'
+import { fileStore, IS_RESULT } from '../files-io/store.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
 import type { QuestionRow } from '../questions/types.ts'
 import { safeError } from '../safe-error.ts'
@@ -124,8 +124,11 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
     // Only the text is said, and only it is checked: a newer server may have stored a kind of part this one doesn't know.
     .filter(p => p.type === 'text').map(p => MessagePartSchema.parse(p) as TextPart)
     .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== ''))
+  // The results the agent chose first, in its order, then what it saved besides. No draft, and nothing deleted since.
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
-    "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
+    `SELECT f.id, f.name, f.bytes, f.r2_key FROM chat_files f WHERE f.turn_id IN (SELECT value FROM json_each(?)) AND f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL AND ${IS_RESULT}
+       AND NOT EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = f.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL)
+     ORDER BY COALESCE(f.pick, 0) = 0, f.pick, f.created_at_ms, f.id`, JSON.stringify(o.turns)))
   // The files Inhouse refused to save, but for those saved since. A job that stops to ask says nothing of them yet: a later step may still save one.
   const jobGoesOn = t.job_id !== null && o.outcome === null
   const notSaved = jobGoesOn ? [] : (await all<{ name: string }>(d.db, stmt(

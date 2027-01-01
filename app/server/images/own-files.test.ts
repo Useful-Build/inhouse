@@ -1,6 +1,7 @@
 // A picture a chat made that the Library's list leaves out (its task had read a customer's details), as a reference of
 // `makeImages`, over the migrated test D1 and R2 with a fake gate and a fake image service. Ways it can fail, written
-// first: the chat that made the picture can no longer work on it; another chat reaches it by its id.
+// first: the chat that made the picture can no longer work on it; another chat reaches it by its id. And one the list leaves
+// out as a draft: a picture made for a file isn't one from the start; a draft can't be worked on in a later answer.
 import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
 import { FakeEgressRpc } from '../egress/testing/harness.ts'
@@ -10,6 +11,7 @@ import { png, tEXt } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
+import { chooseImages } from './choose.ts'
 import { makeImages, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
@@ -56,4 +58,29 @@ it("a picture a chat made once it had read a customer's details is still that ch
 
   expect(await makeImages({ chatId: `${CHAT}-b`, turnId: TURN }, ask([made]), w.d)).toEqual({ refused: 'reference_not_found', fileIds: [made] })
   expect(w.sent).toHaveLength(2)
+})
+
+it("a picture made for a file is a draft from the start, and a draft is a later answer's to work on", async () => {
+  const chatId = `${CHAT}-drafts`
+  await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES ('m_own_files', 'person', 'member', 'active', 'Mia Lund', 'mia.own@example.com', 1)").run()
+  await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_own_files', 'Pictures', 1, 1)").bind(chatId).run()
+  const w = world()
+  const turnId = 't_DRAFTAAAAAAAAAAAAAAAAA'
+  const one = async (run: Parameters<typeof makeImages>[0], references: string[] = []) => {
+    const r = await makeImages(run, ask(references), w.d)
+    if ('refused' in r) throw new Error(`refused: ${r.refused}`)
+    return r.made[0]!.fileId
+  }
+  const pickOf = (id: string) => db.prepare('SELECT pick FROM chat_files WHERE id = ?').bind(id).first('pick')
+  const forFile = await one({ chatId, turnId, forFile: true })
+  const attempt = await one({ chatId, turnId })
+  const result = await one({ chatId, turnId })
+  expect([await pickOf(forFile), await pickOf(attempt), await pickOf(result)]).toEqual([0, null, null])
+  expect(await chooseImages({ chatId, turnId }, [result], { files: fileStore({ db, bucket: env.FILES }), rpc: new FakeEgressRpc(), now: () => NOW, log: () => undefined })).toMatchObject({ results: [{ id: result }], drafts: 2 })
+
+  const next = 't_LATERAAAAAAAAAAAAAAAAA'
+  for (const draft of [forFile, attempt]) expect(await one({ chatId, turnId: next }, [draft])).toMatch(/^f_/)
+  expect(w.sent.slice(-2).map(s => s.length)).toEqual([1, 1])
+  // A later answer leaves the earlier one's choice alone.
+  expect([await pickOf(forFile), await pickOf(attempt), await pickOf(result)]).toEqual([0, 0, 1])
 })

@@ -169,6 +169,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return true
   }
   async imagesNoted(turnId: string, images: CallImages): Promise<void> { this.log('imagesNoted', turnId, images) }
+  async imagesChosen(turnId: string): Promise<boolean> { this.log('imagesChosen', turnId); return true }
   async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
     this.log('checkBack', turnId, ask)
     return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer

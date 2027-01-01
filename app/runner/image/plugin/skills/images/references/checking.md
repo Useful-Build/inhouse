@@ -34,8 +34,9 @@ The limits are in SKILL.md section 6. Three things they don't say:
 
 ## Before you hand it over
 
-- **Pictures from `make_image` and `remove_background` are already saved** and shown under your answer (not shown there when made with `for_file: true`): don't copy them to `outputs/`. They're in `inputs/` during this answer and in `outputs/` from the next.
+- **Pictures from `make_image` and `remove_background` are already saved** and shown under your answer (not shown there when made with `for_file: true`): don't copy them to `outputs/`, not even to give one a better name. They're in `inputs/` during this answer and in `outputs/` from the next.
 - **Save to `outputs/` only what `keep.py` made,** under a plain lowercase name (`tea-tin-kitchen.jpg`). Side-by-sides go in `$TMPDIR`. Delete a ground or an upright copy you only passed to a call.
+- **Name the results.** If you made more pictures than you're delivering, end with `show_images`: the ones you checked, in the order the person should see them, by `file_id` or by the `outputs/` path of one `keep.py` made. It saves those at once, so finish changing them first.
 - **The AI label.** `keep.py` carries over the label it finds: a composite for a real product in a made scene, none for a real photo on a plain ground. When it says it found none in a picture a model made, run it again with `--label generated`. A changed file can't keep the maker's signature (C2PA), only the label, so where a shop asks for the untouched file, point to the one `make_image` saved.
 - **In a page, deck or PDF,** use a smaller copy so the file stays light: `keep.py resize inputs/hero.jpg outputs/hero-1600.jpg 1600x686`, in the picture's own proportions. A transparent one stays .png. Write real `alt` text: what's shown, not "hero image".
 - **Look once more at the size it'll be seen.** Shrink a post to 400 px wide and see if the idea survives.

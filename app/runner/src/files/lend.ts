@@ -1,7 +1,7 @@
 // Sending the agent's own picture mid-run, for a tool on the server that works from it: a mask or a crop it just wrote is
-// only on this disk until the run's end saves it. It goes by the files route every save takes, and no `file_saved` follows,
-// and none will: a file the agent passes to a tool is a working file, never one of the answer's (`leaveOut`), unless it
-// changes after.
+// only on this disk until the run's end saves it. It goes by the files route every save takes, and no `file_saved` follows.
+// None will once it's left out of the run's end (`leaveOut`), unless it changes after: a file the agent passes to a tool is
+// a working file, never one of the answer's, and one it chose as a result is saved by the choice itself.
 import { createHash } from 'node:crypto'
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { OUTPUTS } from '../guards/paths.ts'
@@ -15,15 +15,23 @@ const LEND_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
 
 export type Files = ReturnType<typeof createFiles>
 
-/** Sends the picture at `path` (under `outputs/`). Throws when the send fails. */
-export type Lend = (path: string, signal?: AbortSignal) => Promise<'sent' | 'missing' | 'not_a_picture' | 'too_large'>
+export interface Lend {
+  /** Sends the picture at `path` (under `outputs/`). Throws when the send fails. */
+  send(path: string, signal?: AbortSignal): Promise<'sent' | 'missing' | 'not_a_picture' | 'too_large'>
+  /** The run's end doesn't save the picture at `path`, as it was when it was sent. */
+  leaveOut(path: string): void
+}
 
 /** `files`: the turn's own; a kept session's next turn has new ones, and what it lends is sent again. */
 export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log: (entry: Record<string, unknown>) => void; files: () => Files }): Lend {
   let turn = d.files()
   /** What this turn sent, by path: the same file isn't sent twice. */
   let lent = new Map<string, string>()
-  return async (path, signal) => {
+  const leaveOut = (path: string): void => {
+    const was = d.files() === turn ? lent.get(path) : undefined
+    if (was !== undefined) turn.leaveOut(path, was)
+  }
+  const send: Lend['send'] = async (path, signal) => {
     if (d.files() !== turn) [turn, lent] = [d.files(), new Map()]
     const url = filesPath(path)
     if (url === null || !path.startsWith(`${OUTPUTS}/`)) return 'missing'
@@ -64,10 +72,10 @@ export function createLend(d: { fetch: Fetch; proxyUrl: string; cwd: string; log
       await res.body?.cancel().catch(() => undefined)
       if (!res.ok) throw new Error(String(res.status))
       lent.set(path, seen)
-      turn.leaveOut(path, seen)
       return 'sent'
     } finally {
       for (const dir of opened) await closeDir(dir)
     }
   }
+  return { send, leaveOut }
 }
