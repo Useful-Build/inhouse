@@ -52,7 +52,7 @@ export function TopBar() {
   const headerChat = page === 'chats' && !chatList && !fresh && memberKnown ? openChat : undefined
   const renaming = !!headerChat && renamingId === headerChat.id
   // On a phone the pill shows on Today only, so an open chat's title keeps the bar.
-  const showPill = !f.cap && !f.noData && (ctx.S === 2 || (ctx.S === 1 && paused)) && !(phone && page !== 'today')
+  const showPill = !f.cap && !f.noData && paused && !(phone && page !== 'today')
   useEffect(() => {
     if (renaming || !refocus.current) return
     refocus.current = false

@@ -23,7 +23,7 @@ import { Confirm, TAP } from '../ui/fields'
 import { AskedHere, useFromSlack } from './chat/from-slack'
 import { QueuedChip } from './chat/QueuedChip'
 import { DraftNote } from './chat/DraftNote'
-import { AttachmentChip, Button, Icon, IconButton, MenuContent, MenuItem, StageTag } from '../ui'
+import { AttachmentChip, Button, Icon, IconButton, MenuContent, MenuItem } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
 import type { FanHeld } from './chat/fan-words'
@@ -409,19 +409,18 @@ function Thread() {
     const tail = next?.role === 'event' ? [next.id] : []
     const turnIds = b.ms.map(x => x.id)
     const again = question && !fromSlack && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
-    const S = ctx.S
     // The send is a demo stub; the product has none.
     const sendChannel = demo !== null ? ctx.data.tools.channels[0] : undefined
     // A message's Delete and the Good and Bad answer buttons are kept in this browser only: no route saves them.
     const localControls = demo !== null
-    const items: { icon: string; t: string; go: () => void; destructive?: boolean; sep?: boolean; locked?: boolean; disabled?: boolean }[] = [
+    const items: { icon: string; t: string; go: () => void; destructive?: boolean; sep?: boolean; disabled?: boolean }[] = [
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
       ...(phone ? [
         ...(fromSlack ? [] : [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }]),
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
-      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info' }) }, locked: S < sendChannel.need }] : []),
+      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info' }) } }] : []),
       // Undo works from any chat: the store finds this chat wherever it is by then.
       ...(localControls ? [{ icon: 'delete', t: 'Delete', destructive: true, sep: true, go: () => { if (openId !== null) deleteMessages(openId, [...turnIds, ...tail]) } }] : []),
     ]
@@ -435,10 +434,9 @@ function Thread() {
           {items.map((it, j) => (
             <Fragment key={it.t}>
               {it.sep && j > 0 && <DropdownMenuSeparator className="mx-0 my-1" />}
-              <MenuItem variant={it.destructive ? 'destructive' : 'default'} locked={it.locked} disabled={it.disabled} onSelect={it.go}>
+              <MenuItem variant={it.destructive ? 'destructive' : 'default'} disabled={it.disabled} onSelect={it.go}>
                 <Icon name={it.icon} size={18} />
                 <span className="flex-1">{it.t}</span>
-                {it.locked && <StageTag tag="Act" icon={false} />}
               </MenuItem>
               {/* A phone's thumbs: one pick or none, announced as checked. Picking the one that's on takes it back. */}
               {localControls && phone && j === (again ? 1 : 0) && (

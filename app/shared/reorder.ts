@@ -233,16 +233,16 @@ export function reorderSteps({ today: summedOn, lines, total }: Reorder, say: Ca
     { label: 'On its way', value: onWay === 0 ? '0' : `−${count(onWay)}` },
     { label: 'Short by', value: count(need), rule: true },
   )
-  if (quantity === null) {
+  if (quantity === null || minOrder === null || packSize === null) {
     notKnown(['min_order', 'pack_size'])
     return answer("Without that I can't work out how many to order or the cost.")
   }
-  rows.push({ label: 'Order', value: units(quantity), note: `${packSize === 1 ? 'sold singly' : `packs of ${count(packSize!)}`}, minimum ${count(minOrder!)}` })
-  if (cost === null) {
+  rows.push({ label: 'Order', value: units(quantity), note: `${packSize === 1 ? 'sold singly' : `packs of ${count(packSize)}`}, minimum ${count(minOrder)}` })
+  if (cost === null || unitCost === null) {
     notKnown(['unit_cost'])
     return answer("Without it I can't work out the cost.")
   }
-  rows.push({ label: 'Cost', value: say.money(cost), note: `${count(quantity)} × ${say.money(unitCost!)}`, strong: true })
+  rows.push({ label: 'Cost', value: say.money(cost), note: `${count(quantity)} × ${say.money(unitCost)}`, strong: true })
   notKnown(['supplier'])
   return answer(null)
 }

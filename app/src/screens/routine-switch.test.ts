@@ -7,18 +7,13 @@ import { rowNextRun } from './routine-next-run'
 describe('rowNextRun', () => {
   const date = () => 'Mon 7:00 AM'
   test('a routine switched off reads Off, not a date; one that is on reads its date', () => {
-    expect(rowNextRun({ on: false, locked: false }, false, date)).toBe('Off')
-    expect(rowNextRun({ on: true, locked: false }, false, date)).toBe('Mon 7:00 AM')
+    expect(rowNextRun({ on: false }, false, date)).toBe('Off')
+    expect(rowNextRun({ on: true }, false, date)).toBe('Mon 7:00 AM')
   })
   test('an unlocked routine shows a date only when it is on and the agent is not paused', () => {
     fc.assert(fc.property(fc.boolean(), fc.boolean(), (on, paused) => {
-      const text = rowNextRun({ on, locked: false }, paused, date)
+      const text = rowNextRun({ on }, paused, date)
       expect(text).toBe(!on ? 'Off' : paused ? 'Paused' : 'Mon 7:00 AM')
-    }))
-  })
-  test('a locked routine shows the date its stage plans, whatever its switch or the pause', () => {
-    fc.assert(fc.property(fc.boolean(), fc.boolean(), (on, paused) => {
-      expect(rowNextRun({ on, locked: true }, paused, date)).toBe('Mon 7:00 AM')
     }))
   })
 })

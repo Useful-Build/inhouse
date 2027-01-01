@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, STAGE_TAGS, stageLocked, userName } from '../state/derive'
+import { flags, userName } from '../state/derive'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -10,7 +10,7 @@ import type { Ctx } from '../state/derive'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuContent, MenuItem, Page, PageHeader, StageTag } from '../ui'
+import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuContent, MenuItem, Page, PageHeader } from '../ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { Confirm, TAP } from '../ui/fields'
 import { rememberTrigger } from '../ui/dialogs'
@@ -53,11 +53,9 @@ export function Routines() {
     ...data.routines,
     ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, instruction: r.what, what: `Created in a task: "${r.what}"` })),
   ]
-  // The product has no stages: a routine there is never locked, so it shows no stage tag (the server runs it).
-  const list: Item[] = all.filter(r => !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))).map(r => {
-    const locked = stageLocked(ctx, r.need)
+  const list: Item[] = all.filter(r => !st.routinesDeleted[r.id]).map(r => {
     const key = `r:${r.id}`
-    return { r, id: r.id, locked, key, on: !locked && (st.toggles[key] ?? true) }
+    return { r, id: r.id, key, on: st.toggles[key] ?? true }
   })
   // Listed until restored or removed for good: a delete asked for in a task shows no Undo, and the toast's lasts seconds.
   const gone = [...all, ...(data.deletedRoutines ?? []).filter(r => !all.some(x => x.id === r.id))].filter(r => st.routinesDeleted[r.id] && !st.routinesPurged[r.id])
@@ -188,7 +186,7 @@ function SectionHead({ id, title, note }: { id: string; title: string; note: str
 }
 
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {
-  const { r, locked } = it
+  const { r } = it
   const status = statusWord(it.on, paused)
   const next = rowNextRun(it, paused, () => fmtWeekdayAt(r.next, display()))
   const me = userName(ctx)
@@ -203,13 +201,12 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
         ? <InhouseMark size={38} />
         : <span aria-hidden="true" className="flex size-9.5 flex-none items-center justify-center rounded-xl bg-fill text-foreground-3"><Icon name="event_repeat" size={18} /></span>}
       <div className="min-w-0 flex-1">
-        <div className={cn('flex flex-wrap items-center gap-2 text-md font-strong', locked && 'text-foreground-3')}>
+        <div className="flex flex-wrap items-center gap-2 text-md font-strong">
           {/* The name opens the details; its tap area covers the whole row. */}
           <button type="button" data-reveal aria-haspopup="dialog" data-routine-open={it.id} onClick={() => { rememberTrigger(); openRoutine(it.id) }} className="text-left after:absolute after:inset-0 after:rounded-xl">{r.name}</button>
           {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
-          {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
         </div>
-        {r.what !== '' && <div data-routine-what className={cn('mt-px text-sm', locked ? 'text-muted-foreground' : 'text-foreground-3')}>{r.what}</div>}
+        {r.what !== '' && <div data-routine-what className="mt-px text-sm text-foreground-3">{r.what}</div>}
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
           <Badge variant="secondary" data-schedule-chip>
             <Tooltip>
@@ -230,22 +227,20 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
           {!r.builtIn && r.by && <>{words && <span aria-hidden="true" className="text-faint">·</span>}<span>{r.by === me ? 'Made by you' : `Made by ${r.by}`}</span></>}
         </div>
         {personal && <div data-personal className="mt-2 flex items-center gap-1.75 text-sm text-foreground-3"><Icon name="person" size={16} className="flex-none" />{personal}</div>}
-        {!phone && !locked && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}
+        {!phone && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}
       </div>
       <div className="relative flex flex-none flex-col items-end gap-1.5 text-right">
-        {!locked && (
-          <div data-routine-status className={cn('flex items-center gap-1.5 text-sm font-semibold', status === 'On' ? 'text-foreground' : 'text-muted-foreground')}>
-            <Dot className={status === 'On' ? 'bg-success' : 'bg-fill-strong'} />{status}
-          </div>
-        )}
-        {!phone && next && (status === 'On' || locked) && <div className="text-sm text-muted-foreground">Next <span className={cn('font-medium', locked ? 'text-foreground-3' : 'text-foreground')}>{next}</span></div>}
-        {!locked && <RoutineMenu item={it} phone={phone} paused={paused} actions={actions} />}
+        <div data-routine-status className={cn('flex items-center gap-1.5 text-sm font-semibold', status === 'On' ? 'text-foreground' : 'text-muted-foreground')}>
+          <Dot className={status === 'On' ? 'bg-success' : 'bg-fill-strong'} />{status}
+        </div>
+        {!phone && next && status === 'On' && <div className="text-sm text-muted-foreground">Next <span className="font-medium text-foreground">{next}</span></div>}
+        <RoutineMenu item={it} phone={phone} paused={paused} actions={actions} />
       </div>
       {/* A phone has no room beside the status: the last run and the next run take the row's full width under it. */}
       {phone && (
         <div className="basis-full">
-          {!locked && <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>}
-          {next && <div className="mt-2 text-xs text-muted-foreground">Next run <span className={cn('text-sm font-medium whitespace-nowrap', locked ? 'text-foreground-3' : 'text-foreground')}>{next}</span></div>}
+          <div className="mt-2 text-sm text-pretty text-muted-foreground">{last}</div>
+          {next && <div className="mt-2 text-xs text-muted-foreground">Next run <span className="text-sm font-medium whitespace-nowrap text-foreground">{next}</span></div>}
         </div>
       )}
     </li>

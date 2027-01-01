@@ -3,14 +3,13 @@
 //
 // Unknown fields: every object here is strict, so a field the other side doesn't know fails the parse loudly. Any change
 // to a schema bumps PROTOCOL_VERSION; a side that still accepts the previous version keeps that version's schemas. An
-// additive optional field gets a `<NAME>_VERSION` gate (as `BRAND_SKILLS_VERSION`): no side sends it below that version,
+// additive optional field gets a `<NAME>_VERSION` gate (as `TOOL_STAMP_VERSION`): no side sends it below that version,
 // so one schema reads both. A field may land before its version does: then the gate is above PROTOCOL_VERSION, nothing
 // can send it, and the PR whose side first acts on it bumps PROTOCOL_VERSION to the gate.
 // The one open shape is the SDK message inside an `sdk` event, passed through as data.
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
-import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
-import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
+import { BrandSkillFiles } from './brand-skills.ts'
 import { HOSTNAME, TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
 import { FILE_PARTS_MAX } from './parts.ts'
@@ -39,49 +38,7 @@ export const PROTOCOL_VERSION = 12
  * event, which a runner sends only to a Worker at v12 or above, so one schema reads v11 and v12; v10 stays spoken.
  */
 export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 11, 10]
-/** The first version whose `RunStart` may carry `brandSkills`. */
-export const BRAND_SKILLS_VERSION = 3
-/**
- * The first version whose `RunStart` may carry `agents`, `subagentModel` and `actions`, and whose `AuditEntry` may carry
- * `agentId` and `inputSha256`. The Worker drops the start's three for a runner below it
- * (`startForPeer`, in `server/do/runner/runner.ts`), and the runner drops the entry's two for a Worker below it
- * (`auditEntryForPeer`, on both of the entry's wire paths: `AuditPost` and the `audit` run event).
- */
-export const HELPERS_VERSION = 4
-/**
- * The first version whose `RunStart.fileCaps` may carry `maxAnswerBytes`. The Worker drops it for a runner below
- * it (`startForPeer`); that runner has no total of its own, and the Worker enforces the answer's total either way.
- */
-export const ANSWER_BYTES_VERSION = 5
-/**
- * The first version whose `RunStart.brandSkills` may exceed the v5 caps (35 skills, 24,000-character bodies, 384 KiB).
- * A runner below it has a strict schema of 25, 12,000 and 192 KiB, so the Worker cuts the list to those for it
- * (`startForPeer`), in name order, rather than have every chat of someone over them refused.
- */
-export const SKILL_CAPS_VERSION = 6
-/**
- * The first version whose `RunStart` may carry `webFetchTyped`. The Worker drops it for a runner below it
- * (`startForPeer`), so an older runner reads no typed link (its list alone, as before), and the runner refuses a start
- * below it that carries one.
- */
-export const TYPED_LINKS_VERSION = 7
-/**
- * The first version whose run may carry `file_preview` events and whose egress takes a deck's preview (a files-route
- * PUT with `x-inhouse-preview-of`). A runner makes no preview for a Worker below it (it converts nothing), so an older
- * Worker never sees either.
- */
-export const PREVIEWS_VERSION = 8
-/**
- * The first version whose `RunStart` may carry `titleFrom` and whose run may carry a `title` event. The Worker drops
- * `titleFrom` for a runner below it (`startForPeer`), and a runner sends `title` only for a start that carried it, so
- * an older side never sees either.
- */
-export const TITLES_VERSION = 9
-/**
- * The first version (the speed milestone's one bump) whose terminal events may carry `timing` and whose runner answers
- * `GET /boot`. Every field, event and route the milestone adds is gated on it: a runner strips `timing` for a Worker
- * below it (`terminalForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
- */
+/** The speed milestone's version: a Worker asks `/boot` and `/spares` only of a runner it negotiated this or later with. */
 export const SPEED_VERSION = 10
 /**
  * The first version whose `RunStart` may carry `toolStamp`. The Worker drops it for a runner below it (`startForPeer`),
@@ -107,18 +64,7 @@ export const TITLE_FROM_MAX_CHARS = 1000
 /** The most characters of a `title` event's text: the model's words as they came, cut; the Worker cleans them. */
 export const TITLE_TEXT_MAX_CHARS = 200
 
-/** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
-export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
-/** The audit entry keys a Worker below `HELPERS_VERSION` doesn't know. */
-export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
-
-/**
- * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
- * helper keys below `HELPERS_VERSION`, without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`, with its skills cut
- * to the v5 caps below `SKILL_CAPS_VERSION`, without `webFetchTyped` below `TYPED_LINKS_VERSION`, and without `titleFrom`
- * below `TITLES_VERSION`. `dropped` names
- * what was left out (for the log).
- */
+/** A start as a runner speaking `version` may get it: without `toolStamp` and `noFiles` below their version. `dropped` names what was left out (for the log). */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
   const out: Record<string, unknown> = { ...start }
   const dropped: string[] = []
@@ -126,44 +72,11 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (out[key] !== undefined) dropped.push(key)
     delete out[key]
   }
-  if (version < BRAND_SKILLS_VERSION) drop('brandSkills')
-  if (version < HELPERS_VERSION) for (const k of HELPER_START_KEYS) drop(k)
-  if (version < TITLES_VERSION) drop('titleFrom')
-  if (version < SKILL_CAPS_VERSION && Array.isArray(out.brandSkills)) {
-    const all = (out.brandSkills as { name: string; description: string; body: string }[]).toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    const kept: typeof all = []
-    let bytes = 0
-    for (const s of all) {
-      // UTF-16 units, as a v5 runner counts (`body.length`): its 12,000 is not 12,000 code points (an emoji is two units).
-      if (s.body.length > SKILLS_V5_BODY_MAX) continue
-      const b = brandSkillBytes(s)
-      if (kept.length >= SKILLS_V5_SKILLS_MAX || bytes + b > SKILLS_V5_BYTES_MAX) break
-      kept.push(s)
-      bytes += b
-    }
-    if (kept.length < all.length) dropped.push('brandSkills (over v5 caps)')
-    out.brandSkills = kept
-  }
-  const caps = out.fileCaps
-  if (version < ANSWER_BYTES_VERSION && typeof caps === 'object' && caps !== null && 'maxAnswerBytes' in caps) {
-    const { maxAnswerBytes, ...rest } = caps as Record<string, unknown>
-    out.fileCaps = rest
-    if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
-  }
-  if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
-  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
   if (version < TOOL_STAMP_VERSION) drop('toolStamp')
   if (version < NO_FILES_VERSION) drop('noFiles')
   return { start: out as T, dropped }
 }
 
-/** An audit entry as a Worker speaking `version` may get it: without `agentId` and `inputSha256` below `HELPERS_VERSION`. */
-export function auditEntryForPeer<T extends Record<string, unknown>>(entry: T, version: number): T {
-  if (version >= HELPERS_VERSION) return entry
-  const out: Record<string, unknown> = { ...entry }
-  for (const k of HELPER_AUDIT_KEYS) delete out[k]
-  return out as T
-}
 /** Every request to the runner (except the discovery routes `/protocol` and `/health`) carries this header. */
 export const PROTOCOL_HEADER = 'x-inhouse-protocol'
 /**
@@ -335,7 +248,7 @@ export const RunStartFields = z.strictObject({
    */
   webFetchDomains: z.array(Hostname).max(200).nullable(),
   /**
-   * Optional (`TYPED_LINKS_VERSION`): the exact links the person typed in this turn's own message (typed-links.ts),
+   * Optional: the exact links the person typed in this turn's own message (typed-links.ts),
    * each written as `typedLinkKey` writes it, which WebFetch may read once in this turn though their site isn't listed.
    * Only with a list (`webFetchDomains` not null), never empty; absent is none. The Worker picks them from the message
    * text alone and its egress lets each through once, for a live turn that typed it, whatever the runner was sent.
@@ -361,8 +274,7 @@ export const RunStartFields = z.strictObject({
   brandSkills: BrandSkillFiles.optional(),
   /**
    * Optional (additive like `webSearch`): the two helpers the turn may start. Absent: the Agent tool has
-   * nothing to start (built-in agents and forks are off). The Worker sends it only to a runner at `HELPERS_VERSION` or
-   * above, and only when helpers are on, so an older runner image still accepts every start.
+   * nothing to start (built-in agents and forks are off). Sent only when helpers are on.
    */
   agents: HelperAgents.optional(),
   /** Optional: the model `researcher` runs on; `analyst` inherits `model`. Sent with `agents`. */
@@ -373,7 +285,7 @@ export const RunStartFields = z.strictObject({
    */
   actions: z.boolean().optional(),
   /**
-   * Optional (`TITLES_VERSION`): a new chat's first message, which the runner names in a few words with the run's
+   * Optional: a new chat's first message, which the runner names in a few words with the run's
    * `sideModel` (a `title` event). The Worker sends it only on the first turn of a person's chat.
    */
   titleFrom: z.string().min(1).max(TITLE_FROM_MAX_CHARS).optional(),
@@ -523,13 +435,13 @@ export const AuditEntry = z.strictObject({
   decision: z.string().max(64),
   input: z.unknown().refine((i) => jsonBytes(i) <= AUDIT_INPUT_MAX_BYTES, { message: `input over ${AUDIT_INPUT_MAX_BYTES} bytes` }),
   /**
-   * Optional (`HELPERS_VERSION`): the helper that made the call (the hook input's `agent_id`), or null for the main agent. Sent
+   * Optional: the helper that made the call (the hook input's `agent_id`), or null for the main agent. Sent
    * together with `inputSha256`, so absent never means "the main agent": an entry with neither proves nothing about who
    * made the call, and the server never admits a write or an ask on it.
    */
   agentId: z.string().min(1).max(256).nullable().optional(),
   /**
-   * Optional (`HELPERS_VERSION`): `auditInputSha256(tool_input)`, the SHA-256 of the `canonicalJson` of the hook's raw
+   * Optional: `auditInputSha256(tool_input)`, the SHA-256 of the `canonicalJson` of the hook's raw
    * `tool_input`, lower-case hex. Never of this entry's wrapped or cut `input` (`{ cut, value }`): the egress hashes the
    * raw call, so a hash of the wrapper would match nothing and every write would be refused.
    */
@@ -558,13 +470,6 @@ const CheckpointState = z.strictObject({ mainEntries: z.int().nonnegative(), las
  */
 export const SdkEventUncapped = z.strictObject({ type: z.literal('sdk'), message: z.record(z.string(), z.unknown()), truncated: z.boolean() })
 
-/** A terminal event as a Worker speaking `version` may get it: without `timing` below `SPEED_VERSION`. */
-export function terminalForPeer<T extends { timing?: unknown }>(event: T, version: number): T {
-  if (version >= SPEED_VERSION || event.timing === undefined) return event
-  const { timing: _, ...rest } = event
-  return rest as T
-}
-
 /** A run event without its envelope. The root runner stamps `runId` and `seq`. */
 export const RunEventBody = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('started'), sessionId: SessionId, resume: z.boolean() }),
@@ -581,13 +486,13 @@ export const RunEventBody = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('file_saved'), path: FilePath, bytes: z.int().nonnegative(), contentType: z.string().max(128), sha256: Sha256, parts: z.int().positive().max(FILE_PARTS_MAX).optional() }),
   z.strictObject({ type: z.literal('file_refused'), path: FilePath, reason: FileRefusalReason, bytes: z.int().nonnegative().optional() }),
   /**
-   * A saved deck's PDF preview (from `PREVIEWS_VERSION`), after its `file_saved`: `sha256` is the deck's, so the Worker
+   * A saved deck's PDF preview, after its `file_saved`: `sha256` is the deck's, so the Worker
    * finds the deck this run saved; `pages` is the PDF's page count once the egress kept it (a files-route PUT with
    * `x-inhouse-preview-of`), or null when no preview could be made (the card then offers the download alone).
    */
   z.strictObject({ type: z.literal('file_preview'), path: FilePath, sha256: Sha256, pages: z.int().positive().max(PREVIEW_PAGES_MAX).nullable() }),
   /**
-   * A short name for the chat (from `TITLES_VERSION`), only for a start that carried `titleFrom`: the side model's
+   * A short name for the chat, only for a start that carried `titleFrom`: the side model's
    * answer, cut to the cap. Untrusted words: the Worker cleans them before it keeps any.
    */
   z.strictObject({ type: z.literal('title'), text: z.string().min(1).max(TITLE_TEXT_MAX_CHARS) }),
@@ -668,10 +573,6 @@ export function parseRunEvent(raw: unknown): RunEvent {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('run event is not an object')
   const { runId, seq, ...body } = raw as Record<string, unknown>
   return { ...RunEventEnvelope.parse({ runId, seq }), ...RunEventBody.parse(body) }
-}
-
-export function encodeRunEvent(event: RunEvent): string {
-  return `${JSON.stringify(event)}\n`
 }
 
 /** The most events in one push. */

@@ -171,7 +171,7 @@ export function useAsksCount(): number {
 export function useWaiting(ctx: Ctx): Waiting {
   const brandPerson = useBrandPerson()
   const asks = useSyncExternalStore(subscribe, getSnapshot)
-  const drafts = ctx.S >= 1 ? pendingIds(ctx).length : 0
+  const drafts = pendingIds(ctx).length
   if (!brandPerson) return { count: drafts, forYou: 0, ready: true }
   return { count: drafts + asks.count, forYou: asks.forYou, ready: asks.ready }
 }

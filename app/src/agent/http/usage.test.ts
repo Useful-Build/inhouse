@@ -8,7 +8,7 @@ import { readUsage } from './usage'
 const usd = (minor: number) => ({ minor, currency: 'USD' })
 const month = (monthKey: string, name: string, total: number, months?: string[]) => ({
   month: name, monthKey, cap: usd(1000), alertAt: 80, total: usd(total), conversations: 1, questionsAsked: 2, jobsRun: 0, daily: [usd(total)],
-  breakdown: { person: [], job: [], model: [], tool: [] }, capReached: false, alertCrossed: false, ...(months ? { months } : {}),
+  breakdown: { person: [], job: [], model: [], tool: [] }, capReached: false, ...(months ? { months } : {}),
 })
 
 function server(answers: Record<string, { status: number; body: unknown }>) {

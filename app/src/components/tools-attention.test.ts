@@ -39,7 +39,6 @@ const byAddress = (slug: string, name: string, state: ToolConnectionDetail['stat
 
 /** Only what the rules read: the tool lists and the agent's pauses. */
 const ctxOf = (tools: Partial<ToolsData>, toolPaused: Record<string, boolean> = {}): Ctx => ({
-  S: 1,
   agent: { toolPaused } as Ctx['agent'],
   data: { status: 'ready', todayScene: NO_TODAY_SCENE, tools: { connected: [], connection: {}, details: {}, beingConnected: [], ...tools }, people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } } as unknown as AgentData,
 })

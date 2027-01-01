@@ -1,6 +1,6 @@
 // The demo's drafted fix as the approval card every other request has: the same shell, meta line, title, rows and answers.
-// Its About line opens the finding it fixes, in the review window; a draft that isn't low risk is approved there.
-import { draftView, memberFor, riskLabel, userName } from '../../state/derive'
+// Its About line opens the finding it fixes, in the review window.
+import { draftView } from '../../state/derive'
 import { display } from '../../state/display'
 import { useCtx, useUi } from '../../state/store'
 import { fmtTime } from '../../lib/format'
@@ -12,19 +12,16 @@ import type { Answer } from '../chat/ask-card'
 import { ACTION_CARD } from '../chat/ask-look'
 import { CardAnswers } from '../chat/CardAnswers'
 
-const CAPTIONS = { approve: 'It goes out now, exactly as shown.', review: 'Opens the draft in full. It’s approved there.', change: 'Opens the draft to change it before it goes out.', deny: 'Nothing goes out.' }
+const CAPTIONS = { approve: 'It goes out now, exactly as shown.', change: 'Opens the draft to change it before it goes out.', deny: 'Nothing goes out.' }
 
-export function DraftCard({ id, low, hints, onReview, onEdit }: { id: string; low: boolean; hints: boolean; onReview: () => void; onEdit: () => void }) {
+export function DraftCard({ id, hints, onReview, onEdit }: { id: string; hints: boolean; onReview: () => void; onEdit: () => void }) {
   const ctx = useCtx()
   const approve = useUi(s => s.approve)
   const setAside = useUi(s => s.setAside)
   const dv = draftView(ctx, id)
   const p = dv.problem
-  const approver = dv.approverNote ? dv.approverNote.split('. ')[0]!.replace(/\.?$/, '.') : null
-  const named = approver ? memberFor(ctx.data, approver, userName(ctx))?.name : undefined
-  const risk = low ? null : riskLabel(dv)
   const answers: Answer[] = [
-    { kind: 'answer', choice: 'approve', label: low ? dv.cta : 'Review draft', primary: true, key: low ? 'approve' : 'review' },
+    { kind: 'answer', choice: 'approve', label: dv.cta, primary: true, key: 'approve' },
     // A Slack post has no Edit (the product's card goes out as written).
     ...(p.draft.kind !== 'Slack post' ? [{ kind: 'change', label: 'Edit', primary: false, key: 'change' } as const] : []),
     { kind: 'answer', choice: 'deny', label: "Don't send", primary: false, key: 'deny' },
@@ -49,11 +46,10 @@ export function DraftCard({ id, low, hints, onReview, onEdit }: { id: string; lo
           {dv.body}
         </div>
       )}
-      {risk && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text">{risk}</p>}
       {p.lapsed && <p className="m-0 mt-2.5 text-sm leading-normal text-warning-text">{p.lapsed}</p>}
-      <p className="m-0 mt-2.5 text-sm leading-normal text-muted-foreground">{`From ${dv.sourceNames}.`}{approver && named ? ` ${approver}` : ''}</p>
+      <p className="m-0 mt-2.5 text-sm leading-normal text-muted-foreground">{`From ${dv.sourceNames}.`}</p>
       <CardAnswers card={null} captions={CAPTIONS} answers={answers} place="card" hints={hints} busy={false} kept={false} pressed={null}
-        onPress={a => { if (a.key === 'approve') void approve(id); else if (a.key === 'deny') setAside(id, 'declined'); else if (a.key === 'change') onEdit(); else onReview() }} />
+        onPress={a => { if (a.key === 'approve') void approve(id); else if (a.key === 'deny') setAside(id, 'declined'); else onEdit() }} />
     </div>
   )
 }

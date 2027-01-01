@@ -9,7 +9,7 @@ import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
-import { Icon, IconButton, StageTag } from './index'
+import { Icon, IconButton } from './index'
 import { TAP } from './fields'
 
 const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded-lg text-left', {
@@ -23,7 +23,6 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
     /** The collapsed sidebar's icon rail: a square, the label in a tooltip. */
     rail: { true: 'size-10 justify-center px-0', false: '' },
     active: { true: '', false: '' },
-    locked: { true: '', false: '' },
     /** The sidebar: a hovered row takes the sidebar's own hover step, and the selected row a soft fill one step stronger, with ink text at the rows' regular weight and the same outline icon. */
     side: { true: '', false: '' },
     /** With `side`: the other rows wait a step quieter until the pointer or the keyboard is in the sidebar (`group/side`: hover, or a focus ring inside it, so the focus a click leaves behind doesn't keep it awake). Off on a phone, which has no hover. */
@@ -36,16 +35,15 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
     { tone: 'default', active: true, class: 'bg-fill-hover font-medium' },
     { tone: 'default', active: false, class: 'font-book hover:bg-accent' },
     { tone: 'default', side: false, class: 'transition-colors duration-120' },
-    { tone: 'default', locked: false, class: 'text-foreground' },
-    { tone: 'default', locked: true, class: 'text-foreground-3' },
+    { tone: 'default', class: 'text-foreground' },
     { tone: 'quiet', active: true, class: 'bg-fill-hover text-foreground' },
     { tone: 'quiet', active: false, class: 'text-foreground-3 hover:bg-accent' },
     // After the looks above, so these win (twMerge keeps the last).
     { side: true, active: true, class: 'bg-fill-hover font-book text-foreground' },
     { side: true, active: false, class: 'hover:bg-side-hover' },
-    { side: true, hush: true, active: false, locked: false, class: 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground' },
+    { side: true, hush: true, active: false, class: 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground' },
   ],
-  defaultVariants: { size: 'default', tone: 'default', avatar: false, rail: false, active: false, locked: false, side: false, hush: false },
+  defaultVariants: { size: 'default', tone: 'default', avatar: false, rail: false, active: false, side: false, hush: false },
 })
 
 /**
@@ -54,14 +52,13 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
  * `aria-current={undefined}`). Leads with `icon`, or with `leading` (an avatar, with `avatar`).
  * `count` is a waiting number in a badge (the sidebar's Approvals row: the agent's signal, so it takes the agent's
  * sapphire as a tint), `meta` a quiet number (a place's file count); `detail` is a line under the
- * label (a settings search's matches); `tag` is the stage a locked row is included in. Also works as an `asChild`
- * trigger's child (it forwards its props and ref).
+ * label (a settings search's matches). Also works as an `asChild` trigger's child (it forwards its props and ref).
  * `rail` is the collapsed sidebar's square: the label (and `tip`, when the name differs from what the tooltip should say)
- * shows in a tooltip, the count becomes a dot, and the name, count and tag stay for screen readers.
+ * shows in a tooltip, the count becomes a dot, and the name and count stay for screen readers.
  */
-export function NavItem({ icon, leading, label, active, locked, side, hush, count, countLabel, meta, detail, tag, trailing, size, tone, avatar, rail, tip, className, type = 'button', ...rest }:
+export function NavItem({ icon, leading, label, active, side, hush, count, countLabel, meta, detail, trailing, size, tone, avatar, rail, tip, className, type = 'button', ...rest }:
   Omit<ComponentProps<'button'>, 'children'> & VariantProps<typeof navItemVariants> & {
-    icon?: string; leading?: ReactNode; label: string; count?: number; countLabel?: string; meta?: ReactNode; detail?: ReactNode; tag?: string; trailing?: ReactNode; tip?: string
+    icon?: string; leading?: ReactNode; label: string; count?: number; countLabel?: string; meta?: ReactNode; detail?: ReactNode; trailing?: ReactNode; tip?: string
   }) {
   // A passed aria-current wins even when it's undefined (a selected Library place isn't the current page).
   const current = 'aria-current' in rest ? rest['aria-current'] : active ? 'page' : undefined
@@ -72,11 +69,11 @@ export function NavItem({ icon, leading, label, active, locked, side, hush, coun
   // not an aria-label, which would have to contain the drawn "Approvals1" (axe: label-content-name-mismatch).
   const named = count == null ? label : <><span aria-hidden="true">{label}</span><span className="sr-only">{label}, {countLabel}</span></>
   const row = (
-    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, side, hush }), rail && 'relative', className)}>
+    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, side, hush }), rail && 'relative', className)}>
       {leading}
       {/* A fixed 20px box, so labels line up whatever the glyph's own width. */}
       {/* The sidebar hushes whole rows, so only the Settings menu and the Library's places quiet the icon alone. */}
-      {icon && <span className={cn('flex w-5 flex-none justify-center', !side && !active && !locked && 'nav-icon')}><Icon name={icon} size={size && size !== 'default' ? 18 : 20} /></span>}
+      {icon && <span className={cn('flex w-5 flex-none justify-center', !side && !active && 'nav-icon')}><Icon name={icon} size={size && size !== 'default' ? 18 : 20} /></span>}
       {rail ? <span className="sr-only">{count == null ? label : `${label}, ${countLabel}`}</span> : (
         <span className="min-w-0 flex-1">
           <span className="ellipsis block">{named}</span>
@@ -87,12 +84,11 @@ export function NavItem({ icon, leading, label, active, locked, side, hush, coun
       {count != null && (rail
         ? <i aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full border-hairline border-background bg-brand" />
         : <CountBadge count={count} />)}
-      {tag && (rail ? <span className="sr-only">Locked, included in a later stage: {tag}</span> : <StageTag tag={tag} strong={!!active} />)}
       {!rail && trailing}
     </button>
   )
   if (!rail) return row
-  return <RailTip tip={`${tip ?? label}${tag ? ` · ${tag}` : ''}`}>{row}</RailTip>
+  return <RailTip tip={tip ?? label}>{row}</RailTip>
 }
 
 /** The "this many waiting" pill: the Approvals row and the bell. Drawn only (aria-hidden); the owner's accessible name carries the number. Pass `max` to cap it ("9+"); nothing at zero. */
@@ -143,11 +139,7 @@ const iconTileVariants = cva('flex flex-none items-center justify-center', {
   variants: {
     /** md 34px (a menu or list row), lg 40px (a window's or a note's lead), xl 46px (a skill). */
     size: { md: 'size-8.5 rounded-lg', lg: 'size-10 rounded-xl', xl: 'size-11.5 rounded-xl' },
-    /** `ink` and `brand` are solid tiles (a skill that's on; brand in Run); `locked` a skill a later stage includes. */
-    tone: {
-      fill: 'bg-fill', hover: 'bg-fill-hover', outline: 'border border-border bg-card',
-      ink: 'bg-foreground text-primary-foreground', brand: 'bg-brand text-primary-foreground', locked: 'bg-fill-strong text-foreground-3',
-    },
+    tone: { fill: 'bg-fill', outline: 'border border-border bg-card' },
   },
   defaultVariants: { size: 'md', tone: 'fill' },
 })
@@ -197,14 +189,13 @@ export function MenuContent({ onInteractOutside, ...rest }: ComponentProps<typeo
 }
 
 /**
- * A row in a "···" menu: 38px, base text, an icon then the label. `destructive` for Delete. `locked` is an item a later
- * stage includes: it stays in the menu and focusable, so its tag is read, and picking it does nothing (the menu stays
- * open and `onSelect` doesn't run). A `disabled` item takes the locked text, never a dim.
+ * A row in a "···" menu: 38px, base text, an icon then the label. `destructive` for Delete. A `disabled` item takes a
+ * quieter text, never a dim.
  */
-export function MenuItem({ variant = 'default', locked, onSelect, className, ...rest }: ComponentProps<typeof DropdownMenuItem> & { locked?: boolean }) {
+export function MenuItem({ variant = 'default', className, ...rest }: ComponentProps<typeof DropdownMenuItem>) {
   return (
-    <DropdownMenuItem variant={variant} aria-disabled={locked || undefined} onSelect={locked ? e => e.preventDefault() : onSelect}
-      className={cn('h-9.5 text-base', variant !== 'destructive' && 'text-foreground', locked && 'text-foreground-3 focus:text-foreground-3',
+    <DropdownMenuItem variant={variant}
+      className={cn('h-9.5 text-base', variant !== 'destructive' && 'text-foreground',
         'data-[disabled]:text-foreground-3 data-[disabled]:opacity-100', className)} {...rest} />
   )
 }

@@ -34,7 +34,7 @@ const morning = (over: Partial<RoutineDef> = {}): RoutineDef => ({
 })
 const progress: TodayProgress = { startedAt: SIX_AM, found: null, sources: [{ tool: 'shopify', label: 'Orders', reads: null, state: 'reading' }] }
 const ctxOf = (over: Partial<AgentData> = {}): Ctx => ({
-  S: 1, noStages: true, agent: stub.getSnapshot(),
+  agent: stub.getSnapshot(),
   data: {
     ...EMPTY, status: 'ready', resources: ALL_READ, usage: { ...EMPTY.usage, capReached: false }, todayScene: NO_TODAY_SCENE,
     meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, id: 'm_Sam', name: 'Sam Rivera' } },

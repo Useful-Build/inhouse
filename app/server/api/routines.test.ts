@@ -34,7 +34,6 @@ import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { instantOf } from '../activity/render.ts'
-import { firstChars } from './routines.ts'
 import { SYSTEM_ROUTINE_DESCRIPTIONS } from '../routines/prompts.ts'
 import { teamRoutineTurn } from '../prompt/routines/common.ts'
 import { MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
@@ -421,21 +420,6 @@ describe('route 86: a routine\'s runs', () => {
     expect((await runs(person(ALEX), r.id, '?limit=50')).body).toEqual({ error: { code: 'invalid' } })
   })
 
-})
-
-describe('firstChars', () => {
-  it('keeps text that fits, ends a longer one at a whole word with an ellipsis, and cuts a single long word', () => {
-    expect(firstChars('Check stock.', 12)).toBe('Check stock.')
-    expect(firstChars('Check the stock levels now', 16)).toBe('Check the stock…')
-    expect(firstChars('x'.repeat(30), 10)).toBe(`${'x'.repeat(9)}…`)
-  })
-
-  it('never ends on half of an emoji, and gives text of only spaces back empty, not a bare ellipsis', () => {
-    expect(firstChars('😀'.repeat(150), 200)).toBe(`${'😀'.repeat(99)}…`)
-    expect(firstChars(`a${'😀'.repeat(150)}`, 200)).toBe(`a${'😀'.repeat(99)}…`)
-    expect(firstChars(' '.repeat(250), 200)).toBe('')
-    expect(firstChars(`\n\t${' '.repeat(250)}`, 200)).toBe('')
-  })
 })
 
 describe("route 175: a routine run's chat, read-only for the team", () => {

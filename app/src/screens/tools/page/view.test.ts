@@ -6,7 +6,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  appRowOf, checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedNotice, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs,
+  appRowOf, checkedWords, failedWhy, isConnected, noticeOf, pausedNotice, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -52,7 +52,6 @@ describe('the status by the name', () => {
   })
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that stopped working', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
-    expect(STATES.filter(state => needsAttention({ state }))).toEqual(['sign_in_again', 'needs_key', 'unavailable'])
   })
   test('a connected tool whose tools are left out, or with an action that changed, "Needs a look"; a lost login or key still says its own words, and a tool being set up never says it', () => {
     for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
@@ -61,7 +60,6 @@ describe('the status by the name', () => {
       const words = state === 'live' && !paused ? 'Needs a look' : plain
       expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
       expect(statusOf(who, conn(state, 'signin', 1), paused), `${who} ${state} changed`).toBe(words)
-      expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
     }
   })
 })

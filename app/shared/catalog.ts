@@ -249,10 +249,10 @@ function spelledPlain(address: string): string | null {
 }
 
 /** The closed entry this address names, in any spelling (`spelledPlain`), at its endpoint or one of its `alsoAt`, or null. */
-export function closedEntryFor(address: string, entries: readonly CatalogEntry[] = CATALOG): CatalogEntry | null {
+export function closedEntryFor(address: string): CatalogEntry | null {
   const plain = spelledPlain(address)
   if (plain === null) return null
-  return entries.find(e => e.closed !== undefined && [e.endpoint, ...(e.alsoAt ?? [])].some(a => spelledPlain(a) === plain)) ?? null
+  return CATALOG.find(e => e.closed !== undefined && [e.endpoint, ...(e.alsoAt ?? [])].some(a => spelledPlain(a) === plain)) ?? null
 }
 
 /**

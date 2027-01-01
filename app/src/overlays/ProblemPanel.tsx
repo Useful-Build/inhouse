@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
-import { agent, demo } from '../agent'
+import { agent } from '../agent'
 import { draftView, listNames } from '../state/derive'
 import { askAboutFinding } from '../state/today'
 import type { Ctx } from '../state/derive'
@@ -45,7 +45,7 @@ export function ProblemPanel() {
   if (seenId !== openId) { setSeenId(openId); setFailed(null); askWhy(false) }
   if (!openId) return null
 
-  const { closeProblem, stepProblem, approve, ask, setAside, openTrace, showToast, patch } = useUi.getState()
+  const { closeProblem, stepProblem, approve, ask, setAside, openTrace, patch } = useUi.getState()
   const dv = draftView(ctx, openId)
   const p = dv.problem
   const isEditing = editing === openId
@@ -74,19 +74,14 @@ export function ProblemPanel() {
   const refusal = failed?.id === openId ? failed.text : null
 
   // The draft's parts: who it goes to and its subject sit on the sheet's header line and title, not as rows.
-  const items = p.draft.items?.length ? p.draft.items : null
   const toLine = dv.lines.find(([k]) => k === 'To')?.[1]
   const subject = dv.lines.find(([k]) => k === 'Subject')?.[1]
   const rows = dv.lines.filter(([k]) => k !== 'To' && k !== 'Subject')
-  const recipients: ReactNode = p.draft.to
-    ? <>To <b className="font-medium text-foreground">{p.draft.to.name}</b>{p.draft.to.note && `, ${p.draft.to.note}`}</>
-    : toLine ? <>To <b className="font-medium text-foreground">{toLine}</b></> : dv.kind
-  const itemTotal = items && { minor: items.reduce((n, it) => n + it.each.minor * it.qty, 0), currency: items[0].each.currency }
-  const units = items?.reduce((n, it) => n + it.qty, 0)
+  const recipients: ReactNode = toLine ? <>To <b className="font-medium text-foreground">{toLine}</b></> : dv.kind
 
-  // The brief: what's at risk, then what the agent drafted (at Watch and once handled, what it saw).
+  // The brief: what's at risk, then what the agent drafted (with no draft, what it saw).
   const risk = <>{hasAmount(p.cost) && <><b className="font-semibold text-foreground tabular-nums">{fmtMoney(p.cost, display())}</b>{' '}</>}{sentence(p.costNote)}</>
-  const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
+  const second = watch ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
 
   const found = foundView(p.found, p.sources)
   const tools = listNames(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))
@@ -143,42 +138,8 @@ export function ProblemPanel() {
         )}
       </div>
       <div className="px-5.5 pt-4 pb-5">
-        {items ? (
-          <table className="w-full border-collapse text-base tabular-nums">
-            <caption className="pb-2 text-left text-md font-semibold">{dv.draftTitle}</caption>
-            <thead className="text-left text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="pt-1 pb-2 font-normal">Item</th>
-                <th scope="col" className="pt-1 pb-2 pl-2.5 text-right font-normal">Qty</th>
-                {!phone && <th scope="col" className="pt-1 pb-2 pl-2.5 text-right font-normal">Each</th>}
-                <th scope="col" className="pt-1 pb-2 pl-2.5 text-right font-normal">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(it => (
-                <tr key={it.name} className="border-t border-divider">
-                  <td className="py-2.5">{it.name}{phone && <div className="text-sm text-foreground-3">{fmtMoney(it.each, display())} each</div>}</td>
-                  <td className="py-2.5 pl-2.5 text-right">{it.qty}</td>
-                  {!phone && <td className="py-2.5 pl-2.5 text-right text-muted-foreground">{fmtMoney(it.each, display())}</td>}
-                  <td className="py-2.5 pl-2.5 text-right">{fmtMoney({ minor: it.each.minor * it.qty, currency: it.each.currency }, display())}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t border-border-strong">
-              <tr>
-                <td className="pt-3 text-sm text-muted-foreground">{units} {units === 1 ? 'unit' : 'units'}</td>
-                <td colSpan={phone ? 2 : 3} className="pt-3 text-right text-xl font-semibold tracking-stat">
-                  <span className="sr-only">Total </span>{fmtMoney(itemTotal!, display())}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        ) : (
-          <>
-            <div className="text-md font-semibold">{subject ?? dv.draftTitle}</div>
-            {rows.length > 0 && <DetailList variant={phone ? 'relaxed' : 'ruled'} strong items={rows} className="mt-2 text-sm" />}
-          </>
-        )}
+        <div className="text-md font-semibold">{subject ?? dv.draftTitle}</div>
+        {rows.length > 0 && <DetailList variant={phone ? 'relaxed' : 'ruled'} strong items={rows} className="mt-2 text-sm" />}
         {(dv.body || isEditing) && (
           <div className="mt-3.5 text-base leading-prose text-foreground-2 wrap-anywhere">
             {/* An email's text needs no label under its subject; a note on an order or a change does. */}
@@ -208,8 +169,6 @@ export function ProblemPanel() {
   // its reason, so it isn't offered again), then asking someone, then snoozing or saying it isn't a problem.
   const putAside = (why: 'snoozed' | 'dismissed' | 'declined') => { setAside(openId, why); closeProblem() }
   const aside = !!ctx.agent.setAside[openId]
-  // Asking the approver isn't wired up anywhere yet: the demo says so in a toast, the product leaves it out.
-  const askApprover = dv.mode === 'waiting' && demo !== null ? dv.askApprover : null
   // More shows only with something in it (Watch on a set-aside problem has nothing).
   const hasMore = !watch || !aside
   const more = hasMore && (
@@ -227,11 +186,6 @@ export function ProblemPanel() {
           </MenuItem>
           <DropdownMenuSeparator />
         </>}
-        {askApprover && (
-          <MenuItem onSelect={() => showToast(`${askApprover.replace(/^Ask\b/, 'Asking')} isn't connected in this demo.`, { icon: 'info' })}>
-            <Icon name="person" size={18} /><span className="flex-1">{askApprover}</span>
-          </MenuItem>
-        )}
         {!watch && (
           <MenuItem onSelect={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
             <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
@@ -292,13 +246,6 @@ export function ProblemPanel() {
             {watch ? suggestion : draft}
             {/* Why the approval went back to waiting, in the outbox's words (a Pause, or the channel left the list). */}
             {p.lapsed && dv.mode !== 'approved' && <p className="m-0 px-1 text-sm text-warning-text">{p.lapsed}</p>}
-            {dv.mode === 'waiting' && dv.doneNote && (
-              <div className="flex items-start gap-2 rounded-lg bg-brand-tint px-3 py-2.5 text-sm text-brand-text"><Icon name="check_circle" size={16} weight={400} className="leading-icon" /><span>{dv.doneNote}</span></div>
-            )}
-            {/* Who usually approves, when it's someone else: a quiet note under the draft. Asking them is in the menu. */}
-            {dv.mode === 'waiting' && dv.approverNote && (
-              <div className="flex items-start gap-2 rounded-lg bg-fill px-3 py-2.5 text-sm text-foreground-3"><Icon name="person" size={16} weight={400} className="leading-icon" /><span className="min-w-0 flex-1 text-pretty">{dv.approverNote}</span></div>
-            )}
           </div>
           {phone && checked}
         </div>
@@ -315,7 +262,7 @@ export function ProblemPanel() {
         </>}
         {dv.mode === 'waiting' && <>
           <Button variant="primary" size="lg" disabled={approving} className={cn('h-auto min-h-10 min-w-0 py-2 whitespace-nowrap', phone && 'w-full')} onClick={() => void approveAndNext()}>
-            {dv.cta}{p.draft.amount && p.draft.money && <span className="font-normal tabular-nums">{fmtMoney(p.draft.amount.money, display())}</span>}
+            {dv.cta}
           </Button>
           {more}
         </>}

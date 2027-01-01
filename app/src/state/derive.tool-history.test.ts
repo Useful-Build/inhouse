@@ -6,7 +6,7 @@
 //  4. the demo's tool states change: a tool that is listed as being connected stays "connecting".
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
-import type { AgentData, Instant, StageIndex, ToolDetail, ToolsData } from '../agent/types'
+import type { AgentData, Instant, ToolDetail, ToolsData } from '../agent/types'
 import { fmtDay, fmtTime } from '../lib/format'
 import { activityRows, toolState, toolView } from './derive'
 import { display, setNow } from './display'
@@ -17,7 +17,7 @@ const EMPTY = stub.read()
 const NO_STATE = stub.getSnapshot()
 const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
 const detail = (extra: Partial<ToolDetail> = {}): ToolDetail => ({ name: 'Slack', desc: 'd', ex: ['Q?'], read: 'r', draft: 'd', run: 'r', conn: 'c', site: 'slack.com', ...extra })
-const ctxOf = (tools: Partial<ToolsData>, S: StageIndex = 1): Ctx => ({ S, agent: NO_STATE, data: { ...EMPTY, status: 'ready', tools: { ...EMPTY.tools, ...tools } } as AgentData })
+const ctxOf = (tools: Partial<ToolsData>): Ctx => ({ agent: NO_STATE, data: { ...EMPTY, status: 'ready', tools: { ...EMPTY.tools, ...tools } } as AgentData })
 
 describe('a tool with a history here', () => {
   test('after a disconnect: off, "Not connected", no suggested questions, and the failed revoke is on the detail', () => {

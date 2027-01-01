@@ -110,7 +110,7 @@ export const ToolChannelSchema = z.object({
   name: z.string(),
   /** What it's for, as one line. */
   desc: z.string(),
-  /** The stage it starts at: shown as included from that stage below it. */
+  /** The stage it starts at (`activeChannel`). */
   need: StageIndexSchema,
   /** When it was connected. */
   since: InstantSchema,

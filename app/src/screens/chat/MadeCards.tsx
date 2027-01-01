@@ -43,19 +43,13 @@ function ApprovalCard({ problemId }: { problemId: string }) {
   }
   const dv = draftView(ctx, problemId)
   const done = !!dv.approvedAt
-  // Money and customer messages are approved from the panel, never with one tap.
-  const sensitive = !!(dv.problem.draft.money || dv.problem.draft.customer)
   return (
     <Confirmation data-approval icon="edit_note" kicker="Drafted for your approval" title={dv.draftTitle} openLabel="Open draft"
       onOpen={() => openProblem(problemId)} body={dv.body} bodyLabel={dv.bodyLabel ?? undefined}>
       {!done && (
         <ConfirmationButtons>
-          {sensitive
-            ? <Button onClick={() => openProblem(problemId)}>Review</Button>
-            : <>
-                <Button onClick={() => { void approve(problemId) }}>{dv.cta}</Button>
-                <Button variant="soft" onClick={() => openProblem(problemId)}>Review and edit</Button>
-              </>}
+          <Button onClick={() => { void approve(problemId) }}>{dv.cta}</Button>
+          <Button variant="soft" onClick={() => openProblem(problemId)}>Review and edit</Button>
         </ConfirmationButtons>
       )}
       {done && (

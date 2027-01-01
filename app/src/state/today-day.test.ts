@@ -53,7 +53,7 @@ const check = (over: Partial<RoutineDef> = {}): RoutineDef => ({
 })
 const details = { shopify: tool('Shopify'), stripe: tool('Stripe'), klaviyo: tool('Klaviyo'), gorgias: tool('Gorgias') }
 const ctxOf = (over: Partial<AgentData> = {}, setAside: Ctx['agent']['setAside'] = {}): Ctx => ({
-  S: 1, noStages: true, agent: { ...stub.getSnapshot(), setAside },
+  agent: { ...stub.getSnapshot(), setAside },
   data: {
     ...EMPTY, status: 'ready', resources: ALL_READ, tools: { ...EMPTY.tools, connected: Object.keys(details), readDone: 4, details },
     routines: [check()], problems: [], todayScene: NO_TODAY_SCENE, todayCheck: { lastAt: on('14:03'), nextAt: on('18:00'), newAt: {}, escalatedIds: [] }, ...over,
@@ -268,7 +268,7 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
   // Today's copy greets by the time of day.
   beforeAll(() => setNow(() => NOW))
   // The first stage's line is the one that names the tools read, on a day the spending limit hasn't paused.
-  const reading = (ctx: Ctx): Ctx => ({ ...ctx, S: 0, data: { ...ctx.data, usage: { ...ctx.data.usage, capReached: false } } })
+  const reading = (ctx: Ctx): Ctx => ({ ...ctx, data: { ...ctx.data, usage: { ...ctx.data.usage, capReached: false } } })
 
   test('is not one of the tools the check read: the built-in ones by key, a connection by its vendor', () => {
     const notes: ToolDetail = { ...tool('Payments'), connection: { id: 'mcp:payments', state: 'live', logo: 'stripe' } as NonNullable<ToolDetail['connection']> }

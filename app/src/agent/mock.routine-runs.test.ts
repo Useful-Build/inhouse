@@ -202,7 +202,7 @@ describe('the demo: a routine\'s runs', () => {
     const agent = fresh()
     await agent.preload()
     // What Today draws: the receipt's off rows and skipped rows come through these, not the raw scene.
-    const today = () => { const ctx: Ctx = { S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() }; return { off: offTools(ctx).map(t => t.tool), skipped: skippedTools(ctx).map(t => t.tool), data: ctx.data } }
+    const today = () => { const ctx: Ctx = { agent: agent.getSnapshot(), data: agent.read() }; return { off: offTools(ctx).map(t => t.tool), skipped: skippedTools(ctx).map(t => t.tool), data: ctx.data } }
     // Quiet day: Klaviyo is connected and signed out, so it is skipped; switched off, it is named off instead.
     agent.setDemo({ scenario: 'Quiet day' })
     expect(today().skipped).toEqual(['klaviyo'])
@@ -304,7 +304,7 @@ describe('the demo: a routine\'s runs', () => {
     const report = m.role === 'agent' && m.part.type === 'text' ? m.part.text : ''
     expect(report.split('\n').filter(l => l.startsWith('- **'))).toHaveLength(5)
     expect(run.result).toBe('found 5 things')
-    const rows = activityRows({ S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() })
+    const rows = activityRows({ agent: agent.getSnapshot(), data: agent.read() })
     expect(rows.find(r => r.text.startsWith('Morning check'))?.text).toBe('Morning check: read 3 tools, found 5 things')
     // The payout card is still on Today, and its own routine is the one that found it.
     expect(agent.read().problems.map(p => p.id)).toContain('payout')
@@ -313,7 +313,7 @@ describe('the demo: a routine\'s runs', () => {
 
   test("a Member's Activity has the check's line filled in too, with no steps to open", () => {
     const agent = fresh()
-    const lines = () => activityRows({ S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() })
+    const lines = () => activityRows({ agent: agent.getSnapshot(), data: agent.read() })
     agent.setDemo({ scenario: 'Normal' })
     const admin = lines()
     agent.setDemo({ scenario: 'Normal', viewAs: 'member' })

@@ -1,14 +1,10 @@
-// The product has no stages; the demo's Stage switch is unchanged. Ways it can fail, written
-// first:
-//  1. something in the product is locked by a stage (a tag would name it), at any pinned stage and any need;
-//  2. the demo stops locking what its stage doesn't reach;
-//  3. a tool's page in the product offers "Do by itself" (a later stage's ability) or tags an ability with a stage;
-//  4. an Activity line is hidden in the product because of the stage it was written for, or shown in the demo below it;
-//  5. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is.
+// A tool's page says only what the agent may do with it. Ways it can fail, written first:
+//  1. it offers "Do by itself", which no tool has;
+//  2. it claims drafting while no write operation on the tool is enabled, or hides it once one is.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
-import type { ActivityLine, AgentData, Instant, StageIndex, ToolDetail } from '../agent/types'
-import { STAGE_TAGS, activityRows, stageLocked, toolView } from './derive'
+import type { AgentData, Instant, ToolDetail } from '../agent/types'
+import { toolView } from './derive'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -16,54 +12,19 @@ const EMPTY = stub.read()
 /** Every list read: the data has arrived (U-03 judges Today on its own lists, not on `status` alone). */
 const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
 const NO_STATE = stub.getSnapshot()
-const STAGES: StageIndex[] = [0, 1, 2]
 const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
 const SHOPIFY: ToolDetail = { accountId: 'shopify:store', name: 'Shopify', desc: 'd', ex: ['Q?'], read: 'r', draft: 'd', run: 'by itself', conn: 'c', site: 'shopify.com', since: at('2026-11-20T09:00:00.000Z') }
-const ctxOf = (S: StageIndex, noStages: boolean, data: Partial<AgentData> = {}): Ctx =>
-  ({ S, agent: NO_STATE, data: { ...EMPTY, status: 'ready', resources: ALL_READ, ...data } as AgentData, ...(noStages ? { noStages: true } : {}) })
-
-describe('stageLocked', () => {
-  test('the product never locks anything, at any stage and any need', () => {
-    for (const S of STAGES) for (const need of [0, 1, 2, 3]) expect(stageLocked({ S, noStages: true }, need), `S=${S} need=${need}`).toBe(false)
-  })
-  test('the demo locks exactly what its stage does not reach', () => {
-    for (const S of STAGES) for (const need of [0, 1, 2]) expect(stageLocked({ S }, need), `S=${S} need=${need}`).toBe(S < need)
-  })
-})
+const ctxOf = (data: Partial<AgentData> = {}): Ctx =>
+  ({ agent: NO_STATE, data: { ...EMPTY, status: 'ready', resources: ALL_READ, ...data } as AgentData })
 
 describe("a tool's abilities and access", () => {
   const toolsWith = (acts: boolean) => ({ ...EMPTY.tools, connected: ['shopify'], details: { shopify: { ...SHOPIFY, ...(acts ? { acts: true } : {}) } } })
   test('the product says read only while no write operation on the tool is enabled', () => {
-    const ctx = ctxOf(1, true, { tools: toolsWith(false) })
-    expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.locked, a.tag])).toEqual([['read', false, 'On']])
+    const ctx = ctxOf({ tools: toolsWith(false) })
+    expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.tag])).toEqual([['read', 'On']])
   })
   test('once one is enabled, the product offers Draft for your approval too, and never a stage tag or "Do by itself"', () => {
-    const ctx = ctxOf(1, true, { tools: toolsWith(true) })
-    const v = toolView(ctx, 'shopify')
-    expect(v.abilities.map(a => a.key)).toEqual(['read', 'draft'])
-    for (const ab of v.abilities) {
-      expect(ab.locked).toBe(false)
-      expect(STAGE_TAGS as readonly string[]).not.toContain(ab.tag)
-    }
-  })
-  test('the demo follows its stage, whatever `acts` says: at Act "Do by itself" is locked with the Run tag', () => {
-    for (const acts of [false, true]) {
-      const ctx = ctxOf(1, false, { tools: toolsWith(acts) })
-      expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.locked, a.tag])).toEqual([['read', false, 'On'], ['draft', false, 'On'], ['run', true, 'Run']])
-    }
-  })
-})
-
-describe('Activity', () => {
-  const line = (text: string, minStage?: ActivityLine['minStage']): ActivityLine =>
-    ({ at: at('2026-11-18T10:00:00.000Z'), kind: 'read', text, who: 'Inhouse agent', why: 'w', result: 'r', by: { text: 'b', times: {} }, ...(minStage ? { minStage } : {}) })
-  const activity = { today: [], earlier: [line('plain'), line('from Act', 'Act'), line('from Run', 'Run')] }
-  const texts = (ctx: Ctx) => activityRows(ctx).map(r => r.text)
-  test('the product shows every line, whatever stage it was written for', () => {
-    expect(texts(ctxOf(1, true, { activity }))).toEqual(['plain', 'from Act', 'from Run'])
-  })
-  test('the demo still hides a line below its stage', () => {
-    expect(texts(ctxOf(1, false, { activity }))).toEqual(['plain', 'from Act'])
-    expect(texts(ctxOf(0, false, { activity }))).toEqual(['plain'])
+    const ctx = ctxOf({ tools: toolsWith(true) })
+    expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.tag])).toEqual([['read', 'On'], ['draft', 'On']])
   })
 })

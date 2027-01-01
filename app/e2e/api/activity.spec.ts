@@ -21,7 +21,7 @@ const run = randomBytes(6).toString('hex')
 const fixtureStart = Date.now() - 60 * 60 * 1000
 const AT = (i: number) => fixtureStart + i * 1000
 const fixtureTimes = new Set([0, 1, 2, 3, 4, 5, 6].map(AT))
-interface Line { at: { ms: number }; kind: string; text: string; who: string; why: string; result: string; actorId?: string; minStage?: number; trace?: string }
+interface Line { at: { ms: number }; kind: string; text: string; who: string; why: string; result: string; actorId?: string; trace?: string }
 let danaId: string
 let leoId: string
 

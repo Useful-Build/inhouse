@@ -26,7 +26,6 @@ const byAddress = (slug: string, name: string, logo: ToolConnectionDetail['logo'
   [`mcp:${slug}`, tool(name, { accountId: `mcp:${slug}`, paused, connection: { id: `mcp:${slug}`, state, path: 'signin', trusted: false, changed: 0, logo } })]
 
 const ctxOf = (tools: Partial<ToolsData>): Ctx => ({
-  S: 1,
   agent: stub.getSnapshot(),
   data: { ...EMPTY, status: 'ready', resources: ALL_READ, todayScene: NO_TODAY_SCENE, tools: { ...EMPTY.tools, readDone: 1, ...tools } } satisfies AgentData,
 })

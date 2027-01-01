@@ -9,7 +9,7 @@
 // nothing of its own. The page asks it first, so a refusal shows in the app rather than as a JSON page.
 //
 // The retention row on the same page needs no route of its own: `d:chats` and `d:steps` are technical settings (routes
-// 11 and 12), and the next cleanup is shared/contract/data-access.ts `nextCleanupMs`.
+// 11 and 12).
 import { z } from 'zod'
 import { dataExportFileName } from '../../shared/contract/data-access.ts'
 import { DataExportCheckSchema } from '../../shared/contract/data-access-check.ts'

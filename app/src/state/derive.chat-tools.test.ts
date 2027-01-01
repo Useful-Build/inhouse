@@ -24,7 +24,6 @@ const connection = (id: string, name: string, state: ToolConnectionDetail['state
   tool(name, { accountId: id, paused: o.paused === true, connection: { id, state, path: 'signin', trusted: false, changed: 0 } })
 
 const ctxOf = (tools: Partial<ToolsData>, paused: Record<string, true> = {}): Ctx => ({
-  S: 1,
   agent: { ...NO_STATE, toolPaused: paused },
   data: { ...EMPTY, status: 'ready', tools: { ...EMPTY.tools, ...tools } } satisfies AgentData,
 })

@@ -18,11 +18,6 @@ export const BRAND_SKILL_BODY_MAX = 24_000
 /** The most UTF-8 bytes the skills of one run hold together. */
 export const BRAND_SKILLS_BYTES_MAX = 384 * 1024
 
-/** What a runner at protocol v5 or below accepts (its strict `RunStart`): the Worker cuts a start to these for it (`startForPeer`). */
-export const SKILLS_V5_SKILLS_MAX = 25
-export const SKILLS_V5_BODY_MAX = 12_000
-export const SKILLS_V5_BYTES_MAX = 192 * 1024
-
 const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 export const TEAM_SKILLS_FULL_TEXT = `Your team already shares ${BRAND_TEAM_SKILLS_MAX} skills, the most it can have. Delete a shared skill, or switch one back to private, then share this one.`

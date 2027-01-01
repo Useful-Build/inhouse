@@ -1,14 +1,12 @@
 // Activity's fixed lines. The audit log is in ./audit.ts.
 import { z } from 'zod'
-import { InstantSchema, ProseSchema, StageSchema } from './common.ts'
+import { InstantSchema, ProseSchema } from './common.ts'
 import { MemberIdSchema } from './members.ts'
 import { pageOf } from './paging.ts'
 
 export const ActivityLineSchema = z.object({
   at: InstantSchema,
   kind: z.enum(['read', 'change', 'needs', 'problem']),
-  /** Shown only from this stage up. */
-  minStage: StageSchema.optional(),
   text: z.string(),
   who: z.string(),
   /** The member who did it, when a person did. Names shown come from the members list. */

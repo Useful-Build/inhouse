@@ -15,12 +15,10 @@ export const ApprovalRecordSchema = z.object({
   by: MemberIdSchema,
   /** When it was approved on the real clock. The same as `at` outside the demo. */
   loggedAt: InstantSchema,
-  /** Draft title at approval time (partial-aware). History keeps it even if the stage or undo state changes later. */
+  /** Draft title at approval time: history keeps it. */
   title: z.string(),
   /** Final wording once done or sent, taken at approval time. */
   doneText: z.string(),
-  /** Whether Inhouse agent had done part of this job by itself when it was approved (Run). Decides the lines and note shown later. */
-  partial: z.boolean(),
 })
 
 /** What `approve` tells the UI, so it never recomputes the wording. */
@@ -55,8 +53,6 @@ export const AgentStateSchema = z.object({
   approved: z.record(z.string(), ApprovalRecordSchema),
   /** Approved and gone out. */
   sent: flags,
-  /** Run: a person undid what Inhouse agent handled: when and who. */
-  undone: z.record(z.string(), StampRecordSchema),
   /** Edited draft bodies. */
   edits: z.record(z.string(), z.string()),
   /** When a person paused Inhouse agent, on the agent's clock, or null. */

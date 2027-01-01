@@ -1,6 +1,6 @@
 // Chats: the parts of an answer, the messages, the seed turns and the chat list.
 import { z } from 'zod'
-import { ClockTimeSchema, InstantSchema, StageSchema } from './common.ts'
+import { ClockTimeSchema, InstantSchema } from './common.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../protocol/tool-links.ts'
 import { ActionIdSchema } from './actions.ts'
 import { QuestionIdSchema } from './questions.ts'
@@ -113,10 +113,10 @@ export const ChatMessageSchema = z.discriminatedUnion('role', [
 ])
 export type ChatMessage = z.infer<typeof ChatMessageSchema>
 
-/** One turn of the seed conversation. `stage` limits an agent turn to that stage. */
+/** One turn of the seed conversation. */
 export const SeedTurnSchema = z.discriminatedUnion('role', [
   z.object({ role: z.literal('user'), text: z.string() }),
-  z.object({ role: z.literal('agent'), stage: StageSchema.optional(), trace: z.string(), model: z.string(), parts: z.array(MessagePartSchema) }),
+  z.object({ role: z.literal('agent'), trace: z.string(), model: z.string(), parts: z.array(MessagePartSchema) }),
 ])
 export type SeedTurn = z.infer<typeof SeedTurnSchema>
 

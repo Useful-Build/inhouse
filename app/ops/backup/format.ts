@@ -15,8 +15,6 @@ export const PART_BYTES = 1_000_000
 export const READ_PAGE_ROWS = 5_000
 export { SNAPSHOT_MAX_ROWS }
 
-export type CellValue = string | number | null
-
 const encoder = new TextEncoder()
 
 /** One row as its NDJSON line (with the newline). A value other than a string, a finite number or null throws by name. */

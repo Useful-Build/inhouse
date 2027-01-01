@@ -49,7 +49,6 @@ const morning = (over: Partial<RoutineDef> = {}): RoutineDef => ({
   id: MORNING_CHECK, name: 'Morning check', what: '', freq: 'Daily', day: '', time: { hour: 6, minute: 0 }, next: TOMORROW_SIX, need: 0, rev: 1, ...over,
 })
 const ctxOf = (over: Partial<AgentData> = {}, setAside: Ctx['agent']['setAside'] = {}): Ctx => ({
-  S: 1, noStages: true,
   agent: { ...stub.getSnapshot(), setAside },
   data: {
     ...EMPTY, status: 'ready', resources: ALL_READ, usage: { ...EMPTY.usage, capReached: false },

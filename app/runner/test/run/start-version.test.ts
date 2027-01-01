@@ -10,11 +10,6 @@ import { runStart } from './support/root-client.ts'
 const config = (over: Record<string, unknown> = {}) => ({ ...runStart({ prompt: 'echo:m:1' }), ...over }) as unknown as RunConfig
 
 describe('newerFieldsRefusal', () => {
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused; at it, taken', (field) => {
-    expect(newerFieldsRefusal(config({ [field]: true }), SPEED_VERSION - 1)).toBe(`a v${SPEED_VERSION - 1} start carries ${field}, which come only from v${SPEED_VERSION}`)
-    expect(newerFieldsRefusal(config({ [field]: true }), SPEED_VERSION)).toBeNull()
-  })
-
   it('a start below TOOL_STAMP_VERSION carrying toolStamp is refused; at it, taken', () => {
     const stamped = config({ toolStamp: 'a'.repeat(64) })
     expect(newerFieldsRefusal(stamped, TOOL_STAMP_VERSION - 1)).toBe(`a v${TOOL_STAMP_VERSION - 1} start carries toolStamp, which comes only from v${TOOL_STAMP_VERSION}`)

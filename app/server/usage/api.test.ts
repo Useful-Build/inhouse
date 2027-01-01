@@ -1,7 +1,7 @@
 // Route 42 on the real migrations, numbers from a literal fixture (expected values written out by hand). Ways it can fail:
 //  1. totals, counts or rows built from unsettled turns, or a refused turn counted;
 //  2. money rounded wrongly (micro-USD to cents), a day taken in UTC rather than the brand's zone;
-//  3. `capReached` / `alertCrossed` taken from stored marks instead of the cap as it is now (a raised cap must clear);
+//  3. `capReached` taken from a stored mark instead of the cap as it is now (a raised cap must clear);
 //  4. a bad, future or extra query parameter reaching the store;
 //  5. a routine's turns (chats `m_system` owns) counted as questions or a person's row, left out of Jobs run and the Job
 //     breakdown, or the split not adding up (spend by person + spend by job = total, spend by model = total);
@@ -64,7 +64,7 @@ describe('route 42', () => {
     const u = await usage()
     expect(u).toMatchObject({
       month: 'November', monthKey: '2026-11', cap: usd(1000), alertAt: 50, total: usd(473), conversations: 3, questionsAsked: 4, jobsRun: 0,
-      capReached: false, alertCrossed: false, months: ['2026-11', '2026-10'],
+      capReached: false, months: ['2026-11', '2026-10'],
     })
     expect(u.daily).toEqual([usd(123), ...Array.from({ length: 13 }, () => usd(0)), usd(350)])
     expect(u.breakdown.person).toEqual([
@@ -89,13 +89,13 @@ describe('route 42', () => {
     ])
   })
 
-  it('marks follow the cap as it is now: lowered, reached and crossed; raised, both clear (failure 3)', async () => {
+  it('`capReached` follows the cap as it is now: lowered, it is reached; raised, it clears (failure 3)', async () => {
     await setSetting('s:cap', '$4')
-    expect(await usage()).toMatchObject({ cap: usd(400), capReached: true, alertCrossed: true })
+    expect(await usage()).toMatchObject({ cap: usd(400), capReached: true })
     await setSetting('s:cap', '$100')
-    expect(await usage()).toMatchObject({ cap: usd(10000), capReached: false, alertCrossed: false })
+    expect(await usage()).toMatchObject({ cap: usd(10000), capReached: false })
     await setSetting('s:cap', null)
-    expect(await usage()).toMatchObject({ cap: usd(0), capReached: true, alertCrossed: false })
+    expect(await usage()).toMatchObject({ cap: usd(0), capReached: true })
     await setSetting('s:cap', '$10')
   })
 

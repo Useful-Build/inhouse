@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
+import { userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } from '../ui'
@@ -106,8 +106,9 @@ export function Sidebar() {
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
   const activeKey = itemOf(page)
-  // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
-  const asks = useAsksCount()
+  // The agent's actions and questions waiting on this person count too, so a card never waits unseen: this keeps their
+  // lists current, and `useWaiting` reads the number.
+  useAsksCount()
   const { count } = useWaiting(ctx)
   const waitingChats = useWaitingChats()
   const unread = useUnread()
@@ -115,12 +116,12 @@ export function Sidebar() {
   // The account row is selected on Settings and on Usage, which its menu opens.
   const meActive = page === 'settings' || page === 'usage' || page === 'activity'
   const name = userName(ctx)
-  /** One nav row: a stage locks it (with its tag), and Approvals carries its waiting count. */
+  /** One nav row: Approvals carries its waiting count. */
   const navItem = (n: NavDef, rail: boolean) => {
-    const locked = stageLocked(ctx, n.need), active = activeKey === n.key
-    const showCount = n.key === 'approvals' && (locked ? asks > 0 : count > 0)
-    return <NavItem key={n.key} side hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} locked={locked} onClick={() => go(n.key)} {...intent(() => preloadPage(n.key))}
-      count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
+    const active = activeKey === n.key
+    const showCount = n.key === 'approvals' && count > 0
+    return <NavItem key={n.key} side hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} onClick={() => go(n.key)} {...intent(() => preloadPage(n.key))}
+      count={showCount ? count : undefined} countLabel={`${count} waiting`} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
   // The chat list is still being read (a reload, a first visit): once `/api/me` has named the member, Recent tasks shows the

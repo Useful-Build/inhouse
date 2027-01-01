@@ -233,7 +233,6 @@
   --app-window-well: #ececec;                          /* an inset well on a window's ground (the file preview, a text field) */
   --app-menu-cursor: var(--accent);                    /* hover and the keyboard cursor inside a menu, a select or the palette */
   --app-menu-muted: var(--muted-foreground);           /* muted text inside them, 4.5:1 on the cursor */
-  --app-tag-edge-strong: var(--border-strong);         /* a stage tag's outline on a selected row */
   --app-picked-muted: var(--muted-foreground);         /* muted text on a picked segment (Segmented sets it) */
   --app-draft-sheet: #f5f7fb;                          /* the agent's drafted fix: a quiet slate-sapphire tint (Today's draft sheet, Approvals' draft text) */
   --app-draft-kind: #ffffff;                           /* the small kind-icon tile on the draft sheet */
@@ -362,7 +361,6 @@
   --app-window-well: var(--muted);    /* #141417 under #1f1f24 */
   --app-menu-cursor: #34343b;         /* clear step on the #242429 menu, so the keyboard cursor shows on an unchecked item */
   --app-menu-muted: #a4a4ae;          /* 4.8:1 on that cursor */
-  --app-tag-edge-strong: #82828c;     /* 3.1:1 on the #34343b selected row, so the tag keeps its pill shape */
   --app-preview-dim: 0.82;            /* PR 6: a white page or poster no longer glares on the dark card */
   --app-picked-muted: var(--foreground-3); /* muted text on a picked segment: 5.1:1 on #34343b */
   --app-draft-sheet: #181b24;
@@ -462,16 +460,6 @@
   --app-chart-violet: #9d72dd;
   --app-chart-brown: #7d4200;
   --app-chart-grey: #7a7a7a;
-  --app-chart-seq-1: #9db7f1;
-  --app-chart-seq-2: #82a2ed;
-  --app-chart-seq-3: #678cea;
-  --app-chart-seq-4: #4c76e6;
-  --app-chart-seq-5: #335de2;
-  --app-chart-seq-6: #1d40de;
-  --app-chart-seq-7: #142ebf;
-  --app-chart-div-negative: #375ecf;
-  --app-chart-div-mid: #efefef;
-  --app-chart-div-positive: #bd1f3d;
 }
 .dark {
   --app-chart-brand-1: #7880ff;
@@ -530,16 +518,6 @@
   --app-chart-violet: #9275e2;
   --app-chart-brown: #a25002;
   --app-chart-grey: #8c8c8c;
-  --app-chart-seq-1: #1a3ad9;
-  --app-chart-seq-2: #2e58e1;
-  --app-chart-seq-3: #4972e5;
-  --app-chart-seq-4: #648ae9;
-  --app-chart-seq-5: #80a1ed;
-  --app-chart-seq-6: #9db7f1;
-  --app-chart-seq-7: #baccf5;
-  --app-chart-div-negative: #5078e5;
-  --app-chart-div-mid: #383838;
-  --app-chart-div-positive: #d64556;
 }
 
 /* A menu or pop-up (the command palette too) is lifted in dark, so the soft fills inside it (icon tiles, chips, soft
@@ -700,7 +678,6 @@
   --color-success-tint: var(--app-success-tint);
   --color-success-text: var(--app-success-text);
   --color-toast-error: var(--app-toast-error);
-  --color-tag-edge-strong: var(--app-tag-edge-strong);
   --spacing-select-height: min(288px, var(--radix-select-content-available-height));
   --spacing-notifications-height: min(560px, var(--radix-popover-content-available-height));
   --spacing-below-topbar: var(--app-screen-below-topbar);

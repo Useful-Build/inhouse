@@ -26,7 +26,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { CHECK_OFF_SETTING, MEMBERS_APPROVE_SETTING, checkToolsOff, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, sampleFiles, connectedVendors } from './mock-data'
+import { ME_ID, SAVE_FAILED, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, sampleFiles, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -417,7 +417,7 @@ export class MockAgentRecords extends MockAgentCore {
     const st = this.state
     const data = this.read()
     // The product's view (no stages): the same count as Approvals' drafts.
-    const nNeed = pendingIds({ S: DEMO_VIEW, agent: st, data, noStages: true }).length
+    const nNeed = pendingIds({ agent: st, data }).length
     const actions = scenario === 'Normal'
     // A notice for something waiting on this person (a card, a question) is unread and waiting only while it waits: once it
     // is dealt with anywhere, it is read and stays in the bell as what happened (server/notices/settle.ts).
@@ -610,8 +610,7 @@ export class MockAgentRecords extends MockAgentCore {
     const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
       at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
     }))
-    const need = 'need' in r ? r.need : 1
-    const sample = 'last' in r && r.last && DEMO_VIEW >= need ? (id === MORNING_CHECK ? checkRunsOf(this.demo.scenario)?.map(c => c.run) : undefined) ?? sampleRuns[r.name] ?? [] : []
+    const sample = 'last' in r && r.last ? (id === MORNING_CHECK ? checkRunsOf(this.demo.scenario)?.map(c => c.run) : undefined) ?? sampleRuns[r.name] ?? [] : []
     // One door, as route 86: the steps link only for whoever may read them (`mayReadSteps`), so nobody else is offered Steps.
     const steps = this.mayReadSteps('by' in r ? r.by : undefined)
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)

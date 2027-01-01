@@ -26,7 +26,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, BRAND_LOGO, byRecent, confirmChat } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, pausedOf, sameFlags, chatState, sameChatState, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, BRAND_LOGO, byRecent, confirmChat } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded, SettingsRead } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -163,12 +163,12 @@ export class HttpAgentReads extends HttpAgentBase {
   }
   private build(now: number): AgentData {
     const { me, members } = this.s
-    const person = me ? { id: me.memberId, name: me.name, initials: initialsOf(me.name), email: me.email ?? '', title: members.find(m => m.id === me.memberId)?.title ?? '', role: ROLE_LABEL[me.role] } : EMPTY_DATA.meta.currentUser
+    const person = me ? { id: me.memberId, name: me.name, email: me.email ?? '', title: members.find(m => m.id === me.memberId)?.title ?? '', role: ROLE_LABEL[me.role] } : EMPTY_DATA.meta.currentUser
     return {
       ...EMPTY_DATA,
       status: this.s.res.meta.status === 'ready' ? 'ready' : 'loading',
       // The brand's name is its `b:name` setting (an Admin edits it on the General page); unset reads as empty.
-      meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', logoUrl: this.s.logoUrl, staff: members.filter(m => m.status === 'active').length }, currentUser: person },
+      meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', logoUrl: this.s.logoUrl }, currentUser: person },
       people: { ...EMPTY_DATA.people, members },
       auditLog: this.s.audit,
       memory: this.s.memory,

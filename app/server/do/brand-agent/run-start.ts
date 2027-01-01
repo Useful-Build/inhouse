@@ -39,8 +39,7 @@ export interface StartInput {
   webFetchDomains: string[] | null
   /**
    * The links the person typed that the turn hasn't read yet (`turns.web_fetch_typed_json`). Sent as
-   * `webFetchTyped` only with a list and at least one link; left out otherwise. The runner link drops it for a runner
-   * below `TYPED_LINKS_VERSION` (`startForPeer`).
+   * `webFetchTyped` only with a list and at least one link; left out otherwise.
    */
   webFetchTyped?: readonly string[]
   /** Web search (P8a S): sent as `webSearch: true` only when true, and left out otherwise. */
@@ -50,35 +49,34 @@ export interface StartInput {
   outputFormat?: RunStart['outputFormat']
   /**
    * The helpers' model (Stage 1, N6; `turns.subagent_model`). Set: the start carries both helpers (`HELPER_AGENTS`) and
-   * this model. Null or absent: neither key, so the Agent tool has nothing to start. The runner link drops both for a
-   * runner below `HELPERS_VERSION` (`startForPeer`).
+   * this model. Null or absent: neither key, so the Agent tool has nothing to start.
    */
   subagentModel?: string | null
   /** Prompt v9: the server's own lines for the turn (server/prompt/turn-context.ts), put at the end, after what was sent. */
   context?: string
   /**
    * An operation is enabled for the brand, so the run gets the `actions` MCP server (the write
-   * tools). Sent as `actions: true` only when on (N1: a strict start); the runner link drops it below `HELPERS_VERSION`.
+   * tools). Sent as `actions: true` only when on.
    */
   actions?: boolean
   /**
    * A new chat's first message, for its short title (`RunStart.titleFrom`): set only on the first turn of a person's
-   * chat (`titleFromOf`). The runner link drops it below `TITLES_VERSION` (`startForPeer`).
+   * chat (`titleFromOf`).
    */
   titleFrom?: string
   /**
    * The audit route stays open until the run's `released` (`LAST_ROUTES` holds `audit`: the `AUDIT_BACKGROUND` switch),
-   * so a person's start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   * so a person's start says `auditLate: true`.
    */
   auditLate?: boolean
   /**
    * The store answers a delta load (the `STORE_DELTA_CHECK` switch), so the start says `storeDelta: true` and the run's
-   * checkpoint reads only the parts it wrote. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   * checkpoint reads only the parts it wrote.
    */
   storeDelta?: boolean
-  /** The `SESSION_KEEP` switch: the runner may keep the chat's session process between turns. Dropped below `SPEED_VERSION`. */
+  /** The `SESSION_KEEP` switch: the runner may keep the chat's session process between turns. */
   keepSession?: boolean
-  /** The `STREAM_LIVE` switch: the run may send live frames. Dropped below `SPEED_VERSION`. */
+  /** The `STREAM_LIVE` switch: the run may send live frames. */
   live?: boolean
   /** What the turn's tool servers list, hashed (prompt-copy.ts `toolStamp`); none when the copy can't say. Dropped below `TOOL_STAMP_VERSION`. */
   toolStamp?: string

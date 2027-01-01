@@ -38,28 +38,17 @@ The Memory page's lines, newest first: the team's and Sam's own, each with who s
 - `found`: the finding as [text, sourceNumber] pairs; sourceNumber links to sources[].n
 - `draftedAt`: when the agent made the problem's draft or finding, like "0d 06:08": what Approvals sorts by
 - `draft`: the change the agent asks you to approve (a finding has none: its suggestion is `next`)
-- `draft.money / draft.customer`: sensitive: card shows Review, never one-tap Approve
 - `draft.rev`: reversible: a change that can be put back later
 - `draft.cta`: label of the approve button
-- `draft.approver / draft.ask`: usual approver note and the ask-them action
-- `draft.memory`: team-memory note shown on the draft
-- `done`: Run: what your Inhouse agent did by itself (present = handled in Run), as { text, times }: each {key:time} or {key:weekday} in text is times[key], a sample time like "0d 06:04"; times.at is when it did it
-- `wait`: what waits for a person
-- `partial`: Run: your Inhouse agent did part (done) and the rest waits (wait)
-- `draft.runTitle / runLines / doneNote`: Run version of a partial draft (doneNote as { text, times }, like done)
 - `foundBy`: the routine that found it, when that isn't the morning check
 - `doneText`: confirmation text after approval
-- `runDoneText`: confirmation text in Run for a partial draft
-- `facts`: up to 3 facts for the review panel's strip: label, value, note, source (a sources[].n), tone "bad" for the bad news; shortLabel and shortNote are the phone's wording
-- `draft.kind / summary`: what the draft is ("Slack post") and one sentence for the Today card's draft sheet
-- `draft.amount`: the money approving it moves: { money, direction: spend | claim }, shown as "Spends $9,600" or "Claims $1,240"
-- `draft.destination / to`: a short name for where it goes (the panel's progress line), and who the document goes to (its From and To)
-- `draft.items`: a draft with several lines, as { name, qty, each }: the panel draws them as a table
+- `facts`: up to 3 facts for the review panel's strip: label, value, note, tone "bad" for the bad news
+- `draft.kind`: what the draft is ("Slack post")
+- `draft.destination`: where it goes (a Slack post's channel)
 
 ## routines.json
 
 - `need`: lowest stage index (0 Watch, 1 Act, 2 Run)
-- `money`: drafts always wait, even in Run
 - `builtIn`: set up by Inhouse: listed under Built-in checks
 - `drafts`: a run of it has drafted an approval (Drafts for your approval, else Read only)
 - `last`: the newest run: `last.tools` are the tools its steps called (their logo keys), `last.write` is 'slack' when it posted to Slack or 'tools' when it changed another tool, and `last.openQuestion` says who it waits on, never the question
@@ -77,7 +66,6 @@ Demo switches. In production these are real states.
 - `tools`: tool keys it reads
 - `routines`: names of the routines that use it
 - `updatedAt`: when it last changed
-- `versions`: saved versions, newest first
 
 ## tools.json
 

@@ -7,7 +7,7 @@ import type { Socket } from 'node:net'
 import {
   ACCEPTED_VERSIONS,
   DROP_CALLS_HEADER,
-  PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION,
+  PROTOCOL_HEADER, PROTOCOL_VERSION,
   RunStart,
   type AuditEntry,
   type BootMarks,
@@ -64,11 +64,7 @@ type LiveRun = {
   audits: number
   /** The run's ordered audit sender, when its entries go in the background (`auditBackground`); null: each is posted as it comes. */
   auditSender: AuditSender | null
-  /**
-   * The protocol version the Worker started the run with (its `POST /runs` header). An audit entry carries `agentId` and
-   * `inputSha256` to the Worker only at `HELPERS_VERSION` or above, on both of its wire paths (`AuditPost` here and the
-   * `audit` run event in session-host.ts): a v3 Worker's strict schema would refuse them.
-   */
+  /** The protocol version the Worker started the run with (its `POST /runs` header). */
   protocol: number
   /** The start asked for the `actions` MCP server (`RunStart.actions`); the proxy's `/actions/` is closed otherwise. */
   actions: boolean
@@ -465,9 +461,9 @@ export function createRoot(deps: RootDeps): Root {
         else if (!full) live.handle?.resume()
       },
     })
-    // The live lane, only toward a Worker that takes it (`SPEED_VERSION`), while the runner's switch is on and the start
-    // says the Worker's is (`live`, read per start). It ends with the run's terminal event: nothing live is made after it.
-    const liveLane = deps.streamLive === true && config.live === true && live.protocol >= SPEED_VERSION
+    // The live lane, while the runner's switch is on and the start says the Worker's is (`live`, read per start). It ends
+    // with the run's terminal event: nothing live is made after it.
+    const liveLane = deps.streamLive === true && config.live === true
       ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry() })
       : null
     const stream = new RunStream(config.runId, (e) => {
@@ -748,9 +744,8 @@ export function createRoot(deps: RootDeps): Root {
 
     // The header is an accepted version's canonical decimal (checked above).
     if (method === 'POST' && url.pathname === '/runs') return startRun(req, res, Number(header))
-    if (method === 'POST' && url.pathname === '/spares' && Number(header) >= SPEED_VERSION) return spares.serve(req, res, Number(header))
-    // The container's start, for a Worker at `SPEED_VERSION` only (a v9 Worker never asks; it gets the 404 it always did).
-    if (method === 'GET' && url.pathname === '/boot' && Number(header) >= SPEED_VERSION && deps.boot) return json(res, 200, deps.boot())
+    if (method === 'POST' && url.pathname === '/spares') return spares.serve(req, res, Number(header))
+    if (method === 'GET' && url.pathname === '/boot' && deps.boot) return json(res, 200, deps.boot())
     const status = /^\/runs\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname)
     if (method === 'GET' && status) return json(res, 200, runStatus(status[1]!))
     const action = /^\/runs\/([A-Za-z0-9_-]{1,64})\/(interrupt|stop)$/.exec(url.pathname)

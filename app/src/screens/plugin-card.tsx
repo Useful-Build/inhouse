@@ -76,7 +76,7 @@ function CardTip({ tip, children }: { tip?: string | undefined; children: ReactE
   )
 }
 
-export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, actions, end, onOpen, live = onOpen !== undefined, hooks, cardHooks, locked }: {
+export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, actions, end, onOpen, live = onOpen !== undefined, hooks, cardHooks }: {
   tile: ReactNode
   name: string
   /** Beside the name: who uses it, or that it's off. */
@@ -100,13 +100,11 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
   /** A test's hooks on the name's button, and on the card. */
   hooks?: Record<`data-${string}`, string | true> & { 'aria-haspopup'?: 'dialog' }
   cardHooks?: Record<`data-${string}`, string | true>
-  /** A skill a later stage includes. */
-  locked?: boolean
 }) {
   const id = useId()
   const [tagId, statusId] = [`${id}-tag`, `${id}-status`]
   const described = [tag && tagId, line && id, status && statusId].filter(Boolean).join(' ') || undefined
-  const title = cn('ellipsis min-w-0 text-md font-strong', locked && 'text-foreground-3')
+  const title = 'ellipsis min-w-0 text-md font-strong'
   return (
     // The outer box takes the hover and never moves: a card that lifted itself would slide out from under a pointer at its edge.
     <div {...cardHooks} className="group/card flex flex-col rounded-plugin-card">

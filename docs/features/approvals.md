@@ -57,7 +57,7 @@ Approvals: from the keyboard
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
-  Path:     Approvals -> Review draft -> Approve and send (or Edit first)
+  Path:     Approvals -> a draft's About line -> Approve and send (or Edit first)
   Selector: panel button "Approve and send to Kestrel"
   Expected: it goes out at once (no hold and no Undo since 2026-12-11, #1570): the toast says what went out, with no
             Undo; a reload keeps it sent; another open tab shows it sent; Reset demo puts the draft back, waiting
@@ -128,9 +128,8 @@ Approvals: a draft with no text
 Approvals: draft cards (demo)
   Path:     Approvals -> a draft
   Selector: `[data-request="draft:<id>"]`; the card `[data-draft-card="<id>"]`: "Urgent"
-            or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, a warning only when it
-            has one ("Goes to customers"), "From {sources}"; "Review draft" or the one-tap approve, Edit (not on a Slack
-            post), Don't send
+            or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, "From {sources}"; the
+            one-tap approve, Edit (not on a Slack post), Don't send
   Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts in the
             page's order. Don't send takes it off the page with an Undo in its notice; counts leave set-aside problems out
   Covered:  e2e/today-approvals.spec.ts, e2e/page-actions.spec.ts, e2e/ship/needs-you-cards.spec.ts

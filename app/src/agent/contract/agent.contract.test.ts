@@ -977,16 +977,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.getSnapshot().paused).toBeNull()
     })
 
-    only('undoHandled')('undo what the agent handled, then redo it', async () => {
-      await fresh()
-      const id = heldProblem()
-      const toast = parse(z.string(), await t.client.undoHandled(id), 'undoHandled()')
-      expect(toast.length).toBeGreaterThan(0)
-      expect(t.client.getSnapshot().undone[id]).toBeDefined()
-      await t.client.redoHandled(id)
-      expect(t.client.getSnapshot().undone[id]).toBeUndefined()
-    })
-
     only('setToolPaused', 'forgetMemory')('tool pauses and memory', async () => {
       const c = t.client
       await c.setToolPaused(fx.toolKey, true)
@@ -1439,8 +1429,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const allCases: WriteCase[] = [
       { label: 'approve', method: 'approve', run: c => c.approve(heldProblem()) },
       { label: 'editDraft', method: 'editDraft', run: c => c.editDraft(heldProblem(), 'x') },
-      { label: 'undoHandled', method: 'undoHandled', run: c => c.undoHandled(heldProblem()) },
-      { label: 'redoHandled', method: 'redoHandled', prepare: c => c.undoHandled(heldProblem()), run: c => c.redoHandled(heldProblem()) },
       { label: 'createChat', method: 'createChat', run: c => c.createChat(fx.newChat), observe: c => c.allChatIds(), saves: true },
       { label: 'pause', method: 'pause', run: c => c.pause() },
       { label: 'resume', method: 'resume', prepare: c => c.pause(), run: c => c.resume() },
@@ -1993,7 +1981,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const earlierWriteOps: fc.Arbitrary<Step>[] = [
       pick(50).map(n => step(`approve#${n}`, (c, i, forSave) => on(i.problems, n, id => (c.getSnapshot().approved[id] || (forSave && c.getSnapshot().paused !== null && isPost(c, id)) ? Promise.resolve(SKIP) : c.approve(id))))),
       fc.tuple(pick(50), fc.string()).map(([n, s]) => step('editDraft', (c, i, forSave) => on(i.problems, n, id => (forSave && isPost(c, id) ? Promise.resolve(SKIP) : c.editDraft(id, s))))),
-      fc.tuple(pick(50), fc.boolean()).map(([n, undo]) => step('undoHandled', (c, i) => on(i.problems, n, id => (undo ? c.undoHandled(id) : c.redoHandled(id))))),
       fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()), true)),
       // A switch is a routine switch (`r:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToggle', c => c.setToggle(`r:${k}`, b))),

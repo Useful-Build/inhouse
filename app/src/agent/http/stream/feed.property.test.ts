@@ -157,7 +157,6 @@ describe('a frame of a version this build does not accept', () => {
     }
     s.frames.forEach(f => t.take(f))
     expect(t.outcomes, 'one reload prompt').toEqual(['reload'])
-    expect(t.feed.reloadAsked).toBe(true)
     expect(Math.max(0, ...t.delivered), 'nothing at or after the unreadable frame').toBeLessThan(5)
     expect(reattaches, 'the feed never asked to attach again after the reload').toBeLessThanOrEqual(script.filter(o => o === 'forward').length)
   })

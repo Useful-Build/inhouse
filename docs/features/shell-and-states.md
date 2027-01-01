@@ -441,8 +441,7 @@ Sidebar
             the rail has no handle and the phone drawer keeps its own width; on desktop windows center in the room right
             of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
-            questions, read at start, on focus, on `action.updated` and after each answer, and shown even while the
-            stage locks the row (`src/shell/asks-count.ts`)
+            questions, read at start, on focus, on `action.updated` and after each answer (`src/shell/asks-count.ts`)
   Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New Task keys on hover and focus only),
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
@@ -495,7 +494,7 @@ Problem panel
   Expected: Previous and Next step through the cards that need you in the order the page shows them, and Approve moves
             straight to the next once it's approved (a refused Approve stays on the draft and says why above the
             buttons); a problem with no real draft (the product's morning-check placeholder) shows the Watch view
-            (suggestion, Ask Inhouse) at any stage; Escape on More closes the menu only; a window too narrow for two
+            (suggestion, Ask Inhouse); Escape on More closes the menu only; a window too narrow for two
             columns (a narrow desktop with the sidebar open) stacks the brief over the draft; the approval actions as in
             Approvals above; the footer (waiting only) holds only the buttons, left-aligned: the main action with the
             amount it moves and More; who usually approves, when it's someone else, is a quiet note (person icon) under
@@ -695,13 +694,11 @@ Toasts
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel
-  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> General -> "Pause
-            Inhouse"
+  Selector: Settings -> General -> "Pause Inhouse"
   Expected: no stage word ("Watch", "Act", "Run", "stage"), stage tag or Stage and plan entry anywhere, whatever the
             stored technical `stage` setting says (kept, unread), and the same in the demo since decision A13 (option B:
             no Stage switch, the demo's view is the product's, `useCtx`; its sample words name no stage, and only
-            Shopify (and Slack) offer drafts, as only they have write operations, #654); the view is pinned to the Act
-            view until M5: Approvals has no "In Act, ..." block and drops its empty drafts section ("Waiting for you 0",
+            Shopify (and Slack) offer drafts, as only they have write operations, #654); Approvals has no "In Act, ..." block and drops its empty drafts section ("Waiting for you 0",
             "All caught up") while only the agent's actions or questions wait; Pause pauses and resumes; nothing is
             locked; Today counts the morning check's cards (placeholder drafts, nothing to approve) as needing a look
             ("1 thing needs you today.", "Needs you", "1 to look at"), never as approved; a tool's page says Read only,

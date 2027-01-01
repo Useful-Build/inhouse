@@ -3,9 +3,6 @@ import { z } from 'zod'
 import { SKILL_CATEGORIES } from '../skill-category.ts'
 import { InstantSchema, StageIndexSchema } from './common.ts'
 
-/** One saved version of a skill: who changed it, when, and their one-line note. */
-export const SkillVersionSchema = z.object({ by: z.string(), at: InstantSchema, note: z.string() })
-
 /** A brand skill's sharing: `private` ("Just me") or `team` ("Whole team"). */
 export const BrandSkillVisibilitySchema = z.enum(['private', 'team'])
 export type BrandSkillVisibility = z.infer<typeof BrandSkillVisibilitySchema>
@@ -48,8 +45,6 @@ export const SkillDefSchema = z.object({
   needsFile: z.array(z.string()).optional(),
   /** The routines that use it, by routine id. */
   routines: z.array(z.string()).optional(),
-  /** Its saved versions, newest first. */
-  versions: z.array(SkillVersionSchema).optional(),
   // A brand skill (`mine`): its id and revision (routes 85 and 87 act at that rev), and whether the reader may change,
   // delete or share it (its maker or an admin).
   id: z.string().optional(),

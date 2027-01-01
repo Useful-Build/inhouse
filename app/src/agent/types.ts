@@ -2,7 +2,7 @@
 // agent client both implement AgentClient, so swapping touches one module.
 // Every value and event AgentClient returns is a zod schema in shared/contract; the types here are inferred from those
 // schemas, so each is defined once. What stays here: the client interface, its inputs, the error class and constants.
-import type { Stage, StageIndex, Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
+import type { Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
 import type { RoutineRun } from '../../shared/contract/routine'
 import type { ResultsAnswer } from '../../shared/contract/results'
 import type { RoutineRunHistory } from '../../shared/contract/routines'
@@ -37,7 +37,7 @@ import type {
   ConfirmToolsInput, ConfirmToolsResult, ConnectionCheckResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionTool, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput, UpdateConnectionInput,
 } from '../../shared/contract/connections'
 
-export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
+export type { StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
 /** The lists `refresh` reads again (the resource each shows by): the ones the agent's work fills, and what a live notice names. */
 export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta' | 'usage' | 'audit'>
@@ -188,7 +188,6 @@ export interface SlackClient {
   unlink(): Promise<SlackTeammate>
 }
 
-export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
 export const SCENARIOS: Scenario[] = [
   'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
   'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
@@ -214,8 +213,6 @@ export interface ChatSendInput {
   /** The tools connected by address (`mcp:<slug>`) switched off for this message: its turn neither lists nor calls them. */
   connectionsOff?: string[]
 }
-
-export const stageIndex = (s: Stage): StageIndex => STAGES.indexOf(s) as StageIndex
 
 /** A model as the Composer gets it: the team's chosen effort, and whether the team can use it. */
 export interface ThinkingMode extends ModelMode { on: boolean }
@@ -259,11 +256,6 @@ export interface AgentClient {
   /** Approves a draft: a post goes out at once (no hold since 2026-12-11), a reversible draft is done. */
   approve(id: string): Promise<ApproveResult>
   editDraft(id: string, body: string): Promise<void>
-
-  // Run: undo what Inhouse agent handled by itself
-  /** Resolves to the toast text. */
-  undoHandled(id: string): Promise<string>
-  redoHandled(id: string): Promise<void>
 
   // chat
   /** The client makes the chat's id, so the chat shows at once, and tells the agent here. A failed save takes the chat back (a notice tells the person). Saying it twice is fine (idempotent for its owner). */
@@ -618,5 +610,3 @@ export interface AgentClient {
 
 /** The longest chat title a person can set. Longer titles are cut. */
 export const CHAT_TITLE_MAX = 80
-/** The longest a chat's title may be (`ChatTitleSchema`'s most): a first question up to this long is its chat's title whole. */
-export const CHAT_TITLE_LONGEST = 200

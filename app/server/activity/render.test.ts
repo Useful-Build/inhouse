@@ -20,7 +20,7 @@ import type { NoticeRow } from '../notices/read.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 
 const row = (o: Partial<LineRow> = {}): LineRow => ({
-  n: 1, id: 'a_1', at_ms: 1_800_000_000_000, kind: 'change', min_stage: null, template: 'routine_made', fields_json: '{}', actor_id: 'm_ada', subject_id: null, trace: null, ...o,
+  n: 1, id: 'a_1', at_ms: 1_800_000_000_000, kind: 'change', template: 'routine_made', fields_json: '{}', actor_id: 'm_ada', subject_id: null, trace: null, ...o,
 })
 const n = (o: Partial<NoticeRow> = {}): NoticeRow => ({
   id: 'n1', audience: 'team', template: 'morning_check_found', fields_json: '{"items":3}', body: null, icon: 'notifications', person_id: null, at_ms: 5, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1, ...o,
@@ -37,10 +37,9 @@ describe('names at read (failure 1)', () => {
     expect(line.actorId).toBeUndefined()
     expect(line).toMatchObject({ text: 'A routine missed its time', who: 'Your Inhouse agent' })
   })
-  it('maps minStage and carries the trace and the time', () => {
-    const line = renderLine(row({ min_stage: 2, trace: 'r_9', template: 'routine_ran', actor_id: null, kind: 'read' }), new Map())
-    expect(line).toMatchObject({ minStage: 'Run', trace: 'r_9', at: { ms: 1_800_000_000_000 } })
-    expect(renderLine(row({ min_stage: 0 }), new Map(), ).minStage).toBe('Watch')
+  it('carries the trace and the time', () => {
+    const line = renderLine(row({ trace: 'r_9', template: 'routine_ran', actor_id: null, kind: 'read' }), new Map())
+    expect(line).toMatchObject({ trace: 'r_9', at: { ms: 1_800_000_000_000 } })
   })
 })
 

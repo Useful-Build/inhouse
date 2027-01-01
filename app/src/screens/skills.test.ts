@@ -126,15 +126,12 @@ describe('a brand skill whose maker had their personal data deleted', () => {
   test('shows "Made by a former member" on the Skills page and skill page, and "Admins" for who can change it', () => {
     const active = { n: 'weekly-report', d: 'Writes it.', icon: 'menu_book', need: 0 as const, by: 'Dana Example', used: '', mine: true, canChange: true }
     const former = { ...active, by: 'a former member', canChange: false }
-    expect(SkillsScreen.madeBy(active)).toBe('Made by Dana Example')
-    expect(SkillsScreen.madeBy(former)).toBe('Made by a former member')
     // When it changed is an "About" row too, only for a skill with a date.
     expect(SkillsScreen.skillFacts({ ...former, updatedAt: { iso: '2026-11-20T10:42:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 42) } })).toContainEqual(['Changed', 'Nov 20'])
     expect(SkillsScreen.skillFacts(active)).toEqual([['Made by', 'Dana Example'], ['Who can change it', 'Dana and admins']])
     expect(SkillsScreen.skillFacts(former)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
     // Demo mock skill with the same "a former member" attribution behaves identically.
     const mockFormer = { ...former, by: 'a former member, in a task', canChange: true }
-    expect(SkillsScreen.madeBy(mockFormer)).toBe('Made by a former member')
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
   })
 })

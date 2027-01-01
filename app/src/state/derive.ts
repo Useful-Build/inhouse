@@ -1,37 +1,19 @@
-// Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
+// Pure selectors: agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
-import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
+import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, RoutineHistoryRun, RoutineRunOutcome, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
 import { MODEL_FACTS, MODES, modeSub } from '../../shared/modes'
 
-export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
-
 export interface Ctx {
-  S: StageIndex
   agent: AgentState
   data: AgentData
-  /**
-   * The product build, which has no stages. Its view is pinned to the
-   * Act view (`PRODUCT_STAGE`): nothing is locked by a stage or tagged with one, and what only a later stage
-   * would offer is left out. The demo has no stages either: store.ts `useCtx` sets this
-   * for both builds. The flag stays so a pure selector's test can still ask for an S-driven view.
-   */
-  noStages?: boolean
 }
 
-/** The stage the product's view is pinned to (today's Act view). The `stage` setting stays, unread. */
-export const PRODUCT_STAGE = 'Act' as const
-
-/** Whether a stage holds back something that needs `need`: never in the app (no build has stages, `noStages`). */
-export const stageLocked = (ctx: Pick<Ctx, 'S' | 'noStages'>, need: number): boolean => !ctx.noStages && ctx.S < need
-
-/** The channel the team hears from the agent on at a stage: the first one whose stage is reached. None: no channel wording. */
-export const channelFrom = (data: AgentData, stage: StageIndex): ToolChannel | undefined => data.tools.channels.find(c => stage >= c.need)
-/** The channel connected now. Copy that describes a later stage uses `channelFrom(data, stage)`. */
-export const activeChannel = (ctx: Ctx): ToolChannel | undefined => channelFrom(ctx.data, ctx.S)
+/** The channel connected now. */
+export const activeChannel = (ctx: Ctx): ToolChannel | undefined => ctx.data.tools.channels.find(c => c.need <= 1)
 
 export const problemById = (data: AgentData, id: string): Problem => {
   const p = data.problems.find(x => x.id === id)
@@ -272,7 +254,7 @@ export const toolCounts = (ctx: Ctx) => {
   }
 }
 
-export interface ToolAbility { key: 'read' | 'draft' | 'run'; icon: string; title: string; text: string; need: StageIndex; locked: boolean; tag: string }
+export interface ToolAbility { key: 'read' | 'draft'; icon: string; title: string; text: string; tag: string }
 export interface ToolView {
   key: string
   name: string
@@ -283,7 +265,7 @@ export interface ToolView {
   listLine: string
   /** "Last read" on the tool page: when the agent last read it, or null (no row) when that isn't known. */
   lastRead: string | null
-  /** Read, Draft and Do by itself: a stage tag when the stage hasn't reached it, else On, Paused, Off or Not yet. */
+  /** Read, and Draft for your approval where it may: each says On, Paused, Off or Not yet. */
   abilities: ToolAbility[]
   /** Suggested questions: only while the agent can read the tool. */
   examples: string[]
@@ -312,11 +294,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   const readDay = hasLastRead ? fmtDayWord(lastRead, nowOf(), d0) : ''
   const tagOf = { connected: 'On', paused: 'Paused', disconnected: 'Off', connecting: 'Not yet', off: 'Off' }[state]
   const setup = Object.hasOwn(ctx.data.tools.setup, key) ? SETUP_DUE[ctx.data.tools.setup[key].due] : null
-  const ability = (k: ToolAbility['key'], icon: string, title: string, text: string, need: StageIndex): ToolAbility =>
-    ({ key: k, icon, title, text, need, locked: stageLocked(ctx, need), tag: stageLocked(ctx, need) ? STAGE_TAGS[need] : tagOf })
-  // The product has no stages: an ability only a later stage has ("Do by itself") is left out, not tagged, and so is
-  // drafting while no write operation on this tool is enabled: the page says what is true, read only.
-  const offered = (ab: ToolAbility) => !ctx.noStages || (ab.need <= ctx.S && (ab.key !== 'draft' || !!d.acts))
+  const ability = (k: ToolAbility['key'], icon: string, title: string, text: string): ToolAbility => ({ key: k, icon, title, text, tag: tagOf })
   return {
     key, name: d.name, state,
     statusText: failedFirst !== null ? `Disconnected · login expired ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired ${lostAt}`, off: 'Not connected' }[state],
@@ -325,10 +303,10 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     // The real day of the read: "Today" only when it was today.
     lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? null : `${cap1(readDay)}, ${readAt}`,
     abilities: [
-      ability('read', 'visibility', 'Read', d.read, 0),
-      ability('draft', 'edit_note', 'Draft for your approval', d.draft, 1),
-      ability('run', 'bolt', 'Do by itself', d.run, 2),
-    ].filter(offered),
+      ability('read', 'visibility', 'Read', d.read),
+      // Drafting only while a write operation on this tool is enabled: the page says what is true, read only.
+      ...(d.acts ? [ability('draft', 'edit_note', 'Draft for your approval', d.draft)] : []),
+    ],
     examples: state === 'connected' ? d.ex : [],
   }
 }
@@ -448,7 +426,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
 }
 
 export function flags(ctx: Ctx) {
-  const { S, agent } = ctx
+  const { agent } = ctx
   // Day one and loading are what the agent's data says (a real client starts loading), not a scenario name.
   const isFirst = isFirstDay(ctx.data)
   const isLoading = todayLoading(ctx.data)
@@ -460,33 +438,25 @@ export function flags(ctx: Ctx) {
   return {
     isFirst, isLoading, disc, cap,
     noData: isFirst || isLoading,
-    /** Routines and jobs are stopped: paused by a person (Act and up) or at the cap. */
-    pausedEff: (S >= 1 && !!agent.paused) || cap,
-    paused: S >= 1 && !!agent.paused,
+    /** Routines and jobs are stopped: paused by a person or at the cap. */
+    pausedEff: !!agent.paused || cap,
+    paused: !!agent.paused,
   }
 }
-
-/** Run: Inhouse agent finished (part of) this job by itself and nobody undid it. */
-export const ranByAgent = ({ S, agent }: Ctx, p: Problem) => S === 2 && !!p.done && !agent.undone[p.id]
-/** Run: fully handled, nothing waits. */
-export const isHandled = (ctx: Ctx, p: Problem) => ranByAgent(ctx, p) && !p.partial
 
 /** The problems a person hasn't set aside (snoozed, dismissed or chose not to send): what Today lists and every count uses. */
 export const visibleProblems = (ctx: Ctx): Problem[] => ctx.data.problems.filter(p => !ctx.agent.setAside[p.id])
 
 export function pendingIds(ctx: Ctx): string[] {
-  const { S, agent } = ctx
+  const { agent } = ctx
   if (flags(ctx).noData) return []
   return ctx.data.problems
     // Only a real draft waits for approval: the server's morning-check placeholder has nothing to approve.
-    .filter(p => !agent.approved[p.id] && !agent.setAside[p.id] && !isHandled(ctx, p) && hasDraft(p) && (S === 1 || (S === 2 && (!!p.wait || !!agent.undone[p.id]))))
+    .filter(p => !agent.approved[p.id] && !agent.setAside[p.id] && hasDraft(p))
     .map(p => p.id)
 }
 
-/** What the agent did by itself, without its time: "Paused the variant at {at:time}. Customer emails wait" is "Paused the variant". */
-const doneLine = (done: Prose) => fmtProse({ text: done.text.split('. ')[0].replace(' at {at:time}', ''), times: done.times }, display())
-
-export type DraftMode = 'watch' | 'waiting' | 'approved' | 'handled'
+export type DraftMode = 'watch' | 'waiting' | 'approved'
 
 export interface DraftView {
   problem: Problem
@@ -495,100 +465,51 @@ export interface DraftView {
   lines: [string, string][]
   body: string | null
   bodyLabel: string | null
-  /** "Spends money" or "Goes to customers", or null for low risk. */
-  waitsLabel: string | null
   /** What the draft is ("Email", "Purchase order"): the Today sheet's header and the panel's document label. */
   kind: string
-  /** One line for the Today sheet, never cut. */
-  summary: string
-  /** Where it goes, for the panel's progress line ("Kestrel"). Null shows "Sent". */
-  destination: string | null
   /** The sources' names, deduplicated ("Amazon · Xero"). */
   sourceNames: string
   cta: string
-  memory: string | null
-  doneNote: string | null
-  approverNote: string | null
-  askApprover: string | null
   approvedAt: string | null
-  sent: boolean
   doneText: string
   approvedLine: string
-  meta: string
-  /** The full name of who approved it, for the avatar: `meta` shows only the first name. */
-  metaBy: string
   suggestedNext: string
 }
 
-/** The problem carries a draft someone can act on: lines, text or items (the server's Watch placeholder has none). */
+/** The problem carries a draft someone can act on: lines or text (the server's Watch placeholder has none). */
 export const hasDraft = (p: Problem): boolean => {
   const d = p.draft
-  return d.lines.length > 0 || !!d.body || !!d.items?.length || !!d.runLines?.length
+  return d.lines.length > 0 || !!d.body
 }
 
 export function draftView(ctx: Ctx, id: string): DraftView {
-  const { S, agent } = ctx
+  const { agent } = ctx
   const p = problemById(ctx.data, id)
   const dr = p.draft
   const rec = agent.approved[id]
-  // An approved item keeps what it was when approved: a later stage switch or undo doesn't change its lines or note.
-  const part = rec ? rec.partial : ranByAgent(ctx, p) && !!p.partial
   const at = rec ? fmtTime(rec.at, display()) : null
   const sent = !!agent.sent[id]
   // Approved items show the wording taken at approval time, so history never rewrites itself.
-  const title = rec ? rec.title : part && dr.runTitle ? dr.runTitle : dr.title
+  const title = rec ? rec.title : dr.title
   const srcLine = p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i).join(' · ')
-  const lines = part && dr.runLines ? dr.runLines : dr.lines
   return {
     problem: p,
-    // No real draft (the server's morning-check placeholder: no lines, no text, no items) reads as Watch at any stage:
+    // No real draft (the server's morning-check placeholder: no lines, no text) reads as Watch:
     // there's nothing to edit, approve or hold back, only the suggestion.
-    mode: S === 0 ? 'watch' : at ? 'approved' : isHandled(ctx, p) ? 'handled' : hasDraft(p) ? 'waiting' : 'watch',
+    mode: at ? 'approved' : hasDraft(p) ? 'waiting' : 'watch',
     draftTitle: title,
-    lines,
+    lines: dr.lines,
     // A draft with no text of its own takes a note once a person writes one.
     body: agent.edits[id] ?? dr.body ?? null,
     bodyLabel: dr.bodyLabel ?? (agent.edits[id] !== undefined ? 'Your note' : null),
-    waitsLabel: dr.money ? 'Spends money' : dr.customer ? 'Goes to customers' : null,
     kind: dr.kind ?? (dr.body ? 'Email' : 'Draft'),
-    summary: dr.summary ?? (lines[0] ? `${lines[0][0]}: ${lines[0][1]}` : ''),
-    destination: dr.destination ?? null,
     sourceNames: srcLine,
     cta: dr.cta || 'Approve',
-    memory: S >= 1 && dr.memory ? dr.memory : null,
-    doneNote: part && dr.doneNote ? fmtProse(dr.doneNote, display()) : null,
-    approverNote: S >= 1 && dr.approver ? dr.approver : null,
-    askApprover: S >= 1 && dr.ask ? dr.ask : null,
     approvedAt: at,
-    sent,
-    doneText: rec ? (!dr.rev && !sent ? `Approved: ${lower1(title)}` : rec.doneText) : (part && p.runDoneText) || p.doneText,
+    doneText: rec ? (!dr.rev && !sent ? `Approved: ${lower1(title)}` : rec.doneText) : p.doneText,
     approvedLine: `Approved by ${firstName(rec ? byName(ctx.data, rec.by) : userName(ctx))} at ${at}${dr.rev ? '' : sent ? ' · sent' : ' · going out'} · logged in Activity`,
-    meta: `${firstName(rec ? byName(ctx.data, rec.by) : userName(ctx))} · ${at}${dr.rev ? '' : sent ? ' · sent' : ' · going out'}`,
-    metaBy: rec ? byName(ctx.data, rec.by) : userName(ctx),
     suggestedNext: cap1(p.next),
   }
-}
-
-/**
- * The one risk text the cards and the panel show: what approving it does that a person should look at ("Spends money",
- * "Goes to customers"). Null when it's neither, which is low risk unless the draft waits for another reason.
- */
-export const riskLabel = (dv: DraftView): string | null => {
-  const amount = dv.problem.draft.amount
-  // The amount reads only on a draft that is about money: low risk is decided by `money` and `customer`.
-  if (!amount || !dv.problem.draft.money) return dv.waitsLabel
-  return `${amount.direction === 'claim' ? 'Claims' : 'Spends'} ${fmtMoney(amount.money, display())}`
-}
-
-/**
- * Exactly the waiting drafts Today offers one-tap Approve for: no money and no customers involved, and not a Run job a
- * person undid (Today offers Review for those).
- */
-export const lowRiskIds = (ctx: Ctx): string[] => {
-  const pending = new Set(pendingIds(ctx))
-  return ctx.data.problems
-    .filter(p => pending.has(p.id) && !p.draft.money && !p.draft.customer && !(ctx.S === 2 && ctx.agent.undone[p.id] && !p.wait))
-    .map(p => p.id)
 }
 
 // ---------- Activity ----------
@@ -621,7 +542,7 @@ export interface ActivityRow {
   by: string
   fix?: string
   /** What Undo reverses, when it still applies. */
-  undo?: { type: 'handled' | 'setAside'; id: string }
+  undo?: { type: 'setAside'; id: string }
   review?: string
 }
 
@@ -659,7 +580,7 @@ export const plainWhy = (why: string): string => {
 }
 
 export function activityRows(ctx: Ctx): ActivityRow[] {
-  const { S, agent } = ctx
+  const { agent } = ctx
   const f = flags(ctx)
   const rows: Omit<ActivityRow, 'key'>[] = []
   const d0 = display()
@@ -674,20 +595,12 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       why: `${p.title}.`, result: `${dv.doneText}.`,
       by: `Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}, approved by ${by} at ${fmtTime(at, d0)}.` })
   }
-  if (S === 2) {
-    for (const p of ctx.data.problems.filter(x => ranByAgent(ctx, x)).reverse()) {
-      const done = p.done!
-      rows.push({ ...base, ...when(done.times.at), icon: 'bolt', text: doneLine(done), who: 'Inhouse agent, inside your limits', kind: 'change', trace: p.trace,
-        iconTone: 'bg-brand-tint text-brand', undo: { type: 'handled', id: p.id },
-        why: `${p.title}.`, result: `${fmtProse(done, d0)}.`, by: 'Inhouse agent, by itself. This job is switched on in Run limits.' })
-    }
-  }
   for (const id of pendingIds(ctx)) {
     const p = problemById(ctx.data, id), dv = draftView(ctx, id)
     rows.push({ ...base, ...when(p.draftedAt), icon: 'front_hand', text: `Drafted: ${lower1(dv.draftTitle)}`, who: 'Waits for you', kind: 'needs', trace: p.trace,
       iconTone: 'bg-warning-tint text-warning-text', review: id,
-      why: `${p.title}.`, result: 'Nothing has gone out. The draft waits in Approvals' + (dv.waitsLabel ? ` (${dv.waitsLabel.toLowerCase()}).` : '.'),
-      by: 'Drafted by Inhouse agent. ' + (p.draft.approver ? p.draft.approver.split('. ')[0] + '.' : 'Anyone who approves can send it.') })
+      why: `${p.title}.`, result: 'Nothing has gone out. The draft waits in Approvals.',
+      by: 'Drafted by Inhouse agent. Anyone who approves can send it.' })
   }
   // Every set-aside problem is logged too, with Undo, as the toast offered.
   for (const p of ctx.data.problems) {
@@ -711,11 +624,8 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
   const first = today[0]
   const isMorning = first?.trace === 'morning' || (first?.trace === undefined && first?.run?.routineId === 'routine-morning-check')
   const morning = isMorning && first?.text.includes('{read}') ? first : undefined
-  /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages: none. */
-  const below = (e: { minStage?: string }) => !ctx.noStages && ((e.minStage === 'Act' && S < 1) || (e.minStage === 'Run' && S < 2))
   if (!morning) {
     for (const e of today) {
-      if (below(e)) continue
       rows.push({ ...base, ...when(e.at), icon: ACTIVITY_ICON[e.kind], kind: e.kind, trace: e.trace, who: e.who, whoBy: e.actorId ? byName(ctx.data, e.actorId) : undefined,
         why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
     }
@@ -740,13 +650,11 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
         text: fill(morning.text).replace('{result}', found.charAt(0).toLowerCase() + found.slice(1)), result: fill(morning.result), ...(morning.run ? { run: morning.run } : {}) })
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
-        if (below(e)) continue
         rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
       }
     }
   }
   for (const e of earlier) {
-    if (below(e)) continue
     const change = e.kind === 'change'
     rows.push({ day: fmtWeekday(e.at, d0), ...when(e.at), icon: change ? 'check_circle' : e.text.startsWith('Saved the weekly') ? 'summarize' : ACTIVITY_ICON[e.kind], text: e.text, who: e.who,
       kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: plainWhy(e.why), result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
@@ -771,18 +679,16 @@ export function groupByDay(rows: ActivityRow[]) {
 // ---------- Chats ----------
 
 /**
- * The conversation a chat starts with, for the current stage. Ids come from the chat, the turn and the part
- * index in the agent's full thread, so they stay the same when the stage changes or an approval event appears.
+ * The conversation a chat starts with. Ids come from the chat, the turn and the part
+ * index in the agent's full thread, so they stay the same when an approval event appears.
  */
 export function chatMessages(ctx: Ctx, chatId: string): ChatMessage[] {
-  const { S, agent } = ctx
-  const stage = STAGE_TAGS[S]
+  const { agent } = ctx
   const out: ChatMessage[] = []
   const thread = ctx.data.chat.chats.find(c => c.id === chatId)
   thread?.turns.forEach((turn, t) => {
     // A sample question is stamped with its chat's time (the sample has no time per turn), for the thread's time marker.
     if (turn.role === 'user') { out.push({ id: `${chatId}-t${t}`, role: 'user', text: turn.text, at: thread.at }); return }
-    if (turn.stage && turn.stage !== stage) return
     // The approval note goes after the whole turn, so the turn's parts stay together (one set of thumbs, one Regenerate).
     let note: ChatMessage | undefined
     turn.parts.forEach((part, k) => {

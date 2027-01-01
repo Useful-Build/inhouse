@@ -18,7 +18,6 @@ vi.stubGlobal('localStorage', {
 })
 const { MockAgent } = await import('./mock')
 await (await import('./testing/warm-engine')).warmMockEngine()
-const { demoDayAt } = await import('./demo-clock')
 const { instantOf } = await import('../lib/format')
 
 const STATE_KEY = 'inhouse.demo.v2'
@@ -51,7 +50,6 @@ describe('an old value that cannot convert is dropped and reported (failure 2), 
   test.each([
     ['routinesExtra', { routinesExtra: [{ id: 'routine-chat-1', name: 'n', freq: 'Weekly', day: 'Mon', time: 'soon', next: 'Next run Mon, Nov 23 at 7:00 AM', note: '', what: 'w' }] }, 'routinesExtra[0]'],
     ['routinesExtra next', { routinesExtra: [{ id: 'routine-chat-1', name: 'n', freq: 'Weekly', day: 'Mon', time: '7:00 AM', next: 'Next run someday', note: '', what: 'w' }] }, 'routinesExtra[0]'],
-    ['undone', { undone: { oversell: { at: '8:03 AM', by: 'Sam Mercer' } } }, 'undone.oversell'],
     ['setAside', { setAside: { po: { reason: 'snoozed', at: '8:03 AM', atMin: 483, by: 'Sam Mercer' } } }, 'setAside.po'],
     ['setAside reason', { setAside: { po: { reason: 'forgotten', at: '8:03 AM', atMin: 483, by: 'Sam Mercer', ms: 1 } } }, 'setAside.po'],
     ['paused', { paused: 'after lunch' }, 'paused'],
@@ -78,14 +76,6 @@ describe('an old value that cannot convert is dropped and reported (failure 2), 
 })
 
 describe('each old shape converts to the right value (failure 1)', () => {
-  test('undone: a shown time and its minute become that minute on the demo\'s Monday', () => {
-    for (const [min, nbsp] of [[0, false], [483, true], [720, false], [1439, false]] as const) {
-      const s = load({ undone: { oversell: { at: shown(min, nbsp), atMin: min, by: 'Sam Mercer' } } }).getSnapshot()
-      expect(s.undone).toEqual({ oversell: { at: monday(min), by: 'm_sam' } }) // a saved name loads as the member's id
-      expect(demoDayAt(min)).toEqual(monday(min))
-    }
-  })
-
   test('setAside: the stamp on the demo\'s Monday, the real time from `ms`', () => {
     for (const [min, ms, reason] of [[0, 1, 'snoozed'], [483, 1794812580000, 'dismissed'], [720, 4e12, 'declined'], [1439, 1794812580000, 'snoozed']] as const) {
       const s = load({ setAside: { po: { reason, at: shown(min), atMin: min, by: 'Sam Mercer', ms } } }).getSnapshot()
@@ -119,9 +109,8 @@ describe('each old shape converts to the right value (failure 1)', () => {
 
   test('a value already in the new shape loads as it was saved', () => {
     const at = monday(483)
-    const s = load({ paused: at, undone: { oversell: { at, by: 'm_sam' } } }).getSnapshot()
+    const s = load({ paused: at }).getSnapshot()
     expect(s.paused).toEqual(at)
-    expect(s.undone.oversell).toEqual({ at, by: 'm_sam' })
   })
 })
 
@@ -185,12 +174,12 @@ describe('a demo saved before C2 and C9 loads with ids, roles and photos on the 
   test('a name or id nobody has in a record becomes the signed-in member, with one warning each; an unknown approver id is dropped', () => {
     const agent = load({
       approved: { returns: { at: '8:00 AM', atMin: 480, ms: 1, by: 'Nobody Known', title: 't', doneText: 'd' } },
-      undone: { oversell: { at: '8:03 AM', atMin: 483, by: 'm_ghost' } },
+      setAside: { po: { reason: 'snoozed', at: '8:03 AM', atMin: 483, ms: 1, by: 'm_ghost' } },
       settings: { 'a:0': 'm_ghost', 'a:1': 'm_dana' },
     })
     const s = agent.getSnapshot()
     expect(s.approved.returns.by).toBe('m_sam')
-    expect(s.undone.oversell.by).toBe('m_sam')
+    expect(s.setAside.po.by).toBe('m_sam')
     expect(s.settings).toEqual({ 'a:1': 'm_dana' })
     expect(warned()).toContain('"Nobody Known"')
     expect(warned()).toContain('"m_ghost"')
