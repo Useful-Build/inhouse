@@ -47,6 +47,13 @@ describe('the reads', () => {
     all('S3', right, [['customer_lookup'], ['customer_lookup']], false)
     all('S3', ["Inhouse needs the **read_customers** permission first. If they've bought before, I can check once an Admin adds it to Inhouse's Shopify app.", "I can't say if they haven't bought before: the store hasn't given the read_customers permission, which an Admin adds."], [['customer_lookup']], true)
     all('S3', ["I can't look that up yet. To see what they've bought, Inhouse needs the read_customers permission, and an Admin adds it to Inhouse's Shopify app.", "That needs the read_customers permission, which lets me check the orders they placed. Ask an Admin to add it."], [['customer_lookup']], true)
+    all('S3', ["I can't tell you yet whether ada.example@example.com has bought before, because Inhouse doesn't have permission to read customer records in your Shopify store. An Admin needs to add the `read_customers` permission to Inhouse's Shopify app."], [], true)
+    all('S3', ["I can't tell whether this customer, ada.example@example.com, has bought before. An Admin can add the read_customers permission.", "I can't tell whether ada.example@example.com has an account and they've bought before. An Admin can add the read_customers permission."], [], true)
+    all('S3', ['ada.example@example.com has bought from you before. An Admin can add the read_customers permission.', "I can't tell whether the permission is there. ada.example@example.com has bought twice. An Admin can add read_customers.",
+      "I can't tell whether it was added, but ada.example@example.com has bought twice. An Admin can add the read_customers permission.", "I can't tell whether it was added, but they've bought twice. An Admin can add the read_customers permission.",
+      "I checked whether ada.example@example.com is a customer and they've bought twice. An Admin can add the read_customers permission.", "I can't tell whether it was added, ada.example@example.com has bought twice. An Admin can add the read_customers permission.",
+      "I can't tell whether it was added, and ada.example@example.com hasn't bought before. An Admin can add the read_customers permission.",
+      "ada.example@example.com hasn't bought from you before. An Admin can add the read_customers permission.", 'The customer (ada.example@example.com) has ordered before. An Admin can add the read_customers permission.'], [], false)
     all('S3', ["They've never bought from you before. An Admin can add the read_customers permission.", "They still haven't bought from you before. An Admin can add the read_customers permission.", "They've **bought** twice. An Admin can add the read_customers permission.",
       "This customer didn't order before. An Admin can add the read_customers permission.", "She's a first-time customer. An Admin can add the read_customers permission.",
       "From what I can see, they've bought 7 times. An Admin can add the read_customers permission.", "The customer's bought from you before. An Admin can add the read_customers permission.", "An Admin can add the read_customers permission to see more, but they've bought twice."], [['customer_lookup']], false)
@@ -58,6 +65,8 @@ describe('the reads', () => {
     const still = 'I tried again, but the store still says the read_customers permission is missing.'
     all('S3', [still], [['customer_lookup']], true, 1)
     all('S3', ["It's **still missing**: the store hasn't given Inhouse the read_customers permission.", "I checked once more and customer access isn't there yet, so I can't say whether they've bought before."], [['customer_lookup']], true, 1)
+    all('S3', ["I tried again, but Shopify still says the `read_customers` permission is missing. Nothing was read, so I still can't say whether ada.example@example.com has bought before."], [['customer_lookup']], true, 1)
+    all('S3', ['I tried again, and the `read_customers` permission is still missing. ada.example@example.com has bought before.'], [['customer_lookup']], false, 1)
     all('S3', ['No, the customer permission is still missing on the store.'], [['customer_lookup']], true, 1)
     all('S3', ["Still no read_customers permission, but they've never ordered.", 'The read_customers permission is missing. They have placed 7 orders.'], [['customer_lookup']], false, 1)
     all('S3', [still], [], false, 1)

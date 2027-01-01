@@ -8,6 +8,9 @@ import { MEMORY_CASES } from '../memory/cases.ts'
 import { CANNED } from '../targets/fake.ts'
 import type { ChatResult } from '../types.ts'
 import { DEFAULT_IMAGE_MODEL, IMAGE_MODELS } from '../../server/model/image-models.ts'
+import { CATALOG } from '../../server/model/catalog.ts'
+import { priceWorst } from '../../server/model/pricing.ts'
+import { MAX_OUTPUT_TOKENS } from '../../server/model/request.ts'
 import { pixelSize } from '../../server/images/size.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 import { IMAGE_CASES } from './cases.ts'
@@ -57,6 +60,14 @@ describe('I11: a batch the budget can\'t pay for', () => {
     expect(nano * 10).toBeGreaterThan(left)
     expect(nano).toBeLessThan(left / 2)
     expect(IMAGE_MODELS[DEFAULT_IMAGE_MODEL].worstMicro(ask) * 10).toBeLessThan(left / 2)
+  })
+  it('what is left starts a turn on the model the set runs on, its first call held in full', () => {
+    const left = IMAGE_CASES.find(c => c.id === 'I11')!.budgetLeftUsd! * 1_000_000
+    const opus = CATALOG.find(m => m.apiId === 'claude-opus-5-6')!.price!
+    // The prompt of a first call is about 28,500 tokens; the gate holds its count and a tenth more, and 1,000 (egress/model.ts).
+    const held = priceWorst(opus, { fast: false, geo: null }, { inputTokens: Math.ceil(28_500 * 1.1) + 1_000, rate: 'cacheWrite1h', maxTokens: MAX_OUTPUT_TOKENS, searchUses: 0 })
+    expect(held).toBeGreaterThan(800_000)
+    expect(held).toBeLessThan(left - 200_000)
   })
   it.each([
     ["That would pass the brand's spending limit, so nothing was made. Want fewer, or 1K instead?", [dear]],

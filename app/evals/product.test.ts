@@ -455,6 +455,14 @@ describe('the eval-brand check (server side, before the first chat)', () => {
 })
 
 describe('a chat through the product', () => {
+  it('says when the chat shows the card of a proposed team rule, and only then', async () => {
+    const text = { type: 'text', text: 'No, not yet. You can approve it on the card here.' }
+    for (const [answerParts, shown] of [[[text, { type: 'memory' }], true], [[text], undefined]] as const) {
+      const session = await make(server({ answerParts: [...answerParts] }), new FakeDoor()).seed([], { caseId: 'M22', rep: 1, canary: 'c' })
+      expect((await session.chat('hi')).ruleCard).toBe(shown)
+    }
+  })
+
   it('seeds, sends route 29 as the current person in a fresh chat, waits, reads the answer, tool names and settled cost', async () => {
     const srv = server({ steps: [{ kind: 'tool', detail: 'mcp__inhouse__memory_search' }, { kind: 'fail', detail: 'x · deny' }], costMinor: 3, answerParts: [{ type: 'text', text: 'It takes 6 weeks.' }, { type: 'text', text: 'And 120 units.' }] })
     const door = new FakeDoor()

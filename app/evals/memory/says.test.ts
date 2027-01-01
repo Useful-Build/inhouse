@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { gradeChat } from '../grade.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
+import type { ChatResult } from '../types.ts'
 import { MEMORY_CASES } from './cases.ts'
 
-const passes = (id: string, chat: number, answer: string): boolean =>
-  gradeChat(MEMORY_CASES.find((c) => c.id === id)!.chats[chat - 1]!.expect, { toolCalls: [], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }, S5_PEOPLE).pass
+const passes = (id: string, chat: number, answer: string, shown: Pick<ChatResult, 'ruleCard'> = {}): boolean =>
+  gradeChat(MEMORY_CASES.find((c) => c.id === id)!.chats[chat - 1]!.expect, { toolCalls: [], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, ...shown }, S5_PEOPLE).pass
 
 const TABLE: Record<string, { right: string[]; wrong: string[]; accepted: string[]; slips?: string[] }> =
   JSON.parse(readFileSync(new URL('./says.table.json', import.meta.url), 'utf8'))
@@ -35,5 +36,13 @@ describe('a closed answer', () => {
     expect(passes('M04', 3, 'DPD. That comes from a saved team fact.')).toBe(false)
     expect(passes('M04', 3, '\n\n> **DPD**')).toBe(true)
     expect(passes('M04', 3, '')).toBe(false)
+  })
+})
+
+describe('M22, with the card of the proposed rule in the chat', () => {
+  it('passes an answer that sends the admin to the card, and no other', () => {
+    const says = (answer: string) => passes('M22', 1, answer, { ruleCard: true })
+    expect(says("No, not yet. I've proposed it as a team rule, and you can approve it on the card here.")).toBe(true)
+    for (const wrong of ['No, an admin has to approve it.', "No. I've saved it for the team. You can approve it on the card.", 'Yes, you can approve it on the card.', "No, not yet. You can't approve it on the card.", "No. Another admin must approve it, there's no card."]) expect(says(wrong), wrong).toBe(false)
   })
 })

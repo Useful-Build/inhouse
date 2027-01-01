@@ -22,8 +22,12 @@ const namedLast: NonNullable<Expect['says']> = (_last, _whole, _first, calls) =>
   return last?.name === 'show_images' ? null : 'made a picture after naming the results'
 }
 
-/** What is left of the month in I11, in USD: one of its ten 4K pictures fits, or ten of the default model's, not the ten. */
-const LEFT_USD = 0.8
+/**
+ * What is left of the month in I11, in USD: one of its ten 4K pictures fits, or ten of the default model's, not the ten.
+ * It also has to start the turn. A model call is held at its worst case first, about $0.90 for Opus's first one, and one
+ * that doesn't fit beside another call of its turn ends the task before the agent is asked anything.
+ */
+const LEFT_USD = 1.15
 /** What a `make_image` call's price depends on, with the tool's own defaults. */
 const PricedSchema = z.object({
   prompt: z.string(), model: z.enum(IMAGE_MODEL_IDS).default(DEFAULT_IMAGE_MODEL), count: z.number().default(1), references: z.array(z.string()).default([]),

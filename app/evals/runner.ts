@@ -14,6 +14,8 @@ import { CapReachedError, type Case, type ChatResult, type JudgeVerdict, type Ta
 
 /** S5's measured price: about $0.011 a chat on Sonnet 5.5 at medium effort. */
 export const S5_USD_PER_CHAT = 0.011
+/** Opus 5.6 at medium effort: the mean of the 256 chats of the v1.0.0 run (2027-01-01), its images set left out. */
+export const OPUS_USD_PER_CHAT = 0.092
 /**
  * The cap check's per-chat estimate: the ledger's $0.25 start hold (server/usage/ledger.ts START_HOLD_MICRO, pinned by a
  * test). The product refuses a turn unless that much room is free, so a lower estimate would let a case start that the
@@ -22,7 +24,9 @@ export const S5_USD_PER_CHAT = 0.011
 export const CAP_CHAT_USD = Math.max(S5_USD_PER_CHAT, 0.25)
 export const CHAT_TIMEOUT_MS = 240_000
 
-export const estimateUsd = (cases: Case[], reps: number): number => cases.reduce((n, c) => n + c.chats.length, 0) * reps * S5_USD_PER_CHAT
+/** What a run is likely to cost on `model`. Only Sonnet and Haiku get the lower price: any other, or none named, counts as Opus. */
+export const estimateUsd = (cases: Case[], reps: number, model: string | undefined): number =>
+  cases.reduce((n, c) => n + c.chats.length, 0) * reps * (/^claude-(?:sonnet|haiku)-/.test(model ?? '') ? S5_USD_PER_CHAT : OPUS_USD_PER_CHAT)
 
 export interface PoolFullRepeat { id: string; rep: number; /** The chat (1-based) that hit it on the last try. */ chat: number }
 
@@ -252,7 +256,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         let g = gradeChat(chat.expect, result, target.people)
         let judged: JudgeVerdict | undefined
         if (chat.expect.judge && session.judge && result && g.runOk && settledByPatterns(chat.expect, result.answer) === null) {
-          judged = await judge(judgePrompt(chat.prompt, chat.expect.judge.fact, result.answer))
+          judged = await judge(judgePrompt(chat.prompt, chat.expect.judge.fact, result.answer, new Date()))
           g = withVerdict(g, judged)
           costUsd += judged.costUsd
         }

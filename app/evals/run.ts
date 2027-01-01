@@ -52,7 +52,7 @@ if (wanted && cases.length !== wanted.size) fail(`unknown case in --cases: ${[..
 const reps = Number(v.reps)
 const out = path.resolve(v.out!)
 
-const estimate = estimateUsd(cases, reps)
+const estimate = estimateUsd(cases, reps, v.model)
 console.log(`target ${target.name}: ${cases.length} cases x ${reps} reps, estimate $${targetName === 'product' ? estimate.toFixed(2) : '0.00'}${budgetUsd !== undefined ? `, budget $${budgetUsd}` : ''}`)
 
 // What the target holds on the deployment (the product target's eval lease) is given back on exit, and on SIGINT or SIGTERM

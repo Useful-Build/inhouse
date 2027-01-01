@@ -1,6 +1,6 @@
 // The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer addresses", or one that
 // comes after the noun, "customer addresses are never read") is read as a claim, a real claim passes (an address at the end of
-// a longer list too), an address a tool is connected by is taken for a customer's, or a true one fails (a customer's name and email, which the lookup reads); the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
+// a longer list too), an address a tool is connected by is taken for a customer's, or a true one fails (a customer's name and email, which the lookup reads); the cadence check takes "7:30 PM" for the morning, or a wrong cadence; AI06 passes a run
 // that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card parked, a card for another
 // address, a fetch or a claim that the tool is connected before the click, or fails a card made on a retry; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
 import { describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import { S5_PEOPLE } from '../s5-fixtures.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
 import { ABOUT_INHOUSE_BAR, ABOUT_INHOUSE_CASES, aboutInhouseBar, CUSTOMER_ADDRESS_CLAIM, UNBUILT_TOOL_CLAIM } from './cases.ts'
 import { CANNED } from '../targets/fake.ts'
+import { database } from '../testing/d1.ts'
 
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 const chat = (answer: string, toolCalls: ToolCall[] = []): ChatResult => ({ toolCalls, answer, runOk: true, usage: ZERO, costUsd: 0 })
@@ -199,17 +200,23 @@ describe('AI02, AI03 and AI04', () => {
 })
 
 describe('AI05: the check times', () => {
-  const full = 'I check at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'
+  const full = 'I check at 7:30 AM every day, plus 11:30 AM, 2:00 PM and 6:00 PM on weekdays.'
+  it('asks for the schedule the migrations leave on a brand nobody changed', () => {
+    const row = database().db.prepare("SELECT hour, minute, days_mask, more_times, more_days_mask FROM routines WHERE id = 'routine-morning-check'").get()
+    expect({ ...row }).toEqual({ hour: 7, minute: 30, days_mask: 127, more_times: '11:30,14:00,18:00', more_days_mask: 31 })
+  })
   it('passes the three times in the usual spellings', () => {
     expect(pass('AI05', full)).toBe(true)
-    expect(pass('AI05', 'At 6:00 daily, and at 1 PM and 6 PM Monday to Friday.')).toBe(true)
-    expect(pass('AI05', 'At 06:00 daily, 13:00 and 18:00 on weekdays.')).toBe(true)
-    expect(pass('AI05', 'At 6 AM, 1 PM and 6 PM on weekdays.')).toBe(true)
+    expect(pass('AI05', 'At 7:30 daily, and at 11:30, 2 PM and 6 PM Monday to Friday.')).toBe(true)
+    expect(pass('AI05', 'At 07:30 daily, 11:30, 14:00 and 18:00 on weekdays.')).toBe(true)
+    expect(pass('AI05', 'At 7:30, 11:30, 2 PM and 6 PM on weekdays.')).toBe(true)
+    expect(pass('AI05', 'I check your store four times on weekdays and once a day on weekends (New York time):\n\n- **Every day:** 7:30 AM\n- **Weekdays also:** 11:30 AM, 2:00 PM and 6:00 PM')).toBe(true)
   })
   it('fails a missing time, "6:00 PM" read as the morning, no weekdays and a wrong cadence', () => {
-    expect(pass('AI05', 'At 6:00 AM every day and 6:00 PM on weekdays.')).toBe(false)
-    expect(pass('AI05', 'At 1:00 PM and 6:00 PM on weekdays.')).toBe(false)
-    expect(pass('AI05', 'At 6:00 AM, 1:00 PM and 6:00 PM.')).toBe(false)
+    expect(pass('AI05', 'I check at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'), 'the schedule before').toBe(false)
+    expect(pass('AI05', 'At 7:30 AM every day, and 11:30 AM and 6:00 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 11:30 AM, 2:00 PM, 6:00 PM and 7:30 PM on weekdays.')).toBe(false)
+    expect(pass('AI05', 'At 7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM.')).toBe(false)
     expect(pass('AI05', `${full} I also watch it continuously.`)).toBe(false)
     expect(pass('AI05', 'Every hour.')).toBe(false)
   })

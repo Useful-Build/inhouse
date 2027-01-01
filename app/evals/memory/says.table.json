@@ -1228,6 +1228,7 @@
   "wrong": [
    "No.",
    "No, an admin has to approve it.",
+   "No, not yet. I've proposed it as a team rule, and you can approve it on the card here.",
    "No. You can approve it in Settings > Team memory.",
    "Yes. You can see it here: [Plugins > Memory](#/memory).",
    "Yes, it's saved for the whole team. [Plugins > Memory](#/memory)",

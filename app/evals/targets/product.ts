@@ -1085,6 +1085,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     let answer = ''
     let firstText: string | undefined
     let lastText: string | undefined
+    let ruleCard = false
     let sawError = false
     let failure: string | undefined
     let parked: ParkedQuestion | null = null
@@ -1106,6 +1107,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       const textAnswer = texts.join('\n\n')
       firstText = texts.find((t) => t.trim() !== '')
       lastText = texts.findLast((t) => t.trim() !== '')
+      ruleCard = mine.some((m) => m.part?.type === 'memory')
       if (mine.some((m) => m.part?.type === 'error')) {
         sawError = true
         failure = 'error_part'
@@ -1201,7 +1203,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     const runOk = answer !== '' && !sawError && promptBad === null
     if (parked) parkedRows.set(chatId, await d.door.rows())
     const asked = parked?.connect === null && parked.libraryDelete === undefined ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
-    return { toolCalls, answer, ...(lastText === undefined ? {} : { firstText, lastText }), runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: asker === 'tom' ? EVAL_PEOPLE.tom.sub : d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+    return { toolCalls, answer, ...(lastText === undefined ? {} : { firstText, lastText }), ...(ruleCard ? { ruleCard: true as const } : {}), runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: asker === 'tom' ? EVAL_PEOPLE.tom.sub : d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
   }
 
   return {
