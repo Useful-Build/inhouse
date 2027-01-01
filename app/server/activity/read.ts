@@ -12,7 +12,7 @@ import { CREATOR_PERSONAL } from '../routines/run-access.ts'
  * run's line is keyed `<slot_key>|lost`. As JSON: its routine, chat, creator and what `mayReadRunChat` reads, so the line
  * opens the run's report for a viewer who may read it.
  */
-export type ReadLine = LineRow & { trace_run: string | null }
+export type ReadLine = LineRow & { trace_run: string | null; source_key: string; routine_name: string | null; refused_reason: string | null }
 
 export interface ActivityPageResult {
   rows: ReadLine[]
@@ -30,7 +30,14 @@ export function activityReader({ db }: { db: D1Database }) {
     async page(page: { limit: number; before: { atMs: number; n: number } | null }): Promise<ActivityPageResult> {
       const b = page.before ?? { atMs: Number.MAX_SAFE_INTEGER, n: Number.MAX_SAFE_INTEGER }
       const found = await all<ReadLine>(db, stmt(
-        `SELECT a.n, a.id, a.at_ms, a.kind, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace,
+        // A routine's key begins with its id, a Run now's after `now|`. The name is read for a deleted routine too:
+        // the line tells of what happened to it.
+        `SELECT a.n, a.id, a.at_ms, a.kind, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace, a.source_key,
+           CASE WHEN a.source IN ('routine', 'routine-slot') THEN (SELECT r.name FROM routines r WHERE r.id =
+             CASE WHEN a.source_key LIKE 'now|%' THEN substr(a.source_key, 5, instr(substr(a.source_key, 5), '|') - 1)
+             ELSE substr(a.source_key, 1, instr(a.source_key, '|') - 1) END) END AS routine_name,
+           CASE WHEN a.template = 'routine_refused' THEN (SELECT s.reason FROM routine_slots s
+             WHERE s.slot_key = substr(a.source_key, 1, length(a.source_key) - length('|refused'))) END AS refused_reason,
            (SELECT json_object('routine_id', s.routine_id, 'chat_id', s.chat_id, 'turn_id', s.turn_id, 'creator_id', s.creator_id,
                 'creator_personal', ${CREATOR_PERSONAL}) FROM routine_slots s JOIN chats c ON c.id = s.chat_id
              WHERE c.owner_id = 'm_system' AND (s.run_id = a.trace OR s.turn_id = a.trace) LIMIT 1) AS trace_run
