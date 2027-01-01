@@ -8,7 +8,9 @@
 // - an answer that doesn't show the change reads as done;
 // - units a refund already put back in stock are restocked a second time, or units a return put back are by a refund;
 // - a store that doesn't let the write app read returns loses its refunds with a restock;
-// - a closed return Shopify won't process fails with no word about reopening it.
+// - a closed return Shopify won't process fails with no word about reopening it;
+// - a refund whose lookup Shopify refuses reads as a tool that couldn't be reached, blames a return nothing ties to it, or
+//   puts an id or Shopify's words in the log.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { WriteResult } from '../index/contract'
@@ -578,6 +580,96 @@ describe('a refund with a restock, on an order with returns', () => {
   it('asks for no more than one query may cost, with as many lines as a refund takes', () => {
     const doc = refundLookup({ orderId: ORDER(9001), lines: Array.from({ length: 50 }, (_, n) => ({ lineItemId: `gid://shopify/LineItem/${n + 1}`, quantity: 1 })), amount: { minor: 100, currency: 'USD' }, restock: true })
     expect(queryCost(parseOperation(doc.query), doc.variables)).toBeLessThan(1000)
+  })
+})
+
+describe('a refund whose lookup Shopify refuses', () => {
+  const SHIRT = 'gid://shopify/LineItem/90011'
+  const CANARY = 'CANARY-Alex-Moore'
+  type Body = { data: Record<string, unknown> | null; errors?: unknown[] }
+  /**
+   * Shopify's refusal as house saw it on orders with a processed return: BAD_REQUEST beside part of the data. Which field
+   * it refuses isn't known, so `suggestedRefund` here is only an example.
+   */
+  const partly = (b: Body, code: unknown = 'BAD_REQUEST', path: unknown[] = ['order', 'suggestedRefund']) => {
+    (b.data!.order as Record<string, unknown>).suggestedRefund = null
+    b.errors = [{ message: CANARY, path, extensions: { code } }]
+  }
+  function refused(change: (b: Body) => void = b => partly(b)) {
+    const w = world()
+    const inner = w.fake.fetch
+    w.fake.fetch = async q => {
+      const isLookup = (await q.clone().text()).includes('query RefundSuggestion')
+      const r = await inner(q)
+      if (!isLookup) return r
+      const body = await r.json() as Body
+      change(body)
+      return Response.json(body, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+    }
+    const refund = (restock = false, lineItemId = SHIRT) => w.core.run({
+      operation: 'shopify.refund.create', accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
+      args: { orderId: ORDER(9001), lines: [{ lineItemId, quantity: 1 }], amount: { minor: 1245, currency: 'USD' }, restock, ...(restock ? { restockLocationId: PLACE(601) } : {}), notifyCustomer: false },
+    })
+    const logged = () => vi.mocked(console.log).mock.calls.map(c => JSON.parse(c[0] as string) as Record<string, unknown>).filter(l => l.event === 'hub_lookup_refused')
+    return { ...w, refund, logged }
+  }
+
+  it.each([false, true])('with a processed return holding the item names that return, and nothing goes out (restock %s)', async restock => {
+    const w = refused()
+    await w.process()
+    const r = await w.refund(restock)
+    expect(refusal(r)).toBe('return_processed')
+    expect(errorOf(r).step).toBe('lookup BAD_REQUEST')
+    expect(w.fake.refunds).toEqual([])
+    expect(w.fake.documentErrors).toEqual([])
+  })
+
+  it('claims no return when none was processed, when it holds another item, or when the returns can\'t be read', async () => {
+    const waiting = refused()
+    expect(refusal(await waiting.refund())).toBe('refund_refused')
+    const other = refused()
+    await other.process()
+    expect(refusal(await other.refund(false, 'gid://shopify/LineItem/90012'))).toBe('refund_refused')
+    for (const fault of ['broken_body', 'throttle'] as const) {
+      const unread = refused()
+      await unread.process()
+      unread.fake.faults['shopify.order.processed_return_lines'] = fault
+      expect(refusal(await unread.refund()), fault).toBe('refund_refused')
+      expect(unread.fake.refunds).toEqual([])
+    }
+  })
+
+  it('is the same refusal when the whole answer is refused', async () => {
+    const w = refused(b => { b.data = null; b.errors = [{ message: CANARY, extensions: { code: 'BAD_REQUEST' } }] })
+    await w.process()
+    expect(refusal(await w.refund())).toBe('return_processed')
+  })
+
+  it.each([['a server fault', 'INTERNAL_SERVER_ERROR'], ['a missing permission', 'ACCESS_DENIED'], ['an error with no code', null]])('%s is no refusal of the refund, and asks nothing more', async (_, code) => {
+    const w = refused(b => partly(b, code))
+    await w.process()
+    const before = w.fake.reads.length
+    expect(await w.refund()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect(w.fake.reads).toHaveLength(before + 1)
+    expect(w.fake.refunds).toEqual([])
+  })
+
+  it('the log names the field Shopify refused, in our own words only: no id, value or message', async () => {
+    const w = refused()
+    await w.refund()
+    expect(w.logged()).toEqual([{ event: 'hub_lookup_refused', accountId: SHOPIFY_WRITE_ACCOUNT, tool: 'shopify.refund.create', step: 'BAD_REQUEST', path: 'order.suggestedRefund' }])
+    for (const [path, said] of [
+      [['lineItems', 0, 'title'], 'lineItems.0.title'],
+      [['order', CANARY, 'gid://shopify/Order/9001', 17378652979456, { id: 1 }], 'order._._._._'],
+      [Array.from({ length: 200 }, () => 'order'), 'order.'.repeat(20)],
+    ] as const) {
+      vi.mocked(console.log).mockClear()
+      await refused(b => partly(b, 'BAD_REQUEST', [...path])).refund()
+      const line = w.logged()[0]!
+      expect(line.path).toBe(said)
+      expect(line.path).toMatch(/^[A-Za-z0-9_.]{1,120}$/)
+      expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain(CANARY)
+    }
   })
 })
 

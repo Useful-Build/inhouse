@@ -265,7 +265,7 @@ export const CardFactsSchema = z.strictObject({
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
   ])).max(100).nullable(),
   refund: z.strictObject({
-    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed', 'restocked_by_return', 'returns_uncounted']).nullable(),
+    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed', 'restocked_by_return', 'returns_uncounted', 'return_processed', 'refund_refused']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),
     lines: z.array(z.discriminatedUnion('found', [
       z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable(), left: z.int().min(0) }),

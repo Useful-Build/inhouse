@@ -27,6 +27,10 @@
 //    refund to one and moves no money, so the card and the answer's `ref` say someone has to pay it by hand. It's Shopify's
 //    own mark (`OrderTransaction.manualPaymentGateway`, a Boolean!, Admin API 2026-10, read 2026-12-24), never the gateway's
 //    name; an answer without it doesn't read.
+//    Shopify can also refuse the lookup itself, by a definite error code beside part of the answer. Seen on orders with a
+//    processed return, where its message and the field it refuses aren't known yet, so no cause is claimed: one more query
+//    (`refundRefused`) takes the mutation's place and asks whether a processed return holds one of these lines. If so the
+//    refusal is `return_processed`, else `refund_refused`; the person refunds it in Shopify either way.
 // 2. The mutation, carrying each restocked line's location (REST's Refund requires one for a return or a cancel, and
 //    GraphQL doesn't say what happens without it), the amount explicitly in its transactions (each suggested transaction's parent and gateway),
 //    the currency, whether Shopify sends its own refund email (`notify`) and the idempotency key, so a later "try again"
@@ -250,8 +254,8 @@ const zReturned = z.object({
 /**
  * Whether a return may already have put the units of these lines back in stock, so that a restock would add them twice.
  *
- * It goes by the order line, not by a count: processing a return leaves `refundableQuantity` as it was, and neither the
- * refund nor Shopify says whether the units meant are the returned ones or others of that line. So any unit of the line a
+ * It goes by the order line, not by a count: what processing a return does to `refundableQuantity` isn't known, and neither
+ * the refund nor Shopify says whether the units meant are the returned ones or others of that line. So any unit of the line a
  * return restocked refuses the whole line, as ops/returns.ts does the other way round. What counts is the restock itself
  * (`RESTOCKED`), never the return's status: a return still waiting, or one closed with nothing put back, stops nothing.
  */
@@ -342,6 +346,50 @@ export const refundLookup = (a: RefundAsk): LookupDoc => {
   return a.restock ? { query, variables: { ...variables, ...RETURN_PAGES }, optionalRoot: 'returned' } : { query, variables }
 }
 
+const PROCESSED_LINES_QUERY = `query ProcessedReturnLines($id: ID!, $returns: Int!, $lines: Int!) {
+  order(id: $id) {
+    returns(first: $returns) {
+      nodes {
+        returnLineItems(first: $lines) {
+          nodes {
+            ... on ReturnLineItem {
+              processedQuantity
+              fulfillmentLineItem {
+                lineItem {
+                  id
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+const zProcessed = z.object({ order: z.object({ returns: z.object({ nodes: z.array(z.object({ returnLineItems: z.object({
+  // A return line Shopify can't tie to a shipped one answers as an empty object.
+  nodes: z.array(z.object({ processedQuantity: z.number(), fulfillmentLineItem: z.object({ lineItem: z.object({ id: z.string() }) }) }).or(z.object({}))),
+}) })) }) }) })
+
+/**
+ * What is known of a refund whose lookup Shopify refused. It needs `read_returns`, and a page that was cut is fine: it can
+ * only say less. https://shopify.dev/docs/api/admin-graphql/2026-10/objects/ReturnLineItem (`processedQuantity`: "The
+ * quantity that has been processed"), read 2027-01-01.
+ */
+export const refundRefused = {
+  document: (a: RefundAsk): LookupDoc => ({ query: PROCESSED_LINES_QUERY, variables: { id: a.orderId, returns: 5, lines: 15 } }),
+  why(data: Record<string, unknown> | null, a: RefundAsk): 'return_processed' | 'refund_refused' {
+    const read = zProcessed.safeParse(data)
+    const held = read.success && read.data.order.returns.nodes.flatMap(r => r.returnLineItems.nodes)
+      .some(n => 'processedQuantity' in n && n.processedQuantity > 0 && a.lines.some(l => l.lineItemId === n.fulfillmentLineItem.lineItem.id))
+    return held ? 'return_processed' : 'refund_refused'
+  },
+}
+
+/** The card's facts for a refund whose lookup Shopify refused: the reason, and nothing about its lines. */
+export const refusedRefundFacts = (a: RefundAsk, problem: RefundProblem): CardRefundFacts =>
+  ({ problem, suggestedMinor: null, lines: a.lines.map(l => ({ id: l.lineItemId, found: false as const })), payments: [] })
+
 export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   key: 'shopify.refund.create',
   scope: 'write_orders',
@@ -350,6 +398,7 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   lookup: {
     document: refundLookup,
     decide: (data, a, granted) => (data.order === null ? { ok: false, result: orderUnseen(granted, 'order') } : decideRefund(data, a)),
+    refused: refundRefused,
   },
   document: (a, { idempotencyKey, looked }) => {
     if (idempotencyKey === undefined) throw new Error('refundCreate: no idempotency key')

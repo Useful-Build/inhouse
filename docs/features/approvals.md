@@ -385,7 +385,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             refund: yes"), as whether the order has an address isn't read; a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
             a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, a restock of a shipped
-            item a return already put units of back in stock, or on an order whose returns can't all be read, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Gives money to the
+            item a return already put units of back in stock, or on an order whose returns can't all be read, one Shopify won't work out at all, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Gives money to the
             customer, can't be taken back.": what reaches them is the money, and the email line above says whether they're emailed)
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
@@ -581,15 +581,24 @@ Approvals: answer a return request and process a return
             put units of one of these items back in stock. Restocking the item with this refund may add them a second
             time."), or when the order's returns can't all be read ("Inhouse can’t read all of this order’s returns...", and
             that its write app most likely lacks the read_returns permission, which an Admin can add in Shopify): the
-            same refund without a restock goes out. A closed return Shopify refuses says "...it may need reopening in Shopify
-            first." A fix card processes each return once: a second step for the same return makes no card
-  Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a refund's restock after a return, a lost answer and a timed-out send, the email, the
+            same refund without a restock goes out. Shopify can also refuse to work a refund out at all, seen on house for
+            items whose return was processed. That is a refusal, never "couldn't be reached": asked for then, it makes
+            no card and the agent says why; a card made before ends "It didn’t go out." with the same reason. It says "A return
+            with one of these items was already processed, and Inhouse can’t pay back a processed return yet. If the
+            customer is still owed money, refund it in Shopify." when a processed return holds the item, else "Shopify
+            wouldn’t work out this refund. Check the order in Shopify and refund it there."
+            A closed return Shopify refuses says "...it may need reopening in Shopify first." A fix card processes each return once: a second step for the same return makes no card
+  Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a refund's restock after a return, a refund Shopify won't work out, a lost answer and a timed-out send, the email, the
             input's fields for any return, a missing permission), hub/outbox-entry/shopify-ops.test.ts,
             server/packs/ecommerce-shopify/operations/returns-shipping.test.ts (the cards, the words, no grant),
             server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
-            server/outbox/group/group.test.ts (a return once to a card)
-  Gaps:     nothing here ran against a real store: whether Shopify processes a closed return without reopening it isn't
-            proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
+            server/outbox/group/group.test.ts (a return once to a card),
+            hub/packs/ecommerce-shopify/write/card-facts.test.ts, server/outbox/card-details.test.ts and
+            server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words)
+  Gaps:     a refund after a processed return can't be paid in Inhouse yet: it has to be refunded in Shopify, though the
+            process card still says "use Refund for that"; why Shopify refuses to work it out isn't proven, and the fake store
+            doesn't refuse it by itself, so the tests put the refusal in; whether Shopify processes a closed return
+            without reopening it isn't proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
             be seen in the store, so only the words warn of them; a refund that restocked other units of the same order
             line stops the processing too, and a return that restocked other units of a line stops a refund's restock of it;
             a store whose write app may not read returns gets no refund with a restock of a shipped item on an order that

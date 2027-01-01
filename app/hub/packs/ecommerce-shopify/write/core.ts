@@ -18,8 +18,8 @@ import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import type { MutationStep } from './ops/types'
 import { isKnownCurrency } from './ops/money'
 import { ORDER_OUT_OF_REACH } from './ops/types'
-import { refundFacts, refundLookup } from './ops/refund-create'
-import { holdsScope, postMutation, reachesOldOrders, type LookupDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
+import { refundFacts, refundLookup, refundRefused, refusedRefundFacts } from './ops/refund-create'
+import { holdsScope, postMutation, reachesOldOrders, type LookupDoc, type MutationAnswer, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
 export type ShopifyWriteInput = {
@@ -119,6 +119,11 @@ export function checkShopifyAccountState(status: HubResult<AccountStatus>, expec
   return null
 }
 
+
+/** Which of our own fields Shopify refused in a lookup, one line for each. */
+function logRefusedPaths(tool: string, answer: MutationAnswer): void {
+  if (!answer.ok) for (const path of answer.paths ?? []) log('hub_lookup_refused', { accountId: SHOPIFY_WRITE_ACCOUNT, tool, step: answer.why, path })
+}
 
 /** A grant from another store than the configured one says nothing of this one. */
 const grantedElsewhere = (r: WriteTokenRecord, config: ShopifyConfig): boolean => r.shop !== undefined && r.shop !== config.shop
@@ -265,7 +270,14 @@ export class ShopifyWriteCore {
         this.#afterRefusal(looked.result, acquired.envelope)
         // A query changes nothing: whatever its answer, the write didn't happen.
         if (looked.result.ok) return writeErr('internal', 'no')
-        return { ok: false, error: lookupError(looked.result.error.code, looked.why, looked.result.error.retryAfterMs), sent: 'no' }
+        logRefusedPaths(req.operation, looked)
+        const error = lookupError(looked.result.error.code, looked.why, looked.result.error.retryAfterMs)
+        const refused = prepared.call.refused
+        if (!looked.refusedQuery || refused === undefined) return { ok: false, error, sent: 'no' }
+        const blocked = await this.#recheck(req, op.scopes, acquired.scopes)
+        const seen = blocked ? null : await postMutation(upstream, this.#d.config() ?? config, acquired.token, refused.doc, this.#d.writeTimeoutMs)
+        // The step stays, so the log still names what Shopify answered.
+        return { ok: false, error: { ...error, ...hubError('upstream_rejected', refused.why(seen?.ok ? seen.data : null)) }, sent: 'no' }
       }
       lookupData = looked.data
     }
@@ -437,7 +449,8 @@ export class ShopifyWriteCore {
    * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
    * queries (orders, variants, a refund's or a discount code's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
    * only when it holds `read_products` or `write_products` (else `variants: null`). Orders or variants that fail or don't read fail the whole
-   * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked.
+   * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked;
+   * one Shopify refuses outright is a reason of its own, found with one more query, and no card is made.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined && req.discountCode === undefined) return { ok: true, value: { orders: null, variants: null } }
@@ -459,12 +472,14 @@ export class ShopifyWriteCore {
     if (!acquired.ok && acquired.detail === `missing ${DISCOUNTS_WRITE_SCOPE}`) return { ok: true, value: { orders: null, variants: null, discount: { state: 'no_permission' } } }
     if (!acquired.ok) return err(acquired.code, acquired.detail)
 
-    const ask = async <T>(doc: LookupDoc, read: (data: Record<string, unknown>) => T | null): Promise<HubResult<T>> => {
+    const ask = async <T>(doc: LookupDoc, read: (data: Record<string, unknown>) => T | null, refused?: () => Promise<T>): Promise<HubResult<T>> => {
       const blocked = await ready()
       if (blocked) return blocked as HubResult<T>
       const answer = await postMutation(upstream, config, acquired.token, doc, this.#d.writeTimeoutMs)
       if (!answer.ok) {
         if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+        logRefusedPaths('card_facts', answer)
+        if (answer.refusedQuery && refused !== undefined) return { ok: true, value: await refused() }
         return { ok: false, error: answer.result.ok ? hubError('internal') : answer.result.error }
       }
       const value = read(answer.data)
@@ -492,7 +507,10 @@ export class ShopifyWriteCore {
     }
     if (req.refund === undefined) return { ok: true, value: { orders, variants } }
     const asked = req.refund
-    const refund = await ask(refundLookup(asked), d => refundFacts(d, asked))
+    const refund = await ask(refundLookup(asked), d => refundFacts(d, asked), async () => {
+      const seen = await ask(refundRefused.document(asked), d => d)
+      return refusedRefundFacts(asked, refundRefused.why(seen.ok ? seen.value : null, asked))
+    })
     return { ok: true, value: { orders, variants, ...(refund.ok ? { refund: refund.value } : {}) } }
   }
 
