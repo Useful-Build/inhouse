@@ -475,6 +475,12 @@ function labelOf(block: Record<string, unknown>, name: string, label: string): s
  */
 const ENGINE_SPEND_LIMIT = `API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`
 
+/**
+ * What the chat says when the model's own safety check declined the request. The engine ends such a turn with an error
+ * message of its own (`error` set, `stop_reason` `refusal`), whose text talks about Claude Code, sessions and a message id.
+ */
+const MODEL_DECLINED = 'The AI model declined this request. Try rephrasing it, or start a new task.'
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -483,6 +489,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
   const parent = typeof message.parent_tool_use_id === 'string' && message.parent_tool_use_id !== '' ? message.parent_tool_use_id : undefined
   const subagent = typeof message.parent_tool_use_id === 'string'
   const helperId = parent !== undefined && HelperIdSchema.safeParse(parent).success ? parent : undefined
+  const declined = message.error !== undefined && inner.stop_reason === 'refusal'
   const out: MappedBlock[] = []
   for (const block of inner.content) {
     if (!isRecord(block)) continue
@@ -490,7 +497,8 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
       const checked = block[LINKS_CHECKED] === true
       const toolLinks = checked ? stampedToolLinks(block[TOOL_LINKS]) : []
-      out.push({ kind: 'text', text: block.text === ENGINE_SPEND_LIMIT ? GATEWAY_SPEND_LIMIT_MESSAGE : block.text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
+      const text = declined ? MODEL_DECLINED : block.text === ENGINE_SPEND_LIMIT ? GATEWAY_SPEND_LIMIT_MESSAGE : block.text
+      out.push({ kind: 'text', text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
     }
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.

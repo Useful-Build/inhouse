@@ -59,6 +59,10 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // a brand's apps, and the text would sit in Bash's description on every call (env-vars page, read 2026-12-12).
     CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1',
     DISABLE_AUTOUPDATER: '1',
+    // When a model's safety check declines a request, the CLI would ask an older model it picks itself (Opus 4.8 for Opus
+    // 5.6, say). The turn may not call that model, so the person would read the Worker's 403. Off, the turn ends as
+    // declined, after the CLI's one more try on the same model (env-vars and model-config pages, read 2027-01-01).
+    CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: '1',
     ...PROMPT_CACHE_ENV,
     // Wait for `inhouse` and `apps` MCP servers to finish connecting before turn 0. The runner passes prompts as a
     // stream (`--input-format stream-json`), where the CLI defaults to non-blocking MCP startup and `inhouse` marks

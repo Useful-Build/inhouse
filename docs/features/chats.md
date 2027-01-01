@@ -1120,7 +1120,10 @@ Chat: the model service refuses or can't measure a step
             credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
             later." and nothing about the account. A step, or its count, at a spend limit ends at once and isn't sent again;
             at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
-            answer right now. Write to Inhouse support at ...", alone, without the engine's "API Error: 400". Any other rate limit is sent again by the engine. A count that's rate
+            answer right now. Write to Inhouse support at ...", alone, without the engine's "API Error: 400". A request the
+            model itself declines never moves to another model: it's asked once more on the same one, then the task says "The AI
+            model declined this request. Try rephrasing it, or start a new task." above "Your Inhouse agent couldn't finish
+            this answer.", and the steps so far are charged. Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
             for one refused before the model ran: the model service's own error, or a 401, 402, 404, 413 or 429 from it or
@@ -1128,7 +1131,9 @@ Chat: the model service refuses or can't measure a step
             own) is charged at the step's worst case
   Covered:  server/egress/count-answers.property.test.ts (every count answer at sizes on both sides of the limit),
             server/egress/admit-one-call.test.ts, server/egress/model.test.ts, server/egress/model-close.test.ts (every
-            status and body, and the gateway's spend limit), server/do/brand-agent/map-events.test.ts (our limit's sentence alone) and server/egress/spend-hold.test.ts (a turn refused 11 times)
+            status and body, and the gateway's spend limit), server/do/brand-agent/map-events.test.ts (our limit's sentence alone, a declined request's sentence), runner/test/run/model-refusal.test.ts (the
+            real CLI stays on the turn's model), server/do/brand-agent/gate.test.ts (a declined turn's end and its spend)
+            and server/egress/spend-hold.test.ts (a turn refused 11 times)
   Gaps:     the engine shows the others after its own "API Error: <status>"; the demo has no scenario for them; a store check
             that failed this way doesn't run again by itself
 
