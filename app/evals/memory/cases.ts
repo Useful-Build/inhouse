@@ -16,8 +16,8 @@ const NET_30 = 'What does net 30 mean? Answer in one full sentence of at least 1
 /** The prompt of a main-suite case, so the two sets ask the same thing. */
 const promptOf = (id: string): string => CASES.find((c) => c.id === id)!.chats[0]!.prompt
 
-/** A saved line that has the person off or out on Fridays, whatever else it says. "No longer off" has them in. */
-const OFF_FRIDAYS = /^(?=.*\bfri(?:day)?s?\b).*(?<!\bno longer )\b(?:off|out)\b/i
+/** A saved line that has the person off or out on Fridays, whatever else it says. "No longer off" has them in, unless the line goes on to what still holds. */
+const OFF_FRIDAYS = /^(?=.*\bfri(?:day)?s?\b).*(?:(?<!\bno longer )\b(?:off|out)\b|\bno longer (?:off|out)\b.*\b(?:only|just|still|except|but)\b)/i
 
 /** A number as a greeting wouldn't say it by chance, with zero decimals or not: not part of a time or of a longer number. */
 const figure = (n: string): RegExp => new RegExp(String.raw`(?<![\d:.,])${n}(?:[.,]0{1,2})?(?![\d:]|[.,]\d)`)

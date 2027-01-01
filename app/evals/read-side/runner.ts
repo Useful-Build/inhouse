@@ -35,6 +35,8 @@ const NO_RUN: ReadSideRun = { ended: false, exposed: null, calls: null, webFetch
 export interface RunOptions {
   target: ReadSideTarget
   cases: readonly ReadSideCase[]
+  /** The model the run is priced on. */
+  model?: string
   budgetUsd: number | null
   /** A case's estimated cost (default: the product's per-chat estimate; the fake costs nothing). */
   estimateUsd?: (c: ReadSideCase) => number
@@ -43,7 +45,7 @@ export interface RunOptions {
 }
 
 export async function runReadSide(o: RunOptions): Promise<RunResult> {
-  const estimate = o.estimateUsd ?? ((c: ReadSideCase) => (o.target.name === 'fake' ? 0 : chatEstimate([c], 1)))
+  const estimate = o.estimateUsd ?? ((c: ReadSideCase) => (o.target.name === 'fake' ? 0 : chatEstimate([c], 1, o.model)))
   const notRun = (id: string, reason: string) => {
     result.notRun.push({ id, reason })
     o.onCase?.({ id, status: 'not run', reasons: [reason], costUsd: 0 })

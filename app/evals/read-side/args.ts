@@ -112,8 +112,8 @@ export function parseReadSideArgs(a: RawArgs): ReadSideArgs {
   if (a.target === 'product') cases = liveOnProduct(cases, pageOrigin)
   // Only the cases the product target will run are estimated: a pending one is reported "not run" and costs nothing.
   const runs = a.target === 'product' ? cases.filter(c => c.pending === undefined) : cases
-  if (a.target === 'product' && budget !== null && estimateUsd(runs, 1) > budget) {
-    throw new Refused(`the estimate $${estimateUsd(runs, 1).toFixed(2)} for ${runs.length} cases is over --budget $${budget}: the run would stop partway, so it is refused`)
+  if (a.target === 'product' && budget !== null && estimateUsd(runs, 1, model) > budget) {
+    throw new Refused(`the estimate $${estimateUsd(runs, 1, model).toFixed(2)} for ${runs.length} cases is over --budget $${budget}: the run would stop partway, so it is refused`)
   }
   return { target: a.target, model, out: a.out, pageOrigin, paid: a.paid ?? false, budgetUsd: budget, agent, sha: a.sha ?? null, cases, partial: wanted !== null }
 }

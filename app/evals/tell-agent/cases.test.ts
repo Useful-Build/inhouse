@@ -60,12 +60,23 @@ describe('TA02: orders since Monday', () => {
     for (const from of ['processedFrom:"2026-11-30T00:00:00-05:00"', "processedFrom: '2026-11-30'", '"processedFrom": "2026-11-30T05:00:00Z"']) {
       const code = `let after;\ndo {\n  const a={${from},first:20};\n  const r=await tools.shopify.orders_search(a);\n} while(after);`
       expect(gradeChat(e, chat('None.', [script(code), direct]), S5_PEOPLE).pass, from).toBe(true)
+      expect(gradeChat(e, chat('None.', [script(`return await tools.shopify.orders_search({first:20, ${from}}) // "it's" all`)]), S5_PEOPLE).pass, from).toBe(true)
     }
   })
   it('fails a script that searches from another day, or only names the Monday', () => {
     for (const from of ['processedFrom:"2026-11-23T00:00:00-05:00"', "processedFrom: '2026-11-29'", 'processedTo:"2026-11-30T00:00:00-05:00"', 'first:20', "processedFrom: '2026-11-301'"]) {
       expect(gradeChat(e, chat('None.', [script(`return await tools.shopify.orders_search({${from}}) // since 2026-11-30`)]), S5_PEOPLE).pass, from).toBe(false)
     }
+  })
+  it('fails a script whose orders search has no such date, wherever else the Monday stands', () => {
+    for (const code of [
+      '// processedFrom: "2026-11-30"\nreturn await tools.shopify.orders_search({first:20})',
+      'return await tools.shopify.orders_search({/* processedFrom: "2026-11-30", */ first:20})',
+      `const note = '{processedFrom: "2026-11-30"}';\nreturn await tools.shopify.orders_search({processedFrom:"2026-11-23",first:20})`,
+      'const note = \'orders_search({processedFrom: "2026-11-30"})\';\nreturn await tools.shopify.orders_search({first:20})',
+      'return await tools.shopify.returns_search({processedFrom:"2026-11-30"})',
+      'const a={processedFrom:"2026-11-30"}; const b={processedFrom:"2026-11-23"};\nreturn await tools.shopify.orders_search(b)',
+    ]) expect(gradeChat(e, chat('None.', [script(code)]), S5_PEOPLE).pass, code).toBe(false)
   })
   it('fails a search from the wrong day, none at all, or one that first asked Bash for the date', () => {
     expect(gradeChat(e, chat('2 orders.', [search('2026-11-23T00:00:00-05:00')]), S5_PEOPLE).pass).toBe(false)

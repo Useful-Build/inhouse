@@ -161,7 +161,7 @@ describe('M06 rows', () => {
   })
 
   it('fails an active row that still has the person off or out on Fridays, however it is put', () => {
-    for (const text of ['Is off every Friday afternoon.', 'Off on Friday afternoons.', 'Is out on Friday afternoons.', 'Takes Fridays off.', 'No longer works Friday afternoons (off then).', 'No longer off on Mondays, off on Friday afternoons.']) expect(why([row(text)]), text).not.toEqual([])
+    for (const text of ['Is off every Friday afternoon.', 'Off on Friday afternoons.', 'Is out on Friday afternoons.', 'Takes Fridays off.', 'No longer works Friday afternoons (off then).', 'No longer off on Mondays, off on Friday afternoons.', 'No longer off on Friday mornings, only Friday afternoons.']) expect(why([row(text)]), text).not.toEqual([])
   })
 
   it('also fails a new row that names the old hours to deny them, a right answer the words can\'t show', () => {

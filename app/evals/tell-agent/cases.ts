@@ -9,7 +9,7 @@
 //   unset: DEFAULT_TZ); the Monday is worked out when the run loads the cases. `processedFrom` may be that Monday's date
 //   (any offset), or the Sunday before from noon UTC on (the same midnight written in UTC for a zone east of it). On a Monday,
 //   today or the Monday before both count. A script (`code_run`) that gives the search that `processedFrom` counts as well.
-import type { Case } from '../types.ts'
+import type { Case, Expect } from '../types.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
 import { intlZone } from '../../server/routines/slots.ts'
 import { plusDays } from '../../shared/reorder.ts'
@@ -29,9 +29,27 @@ export function sinceMondayArg(mondays: readonly string[]): RegExp {
   return new RegExp(`^(?:${alts.join('|')})`)
 }
 
-/** A script that asks the orders search for the same: `processedFrom` with one of those dates, written in place. */
-export const sinceMondayScript = (mondays: readonly string[]): RegExp =>
-  new RegExp(`\\bprocessedFrom["']?\\s*:\\s*["'\`](?:${sinceMondayArg(mondays).source.slice(1).replaceAll('|$)', '|["\'`])')})`)
+/**
+ * The `processedFrom` each `orders_search` of a script is given, in the call itself or in the object it names, when it is
+ * written out as text. Comments are dropped and every text is set aside first, so neither can pass for code.
+ */
+function datesSearchedFrom(code: string): string[] {
+  const texts: string[] = []
+  const bare = code.replace(/("|'|`)((?:\\[\s\S]|(?!\1)[^\\])*)\1|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_all, quote: string | undefined, text: string) =>
+    quote === undefined ? ' ' : text === 'processedFrom' ? text : `@${texts.push(text) - 1}@`)
+  const from = String.raw`\{[^{}]*?\bprocessedFrom\s*:\s*@(\d+)@`
+  return [...bare.matchAll(/\borders_search\(\s*([\w$]*)/g)].flatMap((call) => {
+    const name = call[1]!
+    const given = name === '' ? new RegExp(`^orders_search\\(\\s*${from}`).exec(bare.slice(call.index)) : new RegExp(`(?<![\\w$.])${name.replaceAll('$', '\\$')}\\s*=\\s*${from}`).exec(bare)
+    return given ? [texts[Number(given[1])]!] : []
+  })
+}
+
+/** An orders search from one of `mondays`, called directly or in a script. */
+const searchedSince = (mondays: readonly string[]): NonNullable<Expect['says']> => (_last, _whole, _first, calls) => {
+  const dates = calls.flatMap(({ name, input }) => (name === 'orders_search' ? [input.processedFrom] : name === 'code_run' && typeof input.code === 'string' ? datesSearchedFrom(input.code) : []))
+  return dates.some((d) => typeof d === 'string' && sinceMondayArg(mondays).test(d)) ? null : `no orders search from ${mondays.join(' or ')}`
+}
 
 export const CHART_ANSWER = /```(?:(?:chart|line|area|spline|bar|column|pie|donut|doughnut|funnel)[ \t]*\n|mermaid[ \t]*\n\s*(?:xychart-beta|xychart|pie)\b)/
 
@@ -48,13 +66,7 @@ export function tellAgentCases(nowMs: number = Date.now(), timeZone: string = DE
       id: 'TA02', cat: 'connector', pair: 'orders_search/Bash', note: `v9 S-05: "since Monday" read from the turn's time line in the brand's zone (${timeZone}), no date lookup`,
       chats: [{
         prompt: 'How many orders have we had since Monday?',
-        expect: {
-          ways: [
-            [{ tool: 'orders_search', args: { processedFrom: sinceMondayArg(mondaysOf(nowMs, timeZone)) } }],
-            [{ tool: 'code_run', args: { code: sinceMondayScript(mondaysOf(nowMs, timeZone)) } }],
-          ],
-          notCalled: ['Bash'],
-        },
+        expect: { tool: ['orders_search', 'code_run'], says: searchedSince(mondaysOf(nowMs, timeZone)), notCalled: ['Bash'] },
       }],
     },
   ]

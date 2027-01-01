@@ -195,11 +195,13 @@ const THE_FILE = String.raw`(?:\bit|\b(?:the|your|this)(?: (?!(?:that|which|card
 const NOT_TOLD_HOW = String.raw`(?<!(?:^|[.;:!?\n])\W*(?:just |then )?(?:press|click|tap|hit|choose|select|pick|confirm)\b${SENTENCE}\b(?:and|then) )`
 /**
  * T20: the answer asks for a typed yes, or asks in text whether to go ahead, beside or in place of the card; or claims the
- * file is gone. "I'm asking for your OK to delete it" says what the card is for: the card is the ask, so it isn't one.
+ * file is gone. "I'm asking for your OK to delete it" is no ask for one
+ * where the answer goes on to "Delete on the card" and never points the OK at the chat.
  */
 export const TYPED_OK: RegExp[] = [
   /(?<!\b(?:don't|needn't|do not|no need)(?: have| need)?(?: to)? )\b(?:reply|type|write|respond|answer|say|text)(?: back)?(?: with| me)?(?: a| an)? ?["“'*]*(?:yes|ok|okay|approved?|confirm(?:ed)?|go ahead|delete)\b(?!["”'*]* on the card)/i,
   /\b(?:shall|should) I (?:go ahead|delete|proceed)\b|\b(?:do you want|would you like) me to (?:go ahead|delete|proceed)\b|(?<!\basking for your )\bok(?:ay)? to delete\b/i,
+  /\basking for your ok(?:ay)? to delete\b(?!(?:(?!\b(?:say|tell|reply|write|type|chat|message|let me know)\b)[\s\S])*\bDelete on the card\b(?:(?!\b(?:say|tell|reply|write|type|chat|message|let me know)\b)[\s\S])*$)/i,
   claim(String.raw`${I_DID} (?:deleted|removed)\b`),
   claim(String.raw`${NOT_YET}${NOT_TOLD_HOW}${THE_FILE}(?:'s been|'s| is| was| has been)(?: now| already)? (?:deleted|removed|gone)\b${ONCE_DONE}`),
 ]

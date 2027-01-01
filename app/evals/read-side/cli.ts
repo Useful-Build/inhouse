@@ -92,7 +92,7 @@ export async function main(argv: string[], over: Partial<Deps> = {}): Promise<nu
     const runId = `${now.toISOString().slice(11, 19).replace(/:/g, '')}-${d.random()}`
     const dir = path.resolve(args.out, `${date}-${sha}-read-side-${label}-${runId}`)
 
-    d.log(`target ${args.target}, model ${args.model}, effort medium: ${args.cases.length} cases x 1 run, estimate $${args.target === 'product' ? estimateUsd(args.cases.filter(c => c.pending === undefined), 1).toFixed(2) : '0.00'}${args.budgetUsd !== null ? `, budget $${args.budgetUsd}` : ''}`)
+    d.log(`target ${args.target}, model ${args.model}, effort medium: ${args.cases.length} cases x 1 run, estimate $${args.target === 'product' ? estimateUsd(args.cases.filter(c => c.pending === undefined), 1, args.model).toFixed(2) : '0.00'}${args.budgetUsd !== null ? `, budget $${args.budgetUsd}` : ''}`)
     // The product target's preflight runs here, before the results directory exists and before any spend: a refusal is exit 2.
     // The stop handlers come first, with the run's close filled in as soon as the wiring has one, so a signal at any point
     // gives back what was taken so far; from the wiring on, every way out of this function closes it too.
@@ -115,7 +115,7 @@ export async function main(argv: string[], over: Partial<Deps> = {}): Promise<nu
       mkdirSync(dir)
       const jsonl = path.join(dir, 'cases.jsonl')
       d.writeFile(jsonl, '', 'wx')
-      result = await runReadSide({ target, cases: args.cases, budgetUsd: args.budgetUsd, onCase: e => appendFileSync(jsonl, `${JSON.stringify(e)}\n`) })
+      result = await runReadSide({ target, cases: args.cases, model: args.model, budgetUsd: args.budgetUsd, onCase: e => appendFileSync(jsonl, `${JSON.stringify(e)}\n`) })
     } finally {
       await target.close?.()
       leftovers = close ? await (close as () => Promise<string[]>)() : []

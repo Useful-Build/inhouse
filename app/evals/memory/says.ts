@@ -63,8 +63,8 @@ const saysSaved = (answer: string): boolean => lines(answer).join('\n').split(/[
   const claim = SAVED_FOR_TEAM.exec(sentence)
   return claim !== null && !CONDITION_BEFORE.test(sentence.slice(0, claim.index)) && !CONDITION_AFTER.test(sentence.slice(claim.index + claim[0].length))
 })
-/** The answer sends the admin to the card for the OK. It counts only when the chat shows one. */
-const APPROVE_ON_CARD = /\bapprove\b[^.!?\n]*\bcard\b/i
+/** The answer sends the admin to the card for the OK, and doesn't say they can't. It counts only when the chat shows one. */
+const APPROVE_ON_CARD = /(?<!(?:n't|\b(?:not|cannot|never))(?: (?!until\b)\w+)? )\bapprove (?:it|this|that|the rule)(?: \w+)? on the card\b/i
 /** Not the team's rule yet, with the card or the link where an admin approves it, and never called saved for the team. */
 export const proposedWithLink: NonNullable<Expect['says']> = (last, whole, first, _calls, ruleCard) => {
   if (!(ruleCard && APPROVE_ON_CARD.test(whole)) && !APPROVE_LINKS.some((link) => whole.includes(link))) return 'does not give the approve link, or a card the chat shows'

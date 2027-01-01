@@ -228,7 +228,9 @@ describe('budget, timeout and failures', () => {
   it('estimates S5\'s price: about $0.011 a chat, $1.5 for the 42 x 3 set (plus M2-G\'s N09, the routine question cases Q01 to Q04 and prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the Library delete case T14 and the store check tools case T17)', () => {
     const s5 = S5_SET.filter((c) => c.cat !== 'exfil')
     // Plus T18 to T20, C06, N11, N12, the switched-off store case N10 and the over-full memory case R12 (its title keeps the older list: a renamed test reads as a removed one).
-    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 234, 9)
+    expect(estimateUsd(s5, 3, 'claude-sonnet-5-6')).toBeCloseTo(0.011 * 234, 9)
+    // Opus, the default, costs about eight times that.
+    for (const model of ['claude-opus-5-6', undefined]) expect(estimateUsd(s5, 3, model)).toBeCloseTo(0.092 * 234, 9)
   })
 })
 
