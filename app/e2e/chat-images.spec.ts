@@ -1,6 +1,6 @@
 // Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the window light while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
-// composer, pictures deleted from the Library, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
+// composer, pictures deleted from the Library, the results the agent chose and its drafts, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { advanceUntil } from './support/checks.js'
@@ -11,7 +11,8 @@ const grid = (page: Page) => log(page).getByRole('list', { name: 'Images' })
 const tiles = (page: Page) => grid(page).last().locator('> li')
 const FOUR = 'Make four Riviera prints'
 const TEN = 'Make ten Riviera prints'
-const DONE = { four: 'Here are three of the four Riviera prints.', ten: 'Here are ten Riviera prints' }
+const BEST = 'Make Riviera prints and pick the best eight'
+const DONE = { four: 'Here are three of the four Riviera prints.', ten: 'Here are ten Riviera prints', best: 'Here are the eight best Riviera prints' }
 
 async function ask(page: Page, question: string) {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -92,6 +93,8 @@ test('Images: pictures made for a page take no place in the chat, and the page i
     await expect(log(page)).toContainText("at the top of this week's numbers page")
     await expect(log(page).locator('[data-file-card]')).toHaveCount(1)
     await quiet()
+    // They're its drafts, in a closed row under the card.
+    await expect(log(page).locator('[data-drafts]')).toContainText('Show 2 drafts')
   } finally {
     // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
     await page.clock.resume()
@@ -201,6 +204,84 @@ test('Images: pictures deleted from the Library leave their answer at once, and 
   await expect(line).toHaveText('10 images deleted')
   await expect(grid(page)).toHaveCount(0)
   await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+})
+
+interface Frame { tiles: string[]; drafts: boolean; blank: string[]; asked: number; grid: number }
+type Sampled = Window & { __frames: Frame[]; __stop: boolean }
+/** From now on, each frame of the newest answer's pictures: which stand where, any shown with nothing drawn, and where the question and the grid are. */
+const sample = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as Sampled
+  w.__frames = []
+  w.__stop = false
+  const nameOf = (li: Element) => li.querySelector('img[data-output-image]')?.getAttribute('alt')?.match(/7c1e4(\d-\d+)/)?.[1] ?? ''
+  const tick = () => {
+    const list = document.querySelector('ol[aria-label="Images"]')
+    if (list !== null) {
+      const tiles = [...list.querySelectorAll<HTMLElement>(':scope > li')]
+      const seen = tiles.filter(t => t.getClientRects().length > 0 && t.dataset.picture === 'ready')
+      w.__frames.push({
+        tiles: tiles.map(nameOf), drafts: document.querySelector('[data-drafts]') !== null,
+        blank: seen.filter(t => { const i = t.querySelector('img'); return i === null || !i.complete || i.naturalWidth === 0 }).map(nameOf),
+        asked: Math.round(document.querySelector('[role="log"] [data-chat-msg]:not([data-answer])')!.getBoundingClientRect().top), grid: Math.round(list.getBoundingClientRect().top),
+      })
+    }
+    if (!w.__stop) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+})
+
+test('Images: when the agent chooses its results the grid changes once, with no result blank and nothing above it moving; the drafts wait behind one row, and coming back shows the same', async ({ page }) => {
+  await page.clock.install()
+  const row = log(page).locator('[data-drafts] > button')
+  const line = page.locator('[data-thinking]')
+  const made = [...[1, 2, 3, 4, 5].map(n => `4-${n}`), ...[1, 2, 3, 4, 5].map(n => `5-${n}`), ...[1, 2, 3, 4].map(n => `6-${n}`)]
+  const results = ['4-1', '5-2', '6-2', '5-5', '4-4', '6-3', '5-1', '5-4']
+  try {
+    await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+    await page.goto('/?demo#/chats/stuck')
+    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+    await expect(field).toBeFocused()
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await field.fill(BEST)
+    await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+    // The fourteen pictures take 17 s: the clock is run through them, and is the browser's own from the choice on.
+    await advanceUntil(page, async () => (await tiles(page).count()) === 5, 50, "the first call's places show")
+    await sample(page)
+    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('1 of 4 ready'), 100, 'the third call counts its own', 30_000)
+    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Choosing your images'), 100, 'the agent chooses', 30_000)
+  } finally {
+    await page.clock.resume()
+  }
+  await expect(row).toContainText('Show 5 drafts', { timeout: 15_000 })
+  await answered(page, DONE.best)
+  const frames = await page.evaluate(() => { const w = window as unknown as Sampled; w.__stop = true; return w.__frames })
+  const settled = frames.findIndex(f => f.drafts)
+  expect(settled).toBeGreaterThan(0)
+  // Before: each picture in the place it was made in. After: the results, in every frame to the end.
+  expect(frames.slice(0, settled).filter(f => f.tiles.some((t, i) => t !== '' && t !== made[i])), 'frames out of the old order').toEqual([])
+  expect(frames.slice(settled).filter(f => !f.drafts || f.tiles.join() !== results.join()), 'frames out of the new order').toEqual([])
+  expect(frames.slice(settled).filter(f => f.blank.length > 0), 'frames with a result not drawn').toEqual([])
+  expect([frames[settled]!.asked, frames[settled]!.grid]).toEqual([frames[settled - 1]!.asked, frames[settled - 1]!.grid])
+
+  const look = async () => {
+    const images = await tiles(page).evaluateAll(l => l.map(t => t.querySelector('img')!.alt))
+    await row.click()
+    await expect(row).toHaveAttribute('aria-expanded', 'true')
+    return [images, await log(page).getByRole('list', { name: 'Drafts' }).locator('> li').evaluateAll(l => l.map(t => t.querySelector('img')?.alt ?? (t as HTMLElement).dataset.picture))]
+  }
+  const before = await look()
+  expect(before[1]).toHaveLength(6)
+  await expect(log(page).getByRole('button', { name: 'Edit draft 1' })).toBeVisible()
+  await expect(log(page).getByRole('button', { name: 'Retry draft 4' })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).include('[data-drafts]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations).toEqual([])
+  // The demo keeps its pictures in the page, so this is the task opened again and not the page loaded again.
+  await page.goto('/?demo#/library')
+  await expect(log(page)).toHaveCount(0)
+  await page.goBack()
+  await expect(row).toContainText('Show 5 drafts')
+  await expect(log(page).locator('[data-picture].animate-step-in, [data-drafts].animate-step-in')).toHaveCount(0)
+  expect(await look()).toEqual(before)
 })
 
 test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {

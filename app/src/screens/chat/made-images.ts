@@ -44,7 +44,7 @@ const ownShape = (f: { image: { width?: number; height?: number } }, or: { key: 
  * One turn's image calls the chat draws nothing of: those whose pictures the agent made as material for a file of the same
  * answer (`forFile`: a page, a PDF, a deck). They hold no place and aren't drawn while a file of the turn may still come
  * (`open`), and for good once it has saved a file that isn't a made picture: that file is the result, and its pictures
- * stay in the Library. A turn that ends with no such file draws them after all, so nothing that was made is hidden.
+ * are its drafts at most (view.ts `drawnOf`). A turn that ends with no such file draws them after all, so nothing that was made is hidden.
  */
 export function quietCalls(files: readonly TurnFile[], calls: readonly AnswerCall[], open: boolean): string[] {
   const filed = files.some(f => f.image === undefined)

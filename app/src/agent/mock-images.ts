@@ -26,7 +26,7 @@ export function imagesSaid(frames: readonly RunFrame[] | undefined, turnId: stri
   return calls.size === 0 ? {} : { images: [...calls.values()] }
 }
 
-export async function playImages(turnId: string, images: DemoImages | undefined, h: { pause: (ms: number) => Promise<void>; over: () => boolean; emit: (e: ChatEvent) => void; saved: (change: (files: readonly TurnFile[]) => TurnFile[]) => void; step: (tool: string) => void }): Promise<void> {
+export async function playImages(turnId: string, images: DemoImages | undefined, h: { pause: (ms: number) => Promise<void>; over: () => boolean; emit: (e: ChatEvent) => void; saved: (change: (files: readonly TurnFile[]) => TurnFile[]) => void; step: (tool: string) => void; think: () => void }): Promise<void> {
   if (images === undefined || h.over()) return
   const files = rivieraFiles(images.call, images.make)
   const { call, width, height } = files[0]!.image
@@ -59,6 +59,7 @@ export async function playImages(turnId: string, images: DemoImages | undefined,
       return made.at(-1)!
     }))
     h.emit({ type: 'images.chosen', turnId, results: made.filter(f => f.pick! > 0).sort((a, b) => a.pick! - b.pick!), drafts: made.filter(f => f.pick === 0).map(f => f.fileId) })
+    h.think()
     await h.pause(CHOOSE_MS)
     if (h.over()) return
   }

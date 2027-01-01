@@ -315,7 +315,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'images.chosen': {
       const results = new Map(ev.results.map(f => [f.fileId, f]))
       const had = new Set(v.files.map(f => f.fileId))
-      // One that's in the Library's trash stays marked: the event doesn't say.
+      // One that's in the Library's trash stays marked: no event of a run says that.
       const files = v.files.map(f => (results.has(f.fileId) ? { ...f, ...results.get(f.fileId) } : ev.drafts.includes(f.fileId) ? { ...f, pick: 0 } : f))
       return { ...v, files: [...files, ...ev.results.filter(f => !had.has(f.fileId))] }
     }
