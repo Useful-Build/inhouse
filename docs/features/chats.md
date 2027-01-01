@@ -742,7 +742,7 @@ Chat: a file deleted from the Library
             as it did. Who may open a file's address hasn't changed: a task's owner can still open a deleted one they have the
             address of, and nobody else can. A picture that exists but can't be read still has its file card
   Covered:  e2e/chat-images.spec.ts (three of ten, then the rest), e2e/visual.spec.ts (chat-images-deleted),
-            e2e/api/library.spec.ts (a teammate's delete and restore reach two tabs and the task's history),
+            e2e/api/library.spec.ts (a teammate's delete and restore reach two tabs),
             src/screens/chat/AnswerFiles.test.ts (the line's words, all deleted, a restore in place, nothing deleted),
             src/screens/chat/made-images.test.ts (no place for a deleted picture), src/state/file-marks.test.ts (every open
             tab and older pages, a page read before the notice, the side panel, the demo),

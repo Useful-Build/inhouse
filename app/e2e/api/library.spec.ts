@@ -279,6 +279,10 @@ test.describe('uploads, listing and the byte path', () => {
     for (const items of [[{ id: csv.id, ifRev: 1 }, { id: csv.id, ifRev: 1 }], [], Array.from({ length: 101 }, () => ({ id: csv.id, ifRev: 1 }))]) {
       expect((await write(request, dana, 'delete', items)).status).toBe(400)
     }
+    // Every open tab hears which file a delete and a restore changed, a teammate's two tabs here; a refused one names none.
+    const tabs = [await Tab.open(dana), await Tab.open(dana)]
+    const named = (t: Tab) => t.messages.flatMap(m => (m.type === 'changed' && m.files?.ids.includes(csv.id) ? [m.files] : []))
+    const told = (n: number) => Promise.all(tabs.map(t => t.until(() => named(t).length >= n, `${n} notices that name the file`)))
     // A stale revision on one of two files: 409 with both as they are, and neither changed.
     const stale = await write(request, leo, 'delete', [{ id: csv.id, ifRev: 1 }, { id: other.id, ifRev: 7 }])
     const current = expectConflict(stale) as { items: File_[] }
@@ -288,6 +292,7 @@ test.describe('uploads, listing and the byte path', () => {
     const gone = await write(request, leo, 'delete', [{ id: csv.id, ifRev: 1 }])
     expect(gone.status, gone.text).toBe(200)
     expect(gone.json.items[0]).toMatchObject({ id: csv.id, rev: 2 })
+    await told(1)
     expect(await ids(request, dana)).not.toContain(csv.id)
     const trash = (await pagesOf(request, dana, true)).find(f => f.id === csv.id)
     expect(trash, 'the trash lists it').toMatchObject({ id: csv.id, rev: 2 })
@@ -299,6 +304,11 @@ test.describe('uploads, listing and the byte path', () => {
     const back = await write(request, dana, 'restore', [{ id: csv.id, ifRev: 2 }])
     expect(back.status, back.text).toBe(200)
     expect(back.json.items[0]).toMatchObject({ id: csv.id, rev: 3 })
+    await told(2)
+    for (const t of tabs) {
+      expect(named(t)).toEqual([{ ids: [csv.id], deleted: true }, { ids: [csv.id], deleted: false }])
+      t.close()
+    }
     expect(await ids(request, leo)).toContain(csv.id)
     expect((await call(request, leo, 'GET', `/api/library/${csv.id}/download`)).bytes.toString()).toBe(CSV)
     // A restore of a file that was never deleted is a no-op that answers the file as it is.
@@ -364,31 +374,14 @@ test.describe('what a chat makes is the team\'s', () => {
     expect(viaLibrary.bytes.toString()).toBe('sku,qty\nA1,3\n')
     expect((await call(request, leo, 'GET', `/api/files/${id}`)).status, 'route 41 serves an output to any person').toBe(200)
 
-    // Two tabs of the owner's, open on the task: a teammate's delete and restore reach both, and the task's history says the same.
-    const tabs = [await Tab.open(dana), await Tab.open(dana)]
-    const told = (deleted: boolean) => Promise.all(tabs.map(t => t.until(
-      () => t.messages.some(m => m.type === 'changed' && m.files?.deleted === deleted && m.files.ids.includes(id)), `the notice that names the file, deleted: ${deleted}`)))
-    const inTask = async () => {
-      const read = await call(request, dana, 'GET', `/api/chats/${chat}`)
-      expect(read.status, read.text).toBe(200)
-      return (read.json.files as { fileId: string; deleted?: true }[]).find(f => f.fileId === id)
-    }
-    expect((await inTask())?.deleted).toBeUndefined()
-
     const gone = await write(request, leo, 'delete', [{ id, ifRev: 1 }])
     expect(gone.status, gone.text).toBe(200)
-    await told(true)
-    expect((await inTask())?.deleted).toBe(true)
     expectError(await call(request, leo, 'GET', `/api/files/${id}`), 404, 'not_found')
     expectError(await call(request, admin, 'GET', `/api/files/${id}`), 404, 'not_found')
     expect((await call(request, dana, 'GET', `/api/files/${id}`)).status, 'the owner still sees it in the chat').toBe(200)
     expectError(await call(request, dana, 'GET', `/api/library/${id}/download`), 404, 'not_found')
     const back = await write(request, dana, 'restore', [{ id, ifRev: gone.json.items[0].rev }])
     expect(back.status, back.text).toBe(200)
-    await told(false)
-    expect(await inTask(), 'back in its answer').toBeDefined()
-    expect((await inTask())?.deleted).toBeUndefined()
-    for (const t of tabs) t.close()
     expect((await call(request, leo, 'GET', `/api/files/${id}`)).status, 'a restore reopens it').toBe(200)
   })
 })

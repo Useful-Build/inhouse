@@ -300,8 +300,7 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-images-ten.png`)
   })
 
-  // Three of ten prints deleted from the Library: what is left, and the line under it. The answer's own shot, so the
-  // delete's card and words under it never move it.
+  // Three of ten prints deleted from the Library: what is left, and the line under it.
   test(`${theme} · chat-images-deleted`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
     const field = await newChat(page, theme)
@@ -319,10 +318,12 @@ for (const theme of THEMES) {
     const answer = log.locator('[data-answer]').filter({ hasText: 'all bold cut paper with no text.' })
     await expect(answer.locator('[data-files-deleted]')).toHaveText('3 images deleted')
     await expect(answer.locator('[data-picture="ready"]')).toHaveCount(7)
-    await answer.locator('[data-files-deleted]').scrollIntoViewIfNeeded()
+    // The pointer leaves first: a toast under it never goes.
     await pointerAway(page)
+    await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 30_000 })
+    await answer.locator('[data-files-deleted]').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await atRest(page)
-    await expect(answer).toHaveScreenshot(`${theme}-chat-images-deleted.png`)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-deleted.png`)
   })
 }
 
