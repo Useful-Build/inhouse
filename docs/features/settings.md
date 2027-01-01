@@ -192,7 +192,8 @@ Settings: Task Models
             A saved effort outlives a change of model: a brand that saved High for Max runs Opus 5.6 at High. The model
             is a technical setting (`tm:<mode>:model`: `fable`, `opus`, `sonnet` or `haiku`; a mode's id only looks like
             a model, so `fable` is Max); a value with no priced model behind it counts as not set. The message box says
-            what each mode runs on. A new model or effort applies from the next message: a task already going (a
+            what each mode runs on. The cost words under a name ("Highest cost", "Lower cost", "Lowest cost") show only while
+            the mode runs the model it ships on. A new model or effort applies from the next message: a task already going (a
             question's or an approval's answer, a check-back, a background job's next step) finishes on the model and
             effort it started with, at that model's price and ceiling. An Opus or Fable turn's `researcher`
             helper still runs on Sonnet 5.6 and background calls on Haiku 5.5, whatever Fast and Instant run on; switching
@@ -210,8 +211,7 @@ Settings: Task Models
             server/model/catalog.test.ts, server/api/models.test.ts, server/api/resolve-turn.test.ts,
             server/do/brand-agent/asks-model.test.ts, server/do/brand-agent/{p6-seams,check-back,model-check}.test.ts,
             server/do/brand-agent/jobs/engine.test.ts, src/state/derive.modes.test.ts
-  Gaps:     the lines under the names ("Highest cost", "Lowest cost") describe the modes as they ship: they don't follow
-            a model an Admin picks
+  Gaps:     none known
 
 Settings: Members
   Path:     Settings -> Members

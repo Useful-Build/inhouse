@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { resolveModel } from '../../../server/model/catalog'
 import { MODEL_CATALOG, listedModels } from './models'
+import { modeSub } from '../../../shared/modes'
 
 describe('the catalogue the Models page lists', () => {
   test('matches the server\'s catalogue: ids, labels, names, lines and default efforts, strongest first', () => {
@@ -10,7 +11,7 @@ describe('the catalogue the Models page lists', () => {
     for (const m of MODEL_CATALOG) {
       const r = resolveModel(m.id, {})
       if ('refused' in r) throw new Error(m.id)
-      expect(m).toEqual({ id: r.mode.id, label: r.mode.label, model: r.model.name, sub: r.mode.sub, effort: r.effort })
+      expect(m).toEqual({ id: r.mode.id, label: r.mode.label, model: r.model.name, sub: modeSub(r.mode, r.model.id), effort: r.effort })
     }
   })
 })

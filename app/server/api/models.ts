@@ -7,7 +7,7 @@ import type { ModelMode } from '../../shared/contract/model.ts'
 import { storesOf } from '../db/handler-kit.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { apiError, apiJson } from '../http.ts'
-import { MODES } from '../../shared/modes.ts'
+import { MODES, modeSub } from '../../shared/modes.ts'
 import { resolveModel } from '../model/catalog.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import type { Handler } from '../routes.ts'
@@ -27,7 +27,7 @@ export const listModels: Handler = async c => {
   for (const m of MODES) {
     const r = resolveModel(m.id, view)
     if ('refused' in r) continue
-    modes.push(ModelModeSchema.parse({ id: m.id, label: m.label, model: r.model.name, sub: m.sub, effort: r.effort }))
+    modes.push(ModelModeSchema.parse({ id: m.id, label: m.label, model: r.model.name, sub: modeSub(m, r.model.id), effort: r.effort }))
   }
   const fallback = modes[0]?.id ?? null
   return apiJson({ default: modes.some(m => m.id === DEFAULT_MODEL_ID) ? DEFAULT_MODEL_ID : fallback, modes })

@@ -5,7 +5,7 @@ import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, 
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
-import { MODEL_FACTS } from '../../shared/modes'
+import { MODEL_FACTS, MODES, modeSub } from '../../shared/modes'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -864,9 +864,11 @@ export const runsOn = (m: { model: string; effort: Effort }) => `${m.model} · $
 export const thinkingModes = (data: AgentData, saved: Record<string, string>): ThinkingMode[] =>
   data.models.map(m => {
     const model = MODEL_KEYS.find(k => k === saved[modeModelKey(m.id)])
+    const mode = MODES.find(x => x.id === m.id)
     return {
       ...m,
       model: model ? MODEL_FACTS[model].name : m.model,
+      sub: model && mode ? modeSub(mode, model) : m.sub,
       effort: EFFORTS.find(([, label]) => label === saved[modeEffortKey(m.id)])?.[0] ?? m.effort,
       on: saved[modeOnKey(m.id)] !== 'off',
     }

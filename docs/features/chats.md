@@ -2383,7 +2383,8 @@ Chat: a job a connected tool started comes back on its own (check-back)
             tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
             passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a
             removed member, or beside a long job that has taken the chat over. The turn runs as the chat's owner on
-            the setting turn's model (the brand's default if that model is off), with the connections they switched off
+            the setting turn's model and thinking level, even if an Admin has changed that mode since (the brand's default
+            if that mode has been switched off), with the connections they switched off
             still off, and is never "the person asking" (it can't switch a routine on, and no connect card comes from
             it). A check-back turn that hits a limit fails and says so; it doesn't become a long job. The turn's text is
             an automatic note from Inhouse (`server/prompt/check-back.ts`): which check-back of 3 it is, to read the

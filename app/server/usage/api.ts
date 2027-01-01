@@ -26,9 +26,10 @@ const runs = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
 const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
-// A model's row never names a mode: two modes may run one model, and an Admin may change which.
+// A model's row never names a mode: two modes may run one model, and an Admin may change which. One only routines ran on
+// has spend and no question, so it gives no count.
 const modelRow = (r: UsageGroupRow): UsageRow => ({
-  name: modelName(r.key) ?? imageModelName(r.key) ?? r.key, sub: questions(r.questions), spent: money(r.micro), conversations: r.conversations,
+  name: modelName(r.key) ?? imageModelName(r.key) ?? r.key, sub: r.questions === 0 ? '' : questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 
 /** The view as the shared contract's `UsageData`. */

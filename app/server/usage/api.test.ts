@@ -165,10 +165,10 @@ describe('route 42', () => {
       { name: 'Stock sweep', sub: '1 run', spent: usd(40), conversations: 1 },
     ])
     expect(u.breakdown.job.map(r => r.conversations).reduce((a, b) => a + b, 0)).toBe(u.jobsRun)
-    // The model rows keep every turn's spend and count every chat they worked in.
+    // The model rows keep every turn's spend and count every chat they worked in. Only routines ran on Haiku: no count of questions.
     expect(u.breakdown.model).toEqual([
       { name: 'Sonnet 5.6', sub: '1 question', spent: usd(160), conversations: 3 },
-      { name: 'Haiku 5.5', sub: '0 questions', spent: usd(40), conversations: 1 },
+      { name: 'Haiku 5.5', sub: '', spent: usd(40), conversations: 1 },
     ])
     expect(sum(u.breakdown.person) + sum(u.breakdown.job)).toBe(u.total.minor)
     expect(sum(u.breakdown.model)).toBe(u.total.minor)

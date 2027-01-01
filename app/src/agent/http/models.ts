@@ -4,10 +4,10 @@
 // Plain code, no zod (the entry's size budget, schemas.ts).
 import type { ModelMode } from '../types'
 import type { Transport } from './transport'
-import { MODEL_FACTS, MODES } from '../../../shared/modes'
+import { MODEL_FACTS, MODES, modeSub } from '../../../shared/modes'
 
 /** Strongest first: each mode as it ships. */
-export const MODEL_CATALOG: readonly ModelMode[] = MODES.map(m => ({ id: m.id, label: m.label, model: MODEL_FACTS[m.model].name, sub: m.sub, effort: m.effort }))
+export const MODEL_CATALOG: readonly ModelMode[] = MODES.map(m => ({ id: m.id, label: m.label, model: MODEL_FACTS[m.model].name, sub: modeSub(m, m.model), effort: m.effort }))
 
 /** What route 38 says: the modes on now (with the model and the effort Settings gives each), and the default when one is on. */
 export interface ServedModels { default: string | null; modes: ModelMode[] }

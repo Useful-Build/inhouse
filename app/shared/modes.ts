@@ -17,6 +17,8 @@ export interface Mode {
   id: string
   label: string
   sub: string
+  /** What the model it ships on costs beside the others: true of that model only (`modeSub`). */
+  cost?: string
   model: ModelKey
   effort: Effort
 }
@@ -26,8 +28,11 @@ export interface Mode {
  * keys, stored turns and saved choices hold it. So the mode `fable` is Max, and runs Opus.
  */
 export const MODES: readonly Mode[] = [
-  { id: 'fable', label: 'Max', sub: 'Complex problems and long jobs · Highest cost', model: 'opus', effort: 'xhigh' },
+  { id: 'fable', label: 'Max', sub: 'Complex problems and long jobs', cost: 'Highest cost', model: 'opus', effort: 'xhigh' },
   { id: 'opus', label: 'Smart', sub: 'Best for everyday work', model: 'opus', effort: 'medium' },
-  { id: 'sonnet', label: 'Fast', sub: 'Quick, reliable answers · Lower cost', model: 'sonnet', effort: 'medium' },
-  { id: 'haiku', label: 'Instant', sub: 'Simple lookups and sorting · Lowest cost', model: 'haiku', effort: 'low' },
+  { id: 'sonnet', label: 'Fast', sub: 'Quick, reliable answers', cost: 'Lower cost', model: 'sonnet', effort: 'medium' },
+  { id: 'haiku', label: 'Instant', sub: 'Simple lookups and sorting', cost: 'Lowest cost', model: 'haiku', effort: 'low' },
 ]
+
+/** The line under a mode's name while it runs on `model`. */
+export const modeSub = (m: Mode, model: ModelKey): string => (m.cost && model === m.model ? `${m.sub} · ${m.cost}` : m.sub)
