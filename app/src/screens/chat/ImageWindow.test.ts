@@ -2,7 +2,8 @@
 // The media viewer's toolbar (ImageWindow.tsx), with the real lightbox library. Ways it could break, written first:
 //  - a button goes back to the library's bare glyph, or loses its name;
 //  - the ground the stylesheet gives the counter and the buttons no longer reaches one of them;
-//  - Zoom out looks and acts as if it had somewhere to go on a picture that isn't zoomed.
+//  - Zoom out looks and acts as if it had somewhere to go on a picture that isn't zoomed;
+//  - a picture that arrives earlier in the list puts another one on screen, under Download and "Use as reference".
 // @ts-expect-error node types are not in the app tsconfig; this test only reads the app's stylesheet.
 import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
@@ -39,4 +40,27 @@ test("the counter and every button sit on a ground of their own, with the app's 
   expect([counter, button('Download one.png'), button('Close'), button('Next')].map(ground)).toEqual(Array(4).fill('popover'))
   expect(button('Zoom out').disabled).toBe(true)
   expect(ground(button('Zoom out'))).toBe('fill')
+})
+
+test('a picture that arrives earlier leaves the open one open, with Download and "Use as reference" still on it, and one that goes closes the viewer', async () => {
+  const done: string[] = []
+  const [one, two, three] = ['one', 'two', 'three'].map((n): LargeMedia => ({ kind: 'image', name: `${n}.png`, src: `/${n}.png`, download: () => { done.push(`download ${n}`) }, edit: () => { done.push(`edit ${n}`) } }))
+  const onClose = vi.fn()
+  const show = (list: LargeMedia[], index: number) => act(async () => { root.render(createElement(TooltipProvider, null, createElement(ImageWindow, { items: list, index, onClose }))) })
+  const open = () => [document.querySelector('[role="dialog"]')!.getAttribute('aria-label'), document.querySelector('.media-viewer .yarl__slide_current img')!.getAttribute('src')]
+  const press = (find: (b: HTMLButtonElement) => boolean) => act(async () => { [...document.querySelectorAll('button')].find(find)!.click() })
+
+  await show([two!, three!], 0)
+  await show([one!, two!, three!], 1)
+  expect(open()).toEqual(['Image: two.png', '/two.png'])
+  await press(b => b.getAttribute('aria-label') === 'Download two.png')
+  await press(b => b.textContent === 'Use as reference')
+  expect(done).toEqual(['download two', 'edit two'])
+
+  onClose.mockClear()
+  await press(b => b.getAttribute('aria-label') === 'Next')
+  expect(open()).toEqual(['Image: three.png', '/three.png'])
+  expect(onClose).not.toHaveBeenCalled()
+  await show([one!, two!], 1)
+  expect(onClose).toHaveBeenCalled()
 })

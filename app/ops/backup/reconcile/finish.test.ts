@@ -38,6 +38,7 @@ import { brandAgentRunner, checkBeforeSwitch, confirmRestore, reconcile } from '
 import { restoreKey } from '../../../server/db/r2-keys.ts'
 import { FtsRecordSchema } from '../fts/rebuild.ts'
 import { readRecord } from './record.ts'
+import { migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -123,7 +124,7 @@ beforeAll(async () => {
 })
 
 // The real FTS rebuild (C1's rebuildAfterRestore, the default): no stand-in in the core proof.
-const deps = () => ({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 60), registry: replayRegistry, runners: { BrandAgent: brandAgentRunner(rpc()) } })
+const deps = () => ({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, at: at(B + 60), registry: replayRegistry, runners: { BrandAgent: brandAgentRunner(rpc()) } })
 const confirm = (nowMs: number, actorId: string, approvedBy: string, bucket: R2Bucket = e.FILES) =>
   confirmRestore({ bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(nowMs, actorId), approvedBy })
 

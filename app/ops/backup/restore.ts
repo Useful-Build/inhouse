@@ -1,8 +1,9 @@
 // The restore from an R2 backup (P8 G1; plan "Design notes", a restore step by step, steps 1 and 2). In order:
 //  1. snapshot the live audit log and list the deletion log to `restore/<restoreId>/snapshot/`, before anything is
 //     written anywhere (a readable `live` whose snapshot fails stops the restore);
-//  2. check the backup (manifest, format, the same set of applied migrations as the target, the same schema,
-//     columns, every part's rows and sha256);
+//  2. check the backup (manifest, format, the same set of applied migrations as the target, the same schema, tables
+//     and columns, every part's rows and sha256). The backup's own manifest says which tables to import, never this
+//     release's registry: the backup may be from an earlier release, and the target is at that release's migrations;
 //  3. check the target is a freshly migrated database (only rows identical to the backup's, the service rows, or a
 //     named migration-seeded row, which the write overwrites with the backup's values);
 //  4. write each part as one statement, members before the audit log;
@@ -10,23 +11,23 @@
 //  6. write the restore record, whatever the outcome.
 // The target is never the live database: the audit log's triggers refuse every DELETE, so it can't be cleared, and
 // pointing the deployment at the restored database is the runbook's step. The restore writes no audit line: the
-// record is its record. Success here is `restored_unreconciled`, never done: P8a R's reconcile
-// (ops/backup/reconcile/) appends the audit lines back (step 3), holds the outbox (step 4), replays the
+// record is its record. Success here is `restored_unreconciled`, never done: the target is migrated to this release,
+// then P8a R's reconcile (ops/backup/reconcile/) appends the audit lines back (step 3), holds the outbox (step 4), replays the
 // deletion log (step 5), and only an admin's audited confirm makes it `restored`.
 import { backupManifestKey, backupPartKey, restoreKey } from '../../server/db/r2-keys.ts'
 import type { At } from '../../server/db/members.ts'
 import { tables as realRegistry } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
 import { timeId } from './backup.ts'
-import { BackupError, RestoreRefusal } from './errors.ts'
-import { migrationMismatch, migrationSet } from './migrations.ts'
+import { RestoreRefusal } from './errors.ts'
+import { appliedMigrations, byName, migrationMismatch } from './migrations.ts'
 import { TableWriter, appendRows, encodeRow, insertPartSql, isRowLine, keyRows, linesAsArray, newDigest, maxIdSelect, partLines, sha256, snapshotSelect, tableColumns, toHex } from './format.ts'
 import { BackupManifestSchema, DeletionLogListSchema, RestoreRecordSchema, SnapshotManifestSchema } from './manifest.ts'
 import type { BackupManifest, RestoreRecord, TableManifest } from './manifest.ts'
 import { SCHEMA_SELECT, schemaFingerprint, schemaMismatch } from './schema.ts'
 import type { SchemaRow } from './schema.ts'
-import { canonicalTables, ident } from './tables.ts'
-import type { DerivedTable, TableRule } from './tables.ts'
+import { TABLE_RULES, ident, ownTables } from './tables.ts'
+import type { TableRule } from './tables.ts'
 
 export interface RestoreDeps {
   bucket: R2Bucket
@@ -231,11 +232,13 @@ async function checkParts(bucket: R2Bucket, manifest: BackupManifest, existing: 
   return { skip, overwrite }
 }
 
-/** The target's applied migrations against the backup's, null when they're the same set (apply order aside). */
-async function migrationRefusal(target: D1Database, manifest: BackupManifest): Promise<string | null> {
-  const has = await target.prepare("SELECT 1 AS one FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'").first<{ one: number }>()
-  const names = has ? (await target.prepare('SELECT name FROM d1_migrations').all<{ name: string }>()).results.map(r => r.name) : []
-  return migrationMismatch(manifest.migrations, migrationSet(names))
+/**
+ * How to read a table back: its key and mode as the backup read it. This release's rule only adds how many rows a page
+ * takes and which of the backup's columns hold an R2 key; a table dropped since has neither.
+ */
+function ruleOf(t: TableManifest): TableRule {
+  const now = TABLE_RULES.find(r => r.name === t.name)
+  return { name: t.name, orderBy: t.orderBy, mode: t.mode, pageRows: now?.pageRows, r2KeyColumns: now?.r2KeyColumns?.filter(c => t.columns.includes(c)) }
 }
 
 /** Reads one table back with the backup's own reader and format: its row count and sha256. */
@@ -281,32 +284,25 @@ export async function restore(deps: RestoreDeps): Promise<RestoreRecord> {
     // 2. The backup, checked before any write.
     manifest = await loadManifest(bucket, backupId)
     if (manifest.format !== 1) throw new RestoreRefusal('format_unsupported', String(manifest.format))
-    const migrations = await migrationRefusal(target, manifest)
+    const migrations = migrationMismatch(manifest.migrations, await appliedMigrations(target))
     if (migrations !== null) throw new RestoreRefusal('migration_mismatch', migrations)
     if (manifest.schema !== undefined) {
       const schema = schemaMismatch(manifest.schema, await schemaFingerprint(target, (await target.prepare(SCHEMA_SELECT).all<SchemaRow>()).results))
       if (schema !== null) throw new RestoreRefusal('schema_mismatch', schema)
     }
-    let rules: TableRule[]
-    let derived: DerivedTable[]
-    try { ({ rules, derived } = await canonicalTables(target, registry)) } catch (err) {
-      if (err instanceof BackupError) throw new RestoreRefusal('target_schema', err.message)
-      throw err
+    // The target's tables, each in the backup: one the manifest leaves out would be lost without a word.
+    const own = await ownTables(target)
+    const names = manifest.tables.map(t => t.name)
+    if (JSON.stringify([...names].sort(byName)) !== JSON.stringify(own.canonical)) {
+      throw new RestoreRefusal('tables_mismatch', `backup [${names.join(', ')}], target [${own.canonical.join(', ')}]`)
     }
-    const byName = new Map(manifest.tables.map(t => [t.name, t]))
-    if (byName.size !== manifest.tables.length || byName.size !== rules.length || rules.some(r => !byName.has(r.name))) {
-      throw new RestoreRefusal('tables_mismatch', `backup [${[...byName.keys()].join(', ')}], canonical [${rules.map(r => r.name).join(', ')}]`)
+    const derived = manifest.derived.map(d => d.name).sort(byName)
+    if (JSON.stringify(derived) !== JSON.stringify(own.derived)) {
+      throw new RestoreRefusal('tables_mismatch', `derived: backup [${derived.join(', ')}], target [${own.derived.join(', ')}]`)
     }
-    const byDerivedName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    if (JSON.stringify([...manifest.derived].sort(byDerivedName)) !== JSON.stringify(derived)) {
-      throw new RestoreRefusal('tables_mismatch', `derived: backup [${manifest.derived.map(d => d.name).join(', ')}], target [${derived.map(d => d.name).join(', ')}]`)
-    }
-    for (const r of rules) {
-      const t = byName.get(r.name) as TableManifest
-      // A backup from before a table moved to pages read it whole: the same rows in the same key order.
-      const mode = t.mode === 'snapshot' && r.mode === 'paged' ? r.mode : t.mode
-      if (mode !== r.mode || JSON.stringify(t.orderBy) !== JSON.stringify(r.orderBy)) throw new RestoreRefusal('tables_mismatch', `${r.name}: mode or key`)
-      if (JSON.stringify(await tableColumns(target, r.name)) !== JSON.stringify(t.columns)) throw new RestoreRefusal('columns_mismatch', r.name)
+    for (const t of manifest.tables) {
+      pkIndexes(t)
+      if (JSON.stringify(await tableColumns(target, t.name)) !== JSON.stringify(t.columns)) throw new RestoreRefusal('columns_mismatch', t.name)
     }
     // 3. The target: only rows the backup holds identically (migration 0005's service rows) are allowed, skipped below,
     // and the named seeded rows, overwritten below.
@@ -316,9 +312,8 @@ export async function restore(deps: RestoreDeps): Promise<RestoreRecord> {
     // 4. The write, one statement per part.
     await deps.testing?.beforeTargetWrite?.()
     const r2Keys = new Set<string>()
-    for (const r of rules) {
-      const t = byName.get(r.name) as TableManifest
-      const keyCols = (r.r2KeyColumns ?? []).map(c => t.columns.indexOf(c))
+    for (const t of manifest.tables) {
+      const keyCols = (ruleOf(t).r2KeyColumns ?? []).map(c => t.columns.indexOf(c))
       const sql = insertPartSql(t.name, t.columns)
       // A named seeded row goes first, so the backup's row is inserted in its place (its children come later in order).
       for (const pk of overwrite.get(t.name) ?? []) {
@@ -342,10 +337,9 @@ export async function restore(deps: RestoreDeps): Promise<RestoreRecord> {
     await deps.testing?.afterTargetWrite?.()
 
     // 5. The proof.
-    for (const r of rules) {
-      const t = byName.get(r.name) as TableManifest
-      const d = await digestTable(target, r, t.columns)
-      verified.set(r.name, d.rows === t.rows && d.sha256 === t.sha256)
+    for (const t of manifest.tables) {
+      const d = await digestTable(target, ruleOf(t), t.columns)
+      verified.set(t.name, d.rows === t.rows && d.sha256 === t.sha256)
     }
     // The R2 state the restored rows point into, after the proof (photos aren't backed up: a missing one is reported,
     // never nulled). One listing per prefix; a key column's value is missing when no listed object has it.

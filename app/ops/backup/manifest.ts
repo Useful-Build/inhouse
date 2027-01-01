@@ -173,7 +173,7 @@ export const RestoreRecordSchema = z.object({
   d1: z.object({
     restorePointMs: Count.nullable(),
     tables: z.array(z.object({ name: z.string(), rows: Count, sha256: Sha256, verified: z.boolean() })),
-    /** The backup's derived tables (FTS5 indexes): not restored from the backup; ops/backup/fts rebuilds them. */
+    /** The search indexes (FTS5), rebuilt rather than restored: the backup's after the import, this release's once reconciled. `rebuilt` from the confirm on. */
     derived: z.array(z.object({ name: z.string(), from: z.array(z.string()), state: z.enum(['rebuild_needed', 'rebuilt']) })),
     /** The tables the backup read after its point batch (`consistency: 'paged'`). */
     paged: z.array(z.string()).optional(),

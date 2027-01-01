@@ -39,7 +39,7 @@ import { restore } from '../restore.ts'
 import { restoreStamp } from './audit.ts'
 import { confirmRestore, reconcile } from './index.ts'
 import { readRecord } from './record.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -77,7 +77,7 @@ const grantRow = async (scope: string) => {
   })
   return id
 }
-const deps = (fts = ftsStub()) => ({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: fts.rebuildFts, at: at(B + 60), registry })
+const deps = (fts = ftsStub()) => ({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: fts.rebuildFts, at: at(B + 60), registry })
 const holdLines = async () => (await e.RESTORE_DB.prepare('SELECT id, action, target_id, args_json FROM audit_log WHERE req_id = ? ORDER BY id').bind(restoreStamp(record.restoreId)).all<{ id: number; action: string; target_id: string; args_json: string }>()).results
 /** A fresh BrandAgent: generation 0, then whatever Pause and Resume make it. */
 const object = { paused: false, pauseGen: 0 }

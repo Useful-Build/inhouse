@@ -99,7 +99,9 @@ export function OutputMedia({ files, places = [], downloads = false, onUnshown, 
     ...places.flatMap(p => (p.state === 'ready' ? inline(p.file).map(m => ({
       ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const, note: `${shapeWords(p.width, p.height)} · ${p.file.image.model}`, ...(onEdit ? { edit: () => onEdit(p.file) } : {}),
     })) : [])),
-    ...[...pictures, ...videos].map(m => (m.kind === 'video' ? { ...viewed(m), kind: m.kind, contentType: m.contentType, ...(large?.fileId === m.fileId ? large.from : {}) } : { ...viewed(m), kind: m.kind })),
+    ...[...pictures, ...videos].map(m => (m.kind === 'video'
+      ? { ...viewed(m), kind: m.kind, contentType: m.contentType, ...(large?.fileId === m.fileId ? large.from : {}) }
+      : { ...viewed(m), kind: m.kind, ...(onEdit ? { edit: () => onEdit({ fileId: m.fileId, name: m.name }) } : {}) })),
   ]
   const index = large === null ? -1 : items.findIndex(m => m.fileId === large.fileId)
   return (

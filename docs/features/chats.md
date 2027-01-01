@@ -583,7 +583,8 @@ Chat: what the agent made (S-50, S-51)
             keys, or a swipe) through the answer's other pictures and videos, Download and Close, each button and the "1 of 3" counter on a
             pill of its own so it reads on any picture (a disabled one lies flat and faint); Escape, Close, a click
             outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
-            goes back to what opened it; a video keeps its file card below, a picture has none (its Download is on it)
+            goes back to what opened it; it stays on the picture it shows when an earlier one arrives, and closes if that one
+            leaves the answer; a video keeps its file card below, a picture has none (its Download is on it)
             unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
             pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
             stays on one line
@@ -599,7 +600,8 @@ Chat: what the agent made (S-50, S-51)
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
-            what Enlarge hands the viewer), src/screens/chat/ImageWindow.test.ts (the viewer's own icons, Zoom out disabled),
+            what Enlarge hands the viewer), src/screens/chat/ImageWindow.test.ts (the viewer's own icons, Zoom out disabled, the open picture stays when an earlier
+            one arrives and the viewer closes when it leaves),
             src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
@@ -643,8 +645,10 @@ Chat: pictures the agent makes
             are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
-            Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
-            the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
+            Edit and Download, both always showing, side by side at its foot, on a picture the agent made and on one saved
+            any other way (a chart, a copy, a connected tool's photo, an SVG); a video has no Edit; no file card repeats a
+            picture. The viewer adds the place in the set ("2 of 3") and "Use as reference" for each still picture, with
+            the shape and the model for one the agent made ("4:5 · FLUX 3.1");
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
             busy, failed, or "Made and paid for, but couldn't be saved") and, once the answer is over, Retry, which sends "Try the image
@@ -653,7 +657,7 @@ Chat: pictures the agent makes
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
             each such picture, or just one when none of the answer's pictures could be made. The first such line
             says to write to Inhouse support, and an Admin's also links to the switch in Settings ("Open image settings"). No Edit or Retry in a task
-            from Slack. In an answer narrower than 335 px Edit is its pencil alone, without the word. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
+            from Slack, in the grid or the viewer. In an answer narrower than 335 px Edit is its pencil alone, without the word. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
             download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
             is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
             making a new one, and nothing more is charged or asked of a spending limit. It comes under the name its
@@ -686,7 +690,8 @@ Chat: pictures the agent makes
             only when they ask for an SVG, and says a model they named is off and that an Admin can turn it on
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts (also that
-            no stylesheet rule starts Edit's word out unseen),
+            no stylesheet rule starts Edit's word out unseen or hides Edit until a pointer is over its picture; Edit on a saved
+            picture in the grid and the viewer, none on a video or in a task the person can't write in),
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
             comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
             another's pictures; the not-set-up line; the empty place of a picture fetched later gone, in the same answer and an
@@ -704,7 +709,8 @@ Chat: pictures the agent makes
             name it first had; when it is given up; a vector model's SVG the same way, cleaned, and one that can't be made safe never kept),
             server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
+  Gaps:     Edit on a saved picture (one no image tool made) and its absence in a Slack task are unit-tested only, with
+            no browser spec. Whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
             file too, that picture is only in the Library. A picture made for a file in one answer and used in a

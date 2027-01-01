@@ -2,15 +2,21 @@
 // 0780), and wrangler applies every file `d1_migrations` doesn't name yet in name order
 // (https://developers.cloudflare.com/d1/reference/migrations/ read 2026-11-27), so two databases holding the same
 // migrations can record them in a different apply order. The last row by id isn't a migration level: the check compares
-// the whole set of applied names. Policy (runbook "Restore", step 2; the ops repo's house-restore-drill migrates the
-// target to exactly the backup's migrations): the sets must be equal. A backup taken before a later migration, even an
-// additive one, is refused on a target that has it; the reason names each migration missing or extra on the target.
+// the whole set of applied names, twice (runbook "Restore"). The import needs the target at exactly the backup's
+// migrations: a backup taken before a later migration, even an additive one, is refused on a target that has it. The
+// reconcile then needs it at exactly this release's. Each reason names every migration missing or extra on the target.
 
 /** The applied migration names as a set: sorted by name (code-unit order, as SQLite's BINARY collation), no duplicate. */
 export function migrationSet(names: readonly string[]): string[] {
   const sorted = [...names].sort(byName)
   for (let i = 1; i < sorted.length; i++) if (sorted[i] === sorted[i - 1]) throw new Error(`d1_migrations names ${sorted[i]} twice`)
   return sorted
+}
+
+/** The migrations a database has applied (none when it was never migrated), as a set. */
+export async function appliedMigrations(db: D1Database): Promise<string[]> {
+  const has = await db.prepare("SELECT 1 AS one FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'").first<{ one: number }>()
+  return migrationSet(has ? (await db.prepare('SELECT name FROM d1_migrations').all<{ name: string }>()).results.map(r => r.name) : [])
 }
 
 /** Code-unit order, which is SQLite's BINARY collation for these ASCII names. */
@@ -31,8 +37,8 @@ export function list(names: readonly string[]): string {
 }
 
 /** The refusal detail when the sets differ (`missing on the target [..]; extra on the target [..]`), null when equal. */
-export function migrationMismatch(backup: readonly string[], target: readonly string[]): string | null {
-  const { missing, extra } = migrationDiff(backup, target)
+export function migrationMismatch(wanted: readonly string[], target: readonly string[]): string | null {
+  const { missing, extra } = migrationDiff(wanted, target)
   const parts = [
     ...(missing.length > 0 ? [`missing on the target [${list(missing)}]`] : []),
     ...(extra.length > 0 ? [`extra on the target [${list(extra)}]`] : []),

@@ -1,6 +1,9 @@
 // The restore's reconcile (P8a R; plan "A restore, step by step"), run on a `restored_unreconciled` restore after G1's
 // snapshot, write and proof (steps 1 and 2, ops/backup/restore.ts). In order, each idempotent, so a refused or stopped
 // run is finished by running it again:
+//  2a. the target's applied migrations are exactly this release's (`migrations`), and its tables are the ones this
+//     release's registry names. The import left it at the backup's, and from here this release's code reads and writes it:
+//     a skipped column, index or backfill wouldn't show by itself;
 //  2b. the FTS rebuild (C1's `rebuildAfterRestore`, ops/backup/fts/rebuild.ts): it writes
 //     `restore/<restoreId>/fts.json`, and the reconcile stops unless the call and that file both say rebuilt. It reads
 //     the record and never writes it, so the etag read before it still guards the reconcile's own write;
@@ -26,10 +29,12 @@ import type { DeletionRule } from '../../delete/rules.ts'
 import type { RetentionRule } from '../../retention/rules.ts'
 import { tables as realRegistry } from '../../tables/index.ts'
 import type { TableEntry } from '../../tables/types.ts'
-import { RestoreRefusal } from '../errors.ts'
+import { BackupError, RestoreRefusal } from '../errors.ts'
 import { FtsRecordSchema, rebuildAfterRestore } from '../fts/rebuild.ts'
-import type { RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
+import type { FtsRecord, RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
 import type { RestoreRecord } from '../manifest.ts'
+import { appliedMigrations, list, migrationDiff } from '../migrations.ts'
+import { canonicalTables } from '../tables.ts'
 import { holdOutbox } from '../../../server/outbox/restore-hold.ts'
 import { reappendAudit, restoreStamp } from './audit.ts'
 import { reapplyFileMarks } from './files.ts'
@@ -49,6 +54,8 @@ export interface ReconcileDeps {
   target: D1Database
   restoreId: string
   at: At
+  /** Every migration file name (`.sql`) of the release this code is from. */
+  migrations: readonly string[]
   registry?: readonly TableEntry[]
   deletionRules?: Readonly<Record<string, DeletionRule>>
   retentionRules?: Readonly<Record<string, RetentionRule>>
@@ -60,7 +67,23 @@ export interface ReconcileDeps {
   rebuildFts?: (p: RebuildDeps) => Promise<RebuildResult>
 }
 
-async function ftsRebuilt(deps: ReconcileDeps): Promise<'rebuilt'> {
+/** Refuses a target that isn't at this release: its migrations by name, then its tables against the registry. */
+async function checkRelease(target: D1Database, migrations: readonly string[]): Promise<void> {
+  const { missing, extra } = migrationDiff(migrations, await appliedMigrations(target))
+  if (missing.length + extra.length > 0) {
+    throw new RestoreRefusal('target_not_migrated', [
+      ...(missing.length > 0 ? [`the restored database lacks this release's [${list(missing)}]`] : []),
+      ...(extra.length > 0 ? [`the restored database has [${list(extra)}], which the reconcile's list of this release's migrations lacks`] : []),
+    ].join('; '))
+  }
+  try { await canonicalTables(target) } catch (err) {
+    if (err instanceof BackupError) throw new RestoreRefusal('target_schema', err.message)
+    throw err
+  }
+}
+
+/** Rebuilds this release's search indexes and returns them, as fts.json lists them. */
+async function ftsRebuilt(deps: ReconcileDeps): Promise<FtsRecord['tables']> {
   const result = await (deps.rebuildFts ?? rebuildAfterRestore)({ bucket: deps.bucket, target: deps.target, restoreId: deps.restoreId, nowMs: deps.at.nowMs })
   // A refused rebuild writes no fts.json, so the answer is read first: an fts.json from an earlier run never counts.
   if ('refused' in result) throw new RestoreRefusal('fts_rebuild_refused', result.refused)
@@ -70,7 +93,7 @@ async function ftsRebuilt(deps: ReconcileDeps): Promise<'rebuilt'> {
   const parsed = FtsRecordSchema.safeParse(JSON.parse(await obj.text()))
   if (!parsed.success) throw new RestoreRefusal('fts_rebuild_failed', 'fts.json unreadable')
   if (parsed.data.restoreId !== deps.restoreId || parsed.data.status !== 'rebuilt') throw new RestoreRefusal('fts_rebuild_failed', parsed.data.status)
-  return 'rebuilt'
+  return parsed.data.tables
 }
 
 export type ReconcileResult = { ok: RestoreRecord } | { refused: string; record: RestoreRecord | null }
@@ -87,8 +110,10 @@ export async function reconcile(deps: ReconcileDeps): Promise<ReconcileResult> {
   if (record.status !== 'restored_unreconciled') return { refused: `not_reconcilable: ${record.status}`, record }
   const reconcile = record.reconcile ?? emptyReconcile()
   try {
+    // 2a. The target is at this release's schema, before anything reads or writes it.
+    await checkRelease(deps.target, deps.migrations)
     // 2b. The derived indexes (FTS5), first: before the audit re-append and before any status change.
-    const fts = await ftsRebuilt(deps)
+    const indexes = await ftsRebuilt(deps)
     // 3. The audit lines newer than the backup's.
     const audit = await reappendAudit(deps.bucket, deps.target, record, deps.at)
     // 3b. The member removals, role changes and ended Slack links since the backup.
@@ -107,7 +132,9 @@ export async function reconcile(deps: ReconcileDeps): Promise<ReconcileResult> {
       bucket: deps.bucket, target: deps.target, at: deps.at, registry: deps.registry ?? realRegistry,
       deletion: deps.deletionRules, retention: deps.retentionRules, runners: deps.runners, retentionSql: deps.retentionSql,
     }, record)
-    return { ok: await writeRecord(deps.bucket, { ...record, reconcile: { ...reconcile, fts, audit, members, outbox, replay, refusal: null } }, etag) }
+    // The record names the indexes just rebuilt: the import listed the backup's, which an earlier release may have had others of.
+    const d1 = { ...record.d1, derived: indexes.map(t => ({ name: t.name, from: t.from, state: 'rebuild_needed' as const })) }
+    return { ok: await writeRecord(deps.bucket, { ...record, d1, reconcile: { ...reconcile, fts: 'rebuilt', audit, members, outbox, replay, refusal: null } }, etag) }
   } catch (err) {
     if (!(err instanceof RestoreRefusal)) throw err
     // Another run wrote the record since this one read it: nothing to record over it.

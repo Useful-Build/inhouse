@@ -79,7 +79,7 @@ function Download({ item }: { item: LargeMedia }) {
   return <IconButton icon="download_tray" label={`Download ${item.name}`} tip="Download" box="icon-lg" disabled={busy} aria-busy={busy || undefined} onClick={() => { void run() }} />
 }
 
-/** Under a picture the agent made: its name, its shape and the model that made it, and the way to change it. */
+/** Under a picture: its name, for one the agent made its shape and model, and the way to change it where the person can write. */
 function Foot({ item, onClose }: { item: LargeMedia; onClose: () => void }) {
   const { edit } = item
   return (
@@ -96,10 +96,14 @@ function Foot({ item, onClose }: { item: LargeMedia; onClose: () => void }) {
 /**
  * `items` large, opened on `index`: Left and Right (or a swipe) page through them, + and - or a pinch zoom a picture,
  * a video plays with the browser's own controls. Escape, Close, a click on the backdrop or a pull down closes it, and
- * focus goes back to what opened it.
+ * focus goes back to what opened it. It holds the item on screen, not its place in the list: one arriving earlier moves
+ * nothing, and if that item leaves the list the viewer closes, so Download and Edit never act on one the person didn't open.
  */
 export default function ImageWindow({ items, index, onClose }: { items: readonly LargeMedia[]; index: number; onClose: () => void }) {
-  const [at, setAt] = useState(index)
+  const [shown, setShown] = useState(() => items[index]?.src)
+  const at = items.findIndex(m => m.src === shown)
+  const gone = at < 0
+  useEffect(() => { if (gone) onClose() }, [gone, onClose])
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const [sizes, setSizes] = useState<Readonly<Record<string, Size | null>>>({})
   const svgs = items.filter(m => m.kind === 'svg').map(m => m.src).join('\n')
@@ -126,6 +130,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
   // The lightbox goes back to the `index` it is given whenever its slides or that index change, so it gets the slide
   // it shows now and one list for as long as the files and their sizes stay the same: paging then stays where it went.
   const slides = useMemo(() => items.map(m => slideOf(m, sizes[m.src])), [items, sizes])
+  if (gone) return null
   return (
     <Window onClose={onClose} label={`${current.kind === 'video' ? 'Video' : 'Image'}: ${current.name}`} size="fill" layer="viewer">
       {/* The lightbox mounts into this box, and as its child: Arrow keys page and pan in it, and stop here, so the screen
@@ -137,7 +142,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
             portal={{ root, container: { role: undefined, 'aria-modal': undefined, 'aria-label': undefined } }} noScroll={{ disabled: true }}
             controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnEscape: false }}
             carousel={{ finite: true, preload: 1 }} zoom={{ maxZoomPixelRatio: 2 }} video={{ preload: 'metadata' }}
-            on={{ view: ({ index: i }) => setAt(i) }}
+            on={{ view: ({ index: i }) => setShown(items[i]?.src) }}
             styles={foot ? { container: { bottom: FOOT_HEIGHT } } : {}}
             toolbar={{ buttons: [items.length > 1 ? <span key="at" className="px-3 text-sm tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
             render={items.length > 1 ? ICONS : ICONS_ALONE} />

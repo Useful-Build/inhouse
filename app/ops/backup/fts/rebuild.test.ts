@@ -2,8 +2,9 @@
 // written down first:
 //  1. after a restore an index answers a search differently from its source table (a row missing or stale);
 //  2. it rebuilds after a restore that didn't succeed (refused, failed, failed_verification), or writes a record then;
-//  3. the record's derived list, the registry's derived entries and P3's DERIVED_SEARCH_TABLES name different tables or
-//     sources, and it rebuilds anyway (an index nobody rebuilds, or one rebuilt from the wrong table);
+//  3. the registry's derived entries and P3's DERIVED_SEARCH_TABLES name different tables or sources, and it rebuilds
+//     anyway (an index nobody rebuilds, or one rebuilt from the wrong table); or a record of an earlier release's
+//     backup, whose own indexes differ, stops it or decides which are rebuilt;
 //  4. FTS5's integrity check isn't run against the source, or fts.json misses a table, its source row count or its state;
 //  5. a rebuild that throws, or an index the rebuild didn't fill, leaves no record, or a record that says rebuilt
 //     (R reads the top-level `status`).
@@ -71,8 +72,6 @@ describe('what it refuses (failures 2 and 3)', () => {
   it('refuses when the record\'s derived list differs from the registry\'s or DERIVED_SEARCH_TABLES after normalising', async () => {
     const derived = good.d1.derived
     const cases: [string, RestoreRecord['d1']['derived'], Parameters<typeof rebuildAfterRestore>[0]['registry'], Parameters<typeof rebuildAfterRestore>[0]['searchTables']][] = [
-      ['record names an extra index', [...derived, { name: 'other_fts', from: ['memories'], state: 'rebuild_needed' }], undefined, undefined],
-      ['record names another source', derived.map(d => (d.name === 'memories_fts' ? { ...d, from: ['chat_messages'] } : d)), undefined, undefined],
       ['registry lacks an index', derived, tables.filter(t => t.name !== 'chat_messages_fts'), undefined],
       ['P3 lists another source', derived, undefined, DERIVED_SEARCH_TABLES.map(t => (t.name === 'memories_fts' ? { ...t, from: 'chats' } : t))],
     ]
@@ -110,6 +109,23 @@ describe('the rebuild (failures 1 and 4)', () => {
     // G1's record is untouched: the state moves in fts.json only.
     const record = RestoreRecordSchema.parse(JSON.parse(await (await e.FILES.get(restoreKey(good.restoreId, 'record.json')))!.text()))
     expect(record).toEqual(good)
+  })
+})
+
+describe('a backup from an earlier release (failure 3)', () => {
+  it('rebuilds this release\'s indexes, whichever ones the record lists', async () => {
+    const derived = good.d1.derived
+    const cases: [string, RestoreRecord['d1']['derived']][] = [
+      ['fewer', derived.filter(d => d.name !== 'questions_fts')],
+      ['one dropped since', [...derived, { name: 'other_fts', from: ['memories'], state: 'rebuild_needed' }]],
+      ['another source', derived.map(d => (d.name === 'memories_fts' ? { ...d, from: ['chat_messages'] } : d))],
+    ]
+    for (const [label, d] of cases) {
+      const r = RestoreRecordSchema.parse({ ...good, restoreId: `${good.restoreId}-${label.replace(/\W+/g, '-')}`, d1: { ...good.d1, derived: d } })
+      await putRecord(r)
+      expect(await rebuildAfterRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: r.restoreId }), label).toHaveProperty('ok')
+      expect((await ftsJson(r.restoreId))?.tables.map(t => [t.name, t.state]), label).toEqual([['chat_messages_fts', 'rebuilt'], ['memories_fts', 'rebuilt'], ['questions_fts', 'rebuilt']])
+    }
   })
 })
 

@@ -1,8 +1,12 @@
 // Helpers for the reconcile's tests. Never imported by a job.
+import { env } from 'cloudflare:workers'
 import { restoreKey } from '../../../server/db/r2-keys.ts'
 import { listAll } from '../../delete/r2.ts'
 import type { RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
 import { readRecord } from './record.ts'
+
+/** This release's migration names, as the runbook's operator hands them to `reconcile`. */
+export const migrations = (env as Env & { TEST_MIGRATIONS: { name: string }[] }).TEST_MIGRATIONS.map(m => m.name)
 
 /**
  * A stand-in for C1's `rebuildAfterRestore` (ops/backup/fts/rebuild.ts) where a test isn't about the indexes: refuses

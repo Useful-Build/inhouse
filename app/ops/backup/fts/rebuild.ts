@@ -1,10 +1,11 @@
 // The search index rebuild after a restore (P8 C1; acceptance 4, "rebuilds the search index"). The backup skips the
-// derived FTS5 tables and the restore's target is freshly migrated, so it already has both indexes and their triggers,
-// which fill them as the canonical rows go in. The rebuild makes each index exact whatever the triggers did, and
+// derived FTS5 tables and the restore's target is migrated, so it already has the indexes and their triggers, which fill
+// them as the canonical rows go in. The rebuild makes each index exact whatever the triggers did, and
 // FTS5's integrity check against its source proves it. In order:
 //  1. read G1's restore record and refuse unless its status is `restored_unreconciled`;
-//  2. check that the record's derived list, the registry's derived entries and P3's DERIVED_SEARCH_TABLES name the same
-//     tables from the same sources (a string `from` read as a one-item list; shadows and `state` aside);
+//  2. check that the registry's derived entries and P3's DERIVED_SEARCH_TABLES name the same tables from the same sources
+//     (a string `from` read as a one-item list; shadows aside). The record lists the backup's own indexes, which an
+//     earlier release may have had fewer or more of, so it isn't compared: this release's are the ones rebuilt;
 //  3. P3's `rebuildSearchIndexes(target)` (one batch: if it fails, every index fails), then `integrity-check` with rank
 //     1 (compared with the source) on each index, recorded per index;
 //  4. write `restore/<restoreId>/fts.json`, its top-level `status` `rebuilt` only when every index is. The state moves to `rebuilt` there, never in G1's record
@@ -69,16 +70,15 @@ export async function rebuildAfterRestore(deps: RebuildDeps): Promise<RebuildRes
   const record = RestoreRecordSchema.parse(JSON.parse(await obj.text()))
   if (record.status !== 'restored_unreconciled') return { refused: `restore_status: ${record.status}` }
 
-  // 2. Three lists, one set of indexes.
-  const fromRecord: Derived[] = record.d1.derived.map(d => ({ name: d.name, from: d.from }))
+  // 2. Two lists, one set of indexes.
   const fromRegistry: Derived[] = (deps.registry ?? realRegistry).filter(e => e.kind === 'd1' && e.derived).map(e => ({ name: e.name, from: [...(e.derived?.from ?? [])] }))
   const fromP3: Derived[] = (deps.searchTables ?? DERIVED_SEARCH_TABLES).map(t => ({ name: t.name, from: [t.from] }))
-  if (normal(fromRecord) !== normal(fromRegistry) || normal(fromRecord) !== normal(fromP3)) {
-    return { refused: `derived_mismatch: record [${names(fromRecord)}], registry [${names(fromRegistry)}], search-index [${names(fromP3)}]` }
+  if (normal(fromRegistry) !== normal(fromP3)) {
+    return { refused: `derived_mismatch: registry [${names(fromRegistry)}], search-index [${names(fromP3)}]` }
   }
 
   // 3 and 4. The rebuild, the check, and the record: each failure is caught per index, so it is always written.
-  const sorted = [...fromRecord].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  const sorted = [...fromRegistry].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const done = new Map<string, number>()
   const failed = new Map<string, string>()
   try {

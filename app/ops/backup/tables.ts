@@ -278,6 +278,18 @@ export async function shadowTables(db: D1Database, owners: readonly string[]): P
   return new Set(rows.filter(r => r.type === 'shadow' && owners.some(o => r.name.startsWith(`${o}_`))).map(r => r.name))
 }
 
+/**
+ * The tables a database really has, sorted by name: `derived` the search indexes (FTS5), `canonical` every other one.
+ * D1's own tables and an index's shadow tables are left out. The restore compares a backup's manifest with it.
+ */
+export async function ownTables(db: D1Database): Promise<{ canonical: string[]; derived: string[] }> {
+  const rows = (await db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name").all<{ name: string; sql: string | null }>()).results
+  const shadows = await shadowTables(db, rows.filter(r => isVirtual(r.sql ?? '')).map(r => r.name))
+  const own = rows.filter(r => !D1_INTERNAL.test(r.name) && !shadows.has(r.name))
+  const names = (derived: boolean) => own.filter(r => isFts5(r.sql ?? '') === derived).map(r => r.name)
+  return { canonical: names(false), derived: names(true) }
+}
+
 /** The rules ordered so every table comes after the tables in its `after`; a cycle or an unknown name throws. */
 export function restoreOrder(rules: readonly TableRule[]): TableRule[] {
   const byName = new Map(rules.map(r => [r.name, r]))
