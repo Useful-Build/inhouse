@@ -32,6 +32,7 @@ const zCustomer = z.object({
         name: z.string(),
         processedAt: z.string(),
         cancelledAt: z.string().nullable(),
+        test: z.boolean(),
         displayFinancialStatus: z.string().nullable(),
         displayFulfillmentStatus: z.string(),
         currentTotalPriceSet: zMoneyBag,
@@ -60,6 +61,7 @@ function mapCustomer(c: Customer) {
       name: cap(cut, o.name, CAPS.orderName),
       processedAt: instant(o.processedAt),
       cancelled: o.cancelledAt !== null && instant(o.cancelledAt) !== null,
+      test: o.test,
       financialStatus: nullableEnum(o.displayFinancialStatus),
       fulfillmentStatus: enumValue(o.displayFulfillmentStatus),
       total: money(o.currentTotalPriceSet.shopMoney.amount, o.currentTotalPriceSet.shopMoney.currencyCode),
@@ -90,7 +92,7 @@ function mapByOrder(d: z.infer<typeof byOrderParser>, orderName: string) {
 /** `window`: what a store that reads only its last 60 days of orders must be told about a null and the latest orders. */
 const describe = (window: string): string =>
   'Look up one customer, by their email or by the name of an order they placed (give exactly one): id, name, email, orders (how many they have placed in all), ' +
-  `repeatBuyer (true: more than one order), spent (their total across all orders), customerSince, and their latest orders, up to ${L.orders} (name, processedAt, cancelled, statuses, total). ` +
+  `repeatBuyer (true: more than one order), spent (their total across all orders), customerSince, and their latest orders, up to ${L.orders} (name, processedAt, cancelled, test (true: a test order, not a real sale), statuses, total). ` +
   `Returns customer: null with why: no_customer_with_email, order_not_found or order_has_no_customer. ${window}` +
   "Use it only when the person asks about a specific customer. A customer's name and email are personal data: use them to answer the person in this chat and nowhere else. " +
   'Never put them in a saved memory, a Slack post, a routine, a file or a web search. Phones, addresses and notes are never available.'

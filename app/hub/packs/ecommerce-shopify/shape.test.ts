@@ -11,6 +11,7 @@ import { bytes, call, dataClient, decimal, MAXIMAL, TOOLS } from './test-kit'
 const ARRAY_CAPS: Record<string, Record<string, number>> = {
   orders_search: { items: LIMITS.ordersSearch.maxFirst, 'items.lines': LIMITS.ordersSearch.lines },
   order_get: {
+    'order.tags': LIMITS.orderGet.tags,
     'order.lines': LIMITS.orderGet.lines,
     'order.refunds': LIMITS.orderGet.refunds,
     'order.refunds.lines': LIMITS.orderGet.refundLines,

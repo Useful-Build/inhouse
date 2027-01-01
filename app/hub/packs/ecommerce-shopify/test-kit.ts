@@ -238,6 +238,8 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           {
             ...core(),
             name: WORST_NAME,
+            // Short enough that all of them fit the shared cap, so the list really reaches its length.
+            tags: rep(L.orderGet.tags + 1, () => '🏕'.repeat(11)),
             lineItems: {
               nodes: rep(L.orderGet.lines, () => ({
                 id: W.id,
@@ -302,6 +304,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
         nodes: rep(L.returnsSearch.maxFirst, () => ({
           id: W.id,
           name: W.str(CAPS.orderName),
+          test: false,
           returns: { nodes: rep(L.returnsSearch.returns, () => returnNode(L.returnsSearch.returnLines)), pageInfo: more },
         })),
         pageInfo: page,

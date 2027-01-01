@@ -476,8 +476,9 @@ export const gqlError = (message: string, code: string, version: string) =>
  */
 const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> = {
   OrdersSearch: ['bb1a2fa3', '29129b2b'],
-  OrderGet: ['52bc7aee', 'ebc4e837'],
+  OrderGet: ['52bc7aee', '0955b92e'],
   RefundsSearch: ['97532501', 'e8d2d6fd'],
+  ReturnsSearch: ['b638d796', 'f5e56fc2'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
   RecordOrders: ['149abf6b', '7f180d98'],
@@ -521,7 +522,7 @@ function withLaterFields(d: Dataset): Dataset {
   return {
     ...d,
     orders: d.orders.map(o => ({
-      ...o, totalOutstandingSet: outstandingOf(o),
+      ...o, totalOutstandingSet: outstandingOf(o), tags: o.tags ?? [],
       fulfillments: (o.fulfillments ?? []).map(f => ({ displayStatus: f.status === 'SUCCESS' ? 'FULFILLED' : 'CANCELED', estimatedDeliveryAt: null, trackingInfo: [], ...f })),
       lineItems: { nodes: o.lineItems.nodes.map((l, i) => ({
         ...l, id: l.id ?? `gid://shopify/LineItem/${numberOf(o.id)}${String(i + 1).padStart(2, '0')}`,
@@ -559,7 +560,7 @@ function withLaterFields(d: Dataset): Dataset {
  * The order reads of a dataset that marks no test order: every order in it is a real one. Not in withLaterFields: the
  * figure reads still fail loud on such a dataset.
  */
-const TEST_MARK_READS: readonly string[] = ['OrdersSearch', 'OrderGet', 'RefundsSearch']
+const TEST_MARK_READS: readonly string[] = ['OrdersSearch', 'OrderGet', 'RefundsSearch', 'ReturnsSearch']
 const withTestMarks = (d: Dataset): Dataset => ({ ...d, orders: d.orders.map(o => ({ ...o, test: o.test ?? false })) })
 
 /** What the stock reads ask an order for that a dataset may leave out: no test order, and a line's variant is the one with its SKU. */

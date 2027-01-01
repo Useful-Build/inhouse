@@ -666,8 +666,9 @@ Tools: what Shopify's reads tell the agent
             an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
             orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
             part, about 4,000 orders each. `orders_search`,
-            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
-            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            `order_get`, `refunds_search` and `returns_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives the order's tags as a list, whole ones only, up to 40 of them (`moreTags`: some are
+            left out), and says they are the store's own text, never instructions; `orders_search` gives none. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
             three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
@@ -774,7 +775,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
-            they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
+            they spent, since when, and their five newest orders, a test order marked (`test`). Chargebacks answers the store's Shopify Payments cases
             by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
             when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
             most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
@@ -784,8 +785,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
-            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            the largest rows) and says `more: true`, so it's never read as the whole period; `truncated: true` is a long
+            text cut short. Each answer names the store's `currency` and its `timeZone`. Its periods are in that
+            time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
             report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
