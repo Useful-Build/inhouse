@@ -1,5 +1,6 @@
 // A Today card's why side: "Not a problem" turns the card to ask why, in one tap or a few words, then offers a rule in
 // plain words. Nothing is a rule until its sentence is confirmed. Loaded with the first press, outside Today's first load.
+import { cn } from '@/lib/utils'
 import { useLayoutEffect, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
@@ -12,6 +13,7 @@ import { useUi } from '../../state/store'
 import type { SavedRule } from '../../state/today-day'
 import { cardClicks, rulesGone as waitForRules, setCardAside, takeRuleBack, undoAside } from '../../state/today-visit'
 import { Button, Icon, Window } from '../../ui'
+import { SMALL_LABEL } from './small-label'
 
 /** What the person settled on: `why` when they said, and the rule they saved with it. */
 export interface WhyAnswer { why?: string; rule?: SavedRule }
@@ -143,7 +145,7 @@ function Side({ back, onBack, children }: { back: string; onBack: () => void; ch
   return (
     <>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">NOT A PROBLEM</span>
+        <span className={cn('flex-1', SMALL_LABEL)}>Not a problem</span>
         <button type="button" onClick={onBack} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">{back}</button>
       </div>
       {children}

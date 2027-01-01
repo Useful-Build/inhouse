@@ -59,12 +59,12 @@ type Verdict = Step | 'ok' | 'person' | 'unknown'
 /** Whether a connection can be used at all. */
 function usable(c: HubConnection, tool: CheckTool): Step | 'ok' | 'unknown' {
   const name = CHECK_TOOL_NAMES[tool]
-  if (c.paused) return step('resume', tool, `resume ${name} in Connectors`)
+  if (c.paused) return step('resume', tool, `resume ${name} in Plugins > Connectors`)
   switch (c.state) {
     case 'live': return 'ok'
     case 'waiting_signin': case 'waiting_key': return step('connect', tool, `finish connecting ${name}`)
     case 'sign_in_again': case 'needs_key': return step('reconnect', tool, `reconnect ${name}`)
-    case 'needs_review': return step('tools', tool, `review what ${name} may do in Connectors`)
+    case 'needs_review': return step('tools', tool, `review what ${name} may do in Plugins > Connectors`)
     // The tool itself is down: no step of anyone's here brings it back.
     case 'unavailable': return 'unknown'
   }
@@ -89,7 +89,7 @@ function readable(f: CanFacts, tool: CheckTool): Verdict {
   // The check that made the card read the store, and no disconnect or pause was ever written.
   if (f.shopify === null) return 'ok'
   if (!f.shopify.connected) return step('reconnect', tool, 'reconnect Shopify')
-  return f.shopify.paused ? step('resume', tool, 'resume Shopify in Connectors') : 'ok'
+  return f.shopify.paused ? step('resume', tool, 'resume Shopify in Plugins > Connectors') : 'ok'
 }
 
 /** `reads`: the kind's tools. What it read from another of them goes into the write, which takes trust. */
@@ -97,7 +97,7 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
   if (need.by === 'reading') return 'ok'
   if (need.by === 'person') return 'person'
   if (need.by === 'operation') {
-    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Connectors > Shopify > Permissions`)
+    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Plugins > Connectors > Shopify > Permissions`)
     if (f.shopify === null) return 'unknown'
     if (!f.shopify.writes) return step('write_app', 'shopify', 'have Inhouse’s write app set up for the store')
     const scope = f.scopes === null ? f.missing.get(need.operation) : f.scopes.includes(need.scope) ? undefined : need.scope
@@ -109,7 +109,7 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
     // A complete list without the tool: this account can't do it, whatever is switched on.
     if (has.length === 0) return c.list?.complete === true ? 'person' : 'unknown'
     if (!has.some(t => (t.mode === 'write' || t.mode === 'ask') && t.hidden === null)) return step('tools', tool, turnOnTool(need, { name: has[0]!.name, title: has[0]!.title ?? null }))
-    if (!c.trusted && reads.some(t => t !== tool)) return step('trust', tool, `share your other tools’ data with ${CHECK_TOOL_NAMES[tool]} in Connectors`)
+    if (!c.trusted && reads.some(t => t !== tool)) return step('trust', tool, `share your other tools’ data with ${CHECK_TOOL_NAMES[tool]} in Plugins > Connectors`)
     return 'ok'
   })
 }

@@ -298,7 +298,6 @@
   --app-tracking-stat: -0.02em;
   --app-tracking-heading: -0.03em;
   --app-tracking-display: -0.04em;
-  --app-tracking-caps: .04em;
   --app-leading-figure: 1.05;
   --app-leading-hero: 1.08;
   --app-leading-title: 1.1;
@@ -695,7 +694,6 @@
   --tracking-stat: var(--app-tracking-stat);
   --tracking-heading: var(--app-tracking-heading);
   --tracking-display: var(--app-tracking-display);
-  --tracking-caps: var(--app-tracking-caps);
   --leading-figure: var(--app-leading-figure);
   --leading-hero: var(--app-leading-hero);
   --leading-title: var(--app-leading-title);
@@ -948,8 +946,6 @@
   --app-text-note: 12.5px;          /* a card's clock note and buttons, the note under the money */
   --app-text-caps: 11.5px;          /* the card back's "How I found this" */
   --app-tracking-today: -0.025em;   /* the greeting */
-  --app-tracking-band: .06em;       /* a card's band chip */
-  --app-tracking-label-wide: .08em; /* the band labels and the card back's head */
   --app-leading-ring-title: 1.22;   /* a card's title */
   --app-leading-body: 1.45;         /* a card's detail and suggestion, the body's own */
   --app-slab-radius: 26px;          /* a ring card */
@@ -979,8 +975,6 @@
   --text-note: var(--app-text-note);
   --text-caps: var(--app-text-caps);
   --tracking-today: var(--app-tracking-today);
-  --tracking-band: var(--app-tracking-band);
-  --tracking-label-wide: var(--app-tracking-label-wide);
   --leading-ring-title: var(--app-leading-ring-title);
   --leading-body: var(--app-leading-body);
   --leading-today: normal;
@@ -1090,7 +1084,6 @@
   --app-text-scene-row: 13.5px;     /* the status card's rows */
   --app-text-scene-figure: 20px;    /* a figure, day one's card title */
   --app-text-scene-alert: 21px;     /* the load error's title */
-  --app-text-scene-tag: 10.5px;     /* the band tag on day one's example card */
   --app-radius-ghost: 22px;         /* a dimmed card behind or beside the scene's card */
   --app-radius-scene-tile: 7px;     /* the checking card's 26px logo tile */
   --app-scene-shimmer: rgba(17, 17, 40, .03);
@@ -1105,7 +1098,6 @@
   --text-scene-row: var(--app-text-scene-row);
   --text-scene-figure: var(--app-text-scene-figure);
   --text-scene-alert: var(--app-text-scene-alert);
-  --text-scene-tag: var(--app-text-scene-tag);
   --radius-ghost: var(--app-radius-ghost);
   --radius-scene-tile: var(--app-radius-scene-tile);
   --grid-template-columns-scene-clear: var(--app-grid-scene-clear);

@@ -154,7 +154,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
       {entry?.seesAsOne === true && !personal && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
       {open && phase.at !== 'done' && (
         <>
-          {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? 'In this demo, connect tools from the Connectors page.' : 'Only an Admin can connect tools.'}</p>}
+          {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? 'In this demo, connect tools from Plugins > Connectors.' : 'Only an Admin can connect tools.'}</p>}
           {unknownKey && <p className="m-0 text-muted-foreground">Inhouse doesn't know this tool any more.</p>}
           <div className="mt-1.5 flex flex-wrap gap-2">
             {manage && !unknownKey && <Button disabled={busy || working} {...(connect.kind === 'address' || personal ? intent(() => preloadPage('connect')) : undefined)} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}

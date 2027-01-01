@@ -1,8 +1,9 @@
 // The pieces Today's scenes share (TodayScene.dc.html): the slab card, the dimmed card behind it, a small tag, the
-// spaced-out caps label, a question row, the scene's two button styles and the spinner.
+// card's small label, a question row, the scene's two button styles and the spinner.
 import type { ComponentProps, ReactNode } from 'react'
 import { CardFace, Icon } from '../../../ui'
 import { cn } from '@/lib/utils'
+import { SMALL_LABEL } from '../small-label'
 
 /** A scene's card: the today-slab face at the board's 26px corner. A region named by `label`. */
 export function Slab({ label, className, children, ...rest }: Omit<ComponentProps<'div'>, 'aria-label'> & { label?: string }) {
@@ -20,26 +21,25 @@ export function Bar({ className }: { className?: string }) {
 }
 
 const TAG_TONE = {
-  success: 'bg-success-tint text-success-text',
   warning: 'bg-warning-tint text-warning-text',
   destructive: 'bg-destructive-tint text-destructive-text',
-  neutral: 'bg-fill text-foreground-3',
+  brand: 'bg-brand-tint text-brand-text',
 } as const
 export type TagTone = keyof typeof TAG_TONE
 
-/** "ALL CLEAR", "CHECKS PAUSED", "Example": a 22px tag. `caps` spaces its letters. */
-export function Tag({ tone, caps = true, children }: { tone: TagTone; caps?: boolean; children: ReactNode }) {
-  return <span className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', caps && 'tracking-band', TAG_TONE[tone])}>{children}</span>
+/** The quiet chip on day one's example card. */
+export function Tag({ children }: { children: ReactNode }) {
+  return <span className="inline-flex h-5.5 flex-none items-center rounded-sm bg-fill px-2 text-2xs font-semibold text-foreground-3">{children}</span>
 }
 
-/** A card's band as a small tag on a row: NOW, TODAY, WEEK. */
+/** A card's band as a small tag on a row: Now, Today, Week. */
 export function BandTag({ tone, children }: { tone: TagTone; children: ReactNode }) {
-  return <span className={cn('inline-flex h-5 flex-none items-center rounded-bar px-1.75 text-scene-tag font-semibold tracking-band', TAG_TONE[tone])}>{children}</span>
+  return <span className={cn('inline-flex h-5 flex-none items-center rounded-bar px-1.75 text-xs font-semibold', TAG_TONE[tone])}>{children}</span>
 }
 
-/** "CHECKING NOW", "GET READY": the card's spaced caps label, taking the row's free room. */
+/** "Checking Now", "All Clear": a card's small label. */
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn('flex-1 text-xs font-semibold tracking-label-wide text-muted-foreground', className)}>{children}</span>
+  return <span className={cn(SMALL_LABEL, className)}>{children}</span>
 }
 
 /** A scene card's title. */

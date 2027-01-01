@@ -35,7 +35,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
       <div className="grid grid-cols-1 items-stretch gap-5 @3xl:grid-cols-2">
         <Slab label="Setup" data-setup className="px-6 pt-5.5 pb-2.5">
           <div className="flex items-center gap-3">
-            <Eyebrow>GET READY</Eyebrow>
+            <Eyebrow className="flex-1">Get Ready</Eyebrow>
             <span className="text-note text-muted-foreground tabular-nums">{stepsLeftText(stepsLeft(steps))}</span>
             <button type="button" data-hide-setup onClick={onHideSetup}
               className="-my-1.5 -mr-1.5 flex h-7 items-center rounded-md px-1.5 text-note text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">Hide setup</button>
@@ -76,8 +76,8 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
         </Slab>
         <Slab label="What a morning looks like" className="overflow-hidden px-6 pt-5.5 pb-5">
           <div className="flex items-center gap-3">
-            <Eyebrow className="uppercase">{nextLabel}</Eyebrow>
-            <Tag tone="neutral" caps={false}>Example</Tag>
+            <Eyebrow className="flex-1">{nextLabel}</Eyebrow>
+            <Tag>Example</Tag>
           </div>
           <h2 className="m-0 mt-3 text-scene-figure leading-tight font-semibold tracking-stat">Each morning I read your store and put what needs you here.</h2>
           <div aria-hidden="true" className="scene-example relative mt-4 h-44.5">
@@ -88,7 +88,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
               <div className="h-4.5 w-13 rounded-bar bg-fill" /><Bar className="mt-3 h-3 w-37/50" /><Bar className="mt-1.75 h-2.25 w-3/5" /><Bar className="mt-7.5 h-4 w-2/5" />
             </Ghost>
             <Ghost className="absolute top-0 left-1/2 -ml-28.75 h-41.5 w-57.5 p-4">
-              <BandTag tone="destructive">NOW</BandTag>
+              <BandTag tone="destructive">Now</BandTag>
               <div className="mt-2.5 text-md leading-card font-semibold">Paid orders still not shipped</div>
               <div className="mt-1 text-xs text-muted-foreground">8 orders waiting over 3 days</div>
               <div className="mt-3.5 text-scene-figure font-semibold tabular-nums">$1,235.94</div>

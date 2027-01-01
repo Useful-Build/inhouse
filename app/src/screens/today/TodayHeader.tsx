@@ -150,7 +150,7 @@ export function CardsSide({ stake, done, total, bands }: { stake: { total: strin
       <div role="group" aria-label="Cards by band" className="flex items-center gap-1.5 rounded-full border border-border bg-ring-well py-1 pr-1.5 pl-3">
         {bands.map(b => (
           <div key={b.label} className="flex items-center gap-1 pr-2">
-            <span className={cn('mr-1 text-2xs font-semibold tracking-label-wide', b.text)}>{b.label}</span>
+            <span className={cn('mr-1 text-xs font-semibold', b.text)}>{b.label}</span>
             {b.dots.map(dot => (
               <button key={dot.id} type="button" aria-label={dot.label} data-band-dot={dot.state} aria-current={dot.state === 'front' || undefined} onClick={dot.onPick}
                 className={cn('grid h-6 place-items-center p-0 orbit-dot', dot.state === 'front' ? 'w-7.5' : 'w-3')}>

@@ -9,7 +9,7 @@ import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
 import { checkStatus, lastFullCheck, listWords, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
 import { checkClock, minutesIn, offTools, skippedTools, toolName, toolNotices } from '../../../state/today-day'
-import { checkDay, checkingTools, receiptGroups, receiptRows, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
+import { checkDay, checkTitle, checkingTools, receiptGroups, receiptRows, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
 import { LIST_WORDS } from '../lists'
 import { runCheck, runFix, viewRoutine as openRoutine } from '../fix'
 import { lastFullOf, nextCheckLabel, storeNameOf, useSceneMeter } from '../use-scene'
@@ -62,7 +62,7 @@ export function SceneBody(p: SceneProps) {
     const groups = receipt && receiptGroups(receiptRows(receipt, leftOut)).map(g => ({ ...g, name: toolName(ctx, g.tool) }))
     return (
       <div {...scene_}>
-        <Clear groups={groups} title={lastAt ? `The ${checkClock(ctx, lastAt, d)} check` : 'The store check'} took={durationMs ? `Took ${Math.max(1, Math.round(durationMs / 60_000))} min` : null}
+        <Clear groups={groups} title={lastAt ? checkTitle(ctx, lastAt, now, d) : 'The store check'} took={durationMs ? `Took ${Math.max(1, Math.round(durationMs / 60_000))} min` : null}
           notices={toolNotices(ctx, d, admin)} off={offTools(ctx)} onFix={runFix}
           next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} nextWhen={routine && routine.next.ms > now ? nextText(routine.next, now, d) : null} summary={summary}
           leads={worthALook(picks, 3, !!summary?.sales?.previous)} onAsk={p.onCompose} now={now} d={d} />
@@ -95,19 +95,19 @@ export function SceneBody(p: SceneProps) {
   ]
   const reconnect: StopAction = { label: `Reconnect ${storeName}`, go: () => openTool(STORE) }
   const side = others.length > 0 && (
-    <KeepList title="YOU CAN STILL ASK" when={null} note={off ? 'These tools can still be read.' : 'These tools are still connected.'}>
+    <KeepList title="You can still ask" when={null} note={off ? 'These tools can still be read.' : 'These tools are still connected.'}>
       {others.map(q => <ToolQuestionRow key={q.tool} tool={q.tool} question={q.question} onAsk={p.onCompose} />)}
     </KeepList>
   )
   return (
     <div {...scene_} data-cause={off ? 'off' : 'notConnected'}>
       <StopLayout side={side || null} card={off
-        ? <StopCard scene="paused" tag="CHECKS PAUSED" area="Routines" title={(status?.problem.title ?? 'The store check is off').replace(/\.$/, '')}
+        ? <StopCard scene="paused" tag="Checks Paused" area="Routines" title={(status?.problem.title ?? 'The store check is off').replace(/\.$/, '')}
             sub={status?.problem.sub ?? "Today's list may be out of date."} rows={rows} main={routine ? viewRoutine : null} second={null} />
-        : <StopCard scene="paused" tag="CHECKS PAUSED" area="Connectors" title={`I can't read your store until ${storeName} is back`}
+        : <StopCard scene="paused" tag="Checks Paused" area="Connectors" title={`I can't read your store until ${storeName} is back`}
             sub={ctx.data.tools.connection[STORE]?.status === 'disconnected'
               ? `The ${storeName} login expired. Reconnect to run today's check.`
-              : "The connection was removed from Connectors. Reconnecting takes a minute, and today's check runs right after."} rows={rows}
+              : "The connection was removed from Plugins > Connectors. Reconnecting takes a minute, and today's check runs right after."} rows={rows}
             main={connects ? reconnect : openTools} second={connects ? openTools : null} />
       } />
     </div>
@@ -150,7 +150,7 @@ function Failed(p: SceneProps & { cause: CheckCause; card: Problem | null; lastR
     ...(got ? [] : lastRow),
   ]
   const side = previous.length > 0 && (
-    <KeepList title={from ? `STILL OPEN FROM ${from.toUpperCase()}` : 'STILL OPEN FROM YOUR LAST CHECK'} when={`${previous.length} ${previous.length === 1 ? 'card' : 'cards'}`}
+    <KeepList title={from ? `Still open from ${from}` : 'Still open from your last check'} when={`${previous.length} ${previous.length === 1 ? 'card' : 'cards'}`}
       note="These still count until a full check says otherwise.">
       {previous.map(c => <OpenCardRow key={c.id} p={c} question={`About ${fromYesterday ? "yesterday's" : 'an earlier'} card "${c.title.replace(/\.$/, '')}": where does it stand now?`} onAsk={p.onCompose} />)}
     </KeepList>
@@ -158,7 +158,7 @@ function Failed(p: SceneProps & { cause: CheckCause; card: Problem | null; lastR
   return (
     <div {...scene_} data-cause={cause}>
       <StopLayout side={side || null} card={
-        <StopCard scene="failed" tag={cause === 'incomplete' ? 'PARTLY CHECKED' : cause === 'notRun' ? 'NOT CHECKED' : 'CHECK STOPPED'} area="Morning check"
+        <StopCard scene="failed" tag={cause === 'incomplete' ? 'Partly Checked' : cause === 'notRun' ? 'Not Checked' : 'Check Stopped'} area="Morning check"
           title={(card?.title ?? "Today's check didn't finish").replace(/\.$/, '')} sub={card?.sub ?? 'Nothing from that run was saved.'} rows={rows}
           main={canRun ? { label: running ? 'Checking now' : 'Run the check now', go: run, busy: running } : routine ? viewRoutine : null} second={canRun ? viewRoutine : null} />
       } />
