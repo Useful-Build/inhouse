@@ -3,8 +3,9 @@
 // session already open in Aside, let it connect with the default levels (a first connect has no
 // review), see its Permissions, then remove any extra unfinished entry for it so one
 // is left. A vendor that's already connected is reported SKIPPED as a failed check: disconnect it
-// on house first to test the connect. Stops at a vendor sign-in form: a flow never types a password
-// or code (ask Wasim to sign in to the vendor in Aside, then run it again).
+// on house first to test the connect. A vendor Aside isn't signed in to (its sign-in or sign-up form)
+// is SKIPPED the same way, with nothing pressed there: a flow never types an email, password or code
+// (ask Wasim to sign in to the vendor in Aside, then run it again).
 // qa-interval: 500
 const VENDOR = "__ARG__";
 const ADDRESS = { Klaviyo: "https://mcp.klaviyo.com/mcp", "Customer.io": "https://mcp.customer.io/mcp" }[VENDOR];
@@ -26,7 +27,8 @@ const cards = async () => {
 const countOf = async (how) => (await cards()).filter((c) => c === how).length;
 // A first connect sends the default levels by itself, so the next thing after consent is this heading.
 const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
-const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
+// The dialog's own button only: an unfinished tool's card on the list behind also starts "Sign in".
+const signIn = pg.getByRole("dialog").getByRole("button", { name: /^Sign in to / });
 const v = VENDOR.replace(".", "\\.");
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 
@@ -39,7 +41,9 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
   if (already) {
     await qa.check(`SKIPPED: ${VENDOR} is already connected, so the connect wasn't exercised (disconnect it on house first)`, async () => false);
   } else {
-    const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Finish|Sign in|Sign in again|Add key|Try again|Connect), ${v}$`) }).first();
+    // An unfinished entry's button is changing from "Continue" to "Sign in" or "Add API key": both are taken, so the
+    // flow runs against whichever build house has.
+    const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Finish|Sign in|Sign in again|Add API key|Add key|Try again|Connect), ${v}$`) }).first();
     if (await resume.count()) await qa.click(resume, await resume.getAttribute("aria-label"));
     else {
       qa.note(`no entry for ${VENDOR}: connecting from its address`);
@@ -50,19 +54,33 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
   }
 });
 
+let signedOut = false;
 if (!already) {
   await qa.step("Vendor consent, then connected", async () => {
-    // Any of: the Connected step, a "Sign in at <host>" step to press, or the vendor's own page.
+    // Any of: the Connected step, a "Sign in to <tool>" step to press, or the vendor's own page.
     for (const end = Date.now() + 12000; Date.now() < end && onInhouse() && !(await done.isVisible());) {
-      if (await signIn.isVisible()) await qa.click(signIn.first(), (await signIn.first().innerText()).trim());
+      if (await signIn.first().isVisible()) await qa.click(signIn.first(), (await signIn.first().innerText()).trim());
       else await qa.hold(500);
     }
     if (!onInhouse()) {
       qa.note(`at the vendor: ${new URL(pg.url()).host}`);
-      if (await pg.getByLabel(/password/i).count()) throw new Error(`${VENDOR} asks for a sign-in: ask Wasim to sign in to it in Aside, then run this again`);
       const allow = pg.getByRole("button", { name: /^(Allow|Allow access|Authorize|Approve|Accept|Grant access|Continue)$/i }).first();
-      await qa.waitFor(allow, "The vendor's consent button", { timeout: 8000 });
-      await qa.click(allow, "Allow");
+      // A sign-in or sign-up form asks for an email or a password, which a consent page never does. It can have a
+      // "Continue" of its own, so the form is looked for before any button is taken for consent.
+      const email = pg.getByRole("textbox", { name: /e-?mail|user ?name/i }).first();
+      const password = pg.getByLabel(/password/i).first();
+      const form = async () => (await email.isVisible()) || (await password.isVisible());
+      for (const end = Date.now() + 8000; Date.now() < end && !onInhouse() && !(await form()) && !(await allow.isVisible());) await qa.hold(500);
+      if (!onInhouse() && (await form())) {
+        signedOut = true;
+        await qa.check(`SKIPPED: not signed in at the vendor (${VENDOR}), so nothing was pressed there: sign in to it in Aside, then run this again`, async () => false);
+        return;
+      }
+      // Still away: the consent is asked of us. Back already: the vendor had it and sent us straight on.
+      if (!onInhouse()) {
+        await qa.waitFor(allow, "The vendor's consent button", { timeout: 2000 });
+        await qa.click(allow, "Allow");
+      }
     }
     // Back on Inhouse it may land on the connect dialog, on Tools with the entry now to finish, or
     // on the tools-read error. The page navigates under the wait, so each look is retried (capped at 20 s).
@@ -82,7 +100,9 @@ if (!already) {
     if (reason) qa.note(`Inhouse couldn't read ${VENDOR}'s actions: ${reason}`);
     if (reason || !(await done.isVisible())) throw new Error(reason ? `Inhouse couldn't read ${VENDOR}'s actions (${reason})` : `"${VENDOR} is connected" never showed within 20 s`);
   });
+}
 
+if (!already && !signedOut) {
   await qa.step(`${VENDOR} is connected: Overview and Permissions`, async () => {
     const text = await pg.getByRole("dialog").innerText();
     await qa.check("No version_unsupported", async () => !/version_unsupported/i.test(text));
