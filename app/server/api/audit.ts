@@ -3,12 +3,15 @@
 // the page and the CSV show.
 import { auditText, toolChangesText } from '../../shared/audit-text.ts'
 import type { AuditLine } from '../../shared/contract/audit.ts'
-import { AUDIT_CSV_HEADER, csvRow } from '../../shared/csv.ts'
+import { auditCsvHeader, csvRow } from '../../shared/csv.ts'
 import { apiError, apiJson } from '../http.ts'
+import { csvClock } from './csv-clock.ts'
 import { encodeCursor, readPage, readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { StoredLine } from '../db/audit-read.ts'
 import type { Stores } from '../db/stores.ts'
+import { BRAND_OWNER } from '../db/settings.ts'
+import { DEFAULT_TZ } from '../usage/month.ts'
 import { z } from 'zod'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -62,24 +65,28 @@ const EXPORT_PAGE = 200
 /**
  * Route 20, `GET /api/audit/export.csv`: every line, newest first, as CSV, streamed page by page. The first page is read
  * before the answer starts, so a D1 failure is a 503 and not a cut-off file; the pages follow the log as it was when the
- * export began (ids below the first line's).
+ * export began (ids below the first line's). Times are in the brand's zone, as the page shows them.
  */
 export async function exportAudit(c: ApiCtx): Promise<Response> {
   const query = readQuery(c.request, z.object({}).strict())
   if ('error' in query) return query.error
   const stores = storesOf(c)
+  // Absent, or null after a reset, is the default zone. A stored zone no runtime knows fails here, before any byte is sent.
+  const zoneRow = (await stores.settings.list(BRAND_OWNER, 'brand')).find(r => r.key === 'g:tz')
+  const timeZone = (zoneRow?.value ?? DEFAULT_TZ) as string
+  const when = csvClock(timeZone)
   let next: Awaited<ReturnType<Stores['audit']['page']>> | null = await stores.audit.page({ limit: EXPORT_PAGE, beforeId: null })
   const encoder = new TextEncoder()
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(csvRow(AUDIT_CSV_HEADER)))
+      controller.enqueue(encoder.encode(csvRow(auditCsvHeader(timeZone))))
     },
     async pull(controller) {
       if (!next) return controller.close()
       const { lines, lastId, ...named } = next
       controller.enqueue(encoder.encode(lines.map(l => {
         const line = toLine(l, named)
-        return csvRow([line.at.iso, line.who, line.what, line.detail])
+        return csvRow([when(line.at.ms), line.who, line.what, line.detail])
       }).join('')))
       next = lastId === null ? null : await stores.audit.page({ limit: EXPORT_PAGE, beforeId: lastId })
     },

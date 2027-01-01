@@ -213,7 +213,7 @@ describe('routes 1 and 13 to 20 run their handlers (failure 1)', () => {
     const csv = await send('/api/audit/export.csv', { token: tokens.member })
     expect(csv.status).toBe(200)
     expect(csv.headers.get('Content-Type')).toBe('text/csv; charset=utf-8')
-    expect((await csv.text()).startsWith('"When","Who","What","Detail"\r\n')).toBe(true)
+    expect((await csv.text()).startsWith('"When (America/New_York)","Who","What","Detail"\r\n')).toBe(true)
   })
 })
 

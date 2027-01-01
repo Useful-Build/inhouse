@@ -120,11 +120,11 @@ export class Transport {
    * A GET whose answer is a file: its bytes and its `Content-Disposition`, with the same sign-in, timeout and refusals as
    * `call`. The schemas load only for a refusal, so a download never waits for them.
    */
-  async download(path: string): Promise<{ blob: Blob; disposition: string | null }> {
+  async download(path: string, timeoutMs = this.timeoutMs): Promise<{ blob: Blob; disposition: string | null }> {
     const headers: Record<string, string> = { Accept: '*/*', ...(await this.extra?.()) }
     const ctl = new AbortController()
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, this.timeoutMs)
+    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs)
     try {
       let res: Response
       try {
