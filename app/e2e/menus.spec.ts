@@ -13,7 +13,7 @@ const PAGES: readonly { id: string; title: string; dropdowns: number }[] = [
   { id: 'team-general', title: 'General', dropdowns: 1 },
   // Everyone's role but Sam's: the only admin's isn't a choice.
   { id: 'team-members', title: 'Members', dropdowns: 3 },
-  { id: 'team-modes', title: 'Models', dropdowns: 9 },
+  { id: 'team-modes', title: 'Models', dropdowns: 13 },
   { id: 'team-web', title: 'Web access', dropdowns: 0 },
   { id: 'team-slack', title: 'Notifications', dropdowns: 2 },
   { id: 'team-spend', title: 'Spending', dropdowns: 1 },

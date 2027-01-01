@@ -1,13 +1,14 @@
-// The model list: route 38, `GET /api/models`. The models a turn may run on now: every
-// catalogue model `resolveModel` accepts under the brand's settings (switched off or unpriced ones left out), each with
-// its effort as Settings sets it. Shape: models.json's (`{ default, modes: ModelMode[] }`), `default` the catalogue's
+// The model list: route 38, `GET /api/models`. The modes a turn may run on now: every one
+// `resolveModel` accepts under the brand's settings (switched off or unpriced ones left out), each with the model and
+// the effort Settings gives it. Shape: models.json's (`{ default, modes: ModelMode[] }`), `default` the catalogue's
 // default when it's on, else the first one on, else null.
 import { ModelModeSchema } from '../../shared/contract/model.ts'
 import type { ModelMode } from '../../shared/contract/model.ts'
 import { storesOf } from '../db/handler-kit.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { apiError, apiJson } from '../http.ts'
-import { CATALOG, resolveModel } from '../model/catalog.ts'
+import { MODES } from '../../shared/modes.ts'
+import { resolveModel } from '../model/catalog.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import type { Handler } from '../routes.ts'
 
@@ -23,10 +24,10 @@ export const listModels: Handler = async c => {
   }
   const view: SettingsView = settings
   const modes: ModelMode[] = []
-  for (const m of CATALOG) {
+  for (const m of MODES) {
     const r = resolveModel(m.id, view)
     if ('refused' in r) continue
-    modes.push(ModelModeSchema.parse({ id: m.id, label: m.label, model: m.name, sub: m.sub, effort: r.effort }))
+    modes.push(ModelModeSchema.parse({ id: m.id, label: m.label, model: r.model.name, sub: m.sub, effort: r.effort }))
   }
   const fallback = modes[0]?.id ?? null
   return apiJson({ default: modes.some(m => m.id === DEFAULT_MODEL_ID) ? DEFAULT_MODEL_ID : fallback, modes })

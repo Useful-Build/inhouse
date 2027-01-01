@@ -80,6 +80,20 @@ describe('promotion (N3)', () => {
     expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('personAsking')
   }))
 
+  it('a job started on Fable 5.2 at High while Max runs Opus 5.6 now carries on on Fable at High', () => inAgent(async h => {
+    await d1Chat(CHAT, MEMBER)
+    const deps = wireJobs(h)
+    deps.settingsAnswer = { ...deps.settingsAnswer as Exclude<typeof deps.settingsAnswer, { refused: unknown }>, model: 'claude-opus-5-6', pickerId: 'fable', effort: 'xhigh' }
+    const root = await h.submit(CHAT, 'key-fable1')
+    if (!('turnId' in root)) throw new Error(`refused ${JSON.stringify(root)}`)
+    await settle()
+    h.sql.exec("UPDATE turns SET model = 'claude-fable-5-2', picker_id = 'fable', effort = 'high' WHERE turn_id = ?", root.turnId)
+    h.push(root.turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    expect(liveTurn(h)).toMatchObject({ job_n: 1, model: 'claude-fable-5-2', picker_id: 'fable', effort: 'high' })
+  }))
+
   it('the turn that resumes after a person answered a question becomes a job when it hits max_turns', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)

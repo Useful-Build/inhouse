@@ -4,7 +4,7 @@ import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/noti
 import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, Money, ResourceKey } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
-import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeOnKey, noCap, thinkingModes, usageCap, usageSummary } from '../../state/derive'
+import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeModelKey, modeOnKey, noCap, thinkingModes, usageCap, usageSummary } from '../../state/derive'
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
@@ -15,7 +15,8 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { MODEL_FACTS } from '../../../shared/modes'
 import { dataExportFileName } from '../../../shared/contract/data-access'
 import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
 import { auditWords } from './audit-row'
@@ -26,6 +27,9 @@ import { spendMeter } from './spend-meter'
 
 declare const __APP_VERSION__: string
 declare const __RELEASE_SHA__: string
+
+const MODEL_NAMES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].name]))
+const MODEL_USES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].use]))
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo' | 'logo'
 /** A question asked before a row does what it does. `gives`: the action gives something or takes nothing away, so it's drawn as a normal one, not in the destructive colour. */
@@ -43,12 +47,14 @@ export interface Row {
   options?: string[]
   /** What a `select` row shows for each saved value, when the value isn't readable itself (a time zone id). */
   labels?: Record<string, string>
+  /** A line under each choice of a `select` row, by its saved value. */
+  notes?: Record<string, string>
   /** A second, quieter name beside the title: the model behind "Smart", an image model's maker. */
   also?: string
   /** The title's first words, set stronger than the rest: who made a change. */
   who?: string
-  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, and what a picture costs with an image model. */
-  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string }
+  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, what a picture costs with an image model, and the choice of model of a task mode. */
+  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string; model?: Row }
   /** A small tag beside the title ("Invited", "You", "Default"). */
   tag?: string
   /** What the setting is when nothing was saved, as the row shows it ("the default" in a stale-save notice). */
@@ -376,7 +382,10 @@ export function settingsPage(tab: string, env: Env): Page {
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
   const modeRows = modes.map((m): Row => ({
     ...R(m.label, m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
-    mode: { id: m.id, isDefault: m.label === defaultMode, switchKey: modeOnKey(m.id), on: m.on },
+    mode: {
+      id: m.id, isDefault: m.label === defaultMode, switchKey: modeOnKey(m.id), on: m.on,
+      model: R(m.label, '', 'select', MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model) ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
+    },
   }))
   const making = imageMaking(env)
   const imagesOn = making !== 'off'

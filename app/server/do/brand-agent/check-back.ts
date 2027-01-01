@@ -31,7 +31,7 @@ import type { TurnRow } from './core-shared.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { Refusal, SubmitTurn } from './ports.ts'
 import { checkBackKey, checkBackKeyParts, turnOff } from './called-off.ts'
-import { connectionsOffFrom } from './run-start.ts'
+import { asStarted, connectionsOffFrom } from './run-start.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
 
 // ---------- numbers ----------
@@ -271,7 +271,7 @@ export class CheckBacks {
     let settings: JobTurnSettings
     try {
       const own = from ? await this.p.deps.settings(from.picker_id) : null
-      const read = own === null || 'refused' in own ? await this.p.deps.defaultSettings(payload.chatId) : own
+      const read = own === null || 'refused' in own ? await this.p.deps.defaultSettings(payload.chatId) : asStarted(own, from!)
       if ('refused' in read) return later('no_model')
       settings = read
     } catch (err) {

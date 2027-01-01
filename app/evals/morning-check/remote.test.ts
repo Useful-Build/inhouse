@@ -708,8 +708,9 @@ describe('run.mjs arguments (failure 6)', () => {
   })
 
   it('--model maps to the catalogue\'s Default model label, and nothing else does', () => {
-    expect(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Max', 'Smart', 'Fast', 'Instant'])
-    for (const m of [undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-6 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
+    expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Smart', 'Fast', 'Instant'])
+    // Fable 5.2: no mode runs it as it ships, so naming it is refused, never run on Max's Opus.
+    for (const m of ['claude-fable-5-2', undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-6 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
   })
 
   it.each(['persist-dir', 'base-url', 'restart-cmd', 'shop-pattern', 'restart-wait-sec'])('remote with --%s is refused', k => {

@@ -14,8 +14,8 @@
 //    Elsewhere the Access token is refused (a per-PR deploy has no Access), and so is --budget.
 // The modes' options are mutually exclusive: a remote run given a local option (or the reverse) is refused, never ignored.
 import { DoorRefusal, EVAL_DB, EVAL_LEASE_TTL_MS } from '../targets/door.ts'
-import { EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR, EVAL_CAP, EVAL_ORIGIN_VAR } from '../targets/product.ts'
-import { CATALOG } from '../../server/model/catalog.ts'
+import { EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR, EVAL_CAP, EVAL_ORIGIN_VAR, PICKER_OF } from '../targets/product.ts'
+import { MODES } from '../../shared/modes.ts'
 
 export type RunArgs = Record<string, string | undefined>
 
@@ -47,9 +47,9 @@ function accessSet(env: Record<string, string | undefined>): boolean {
   return true
 }
 
-/** The product's Default model label for an API model id (the catalogue's picker label: claude-sonnet-5-6 is "Fast"), or a refusal. */
+/** The product's Default model label for an API model id (the label of the mode that runs it: claude-sonnet-5-6 is "Fast"), or a refusal. */
 export function defaultModelLabel(model: string | undefined): string {
-  const label = CATALOG.find(m => m.apiId === model)?.label
+  const label = MODES.find(m => m.id === PICKER_OF[model ?? ''])?.label
   if (!label) throw new Error(`run.mjs: --model ${JSON.stringify(model)} is no model the product serves, so the brand's Default model can't be set to it`)
   return label
 }

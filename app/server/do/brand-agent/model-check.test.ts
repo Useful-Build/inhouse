@@ -30,6 +30,18 @@ describe('modelUsable over D1 settings', () => {
     expect((await modelUsable(stores, unpriced)(['sonnet']))[0]).toBe(false)
     expect((await modelUsable(stores)(['nope']))[0]).toBe(false)
   })
+
+  it('Smart off leaves Max on, though both run Opus; the cheapest mode counts as cheaper only on a weaker model', async () => {
+    await setSetting('tm:opus:on', 'off')
+    expect(await modelUsable(stores)(['fable', 'opus'])).toEqual([true, false])
+    const cheaper = async () => modelUsable(stores)([{ cheaperThan: 'claude-opus-5-6' }, { cheaperThan: 'claude-haiku-5-5' }])
+    expect(await cheaper()).toEqual([true, false])
+    await setSetting('tm:haiku:model', 'fable')
+    expect(await cheaper()).toEqual([false, false])
+    await setSetting('tm:haiku:model', null)
+    await setSetting('tm:haiku:on', 'off')
+    expect(await cheaper()).toEqual([false, false])
+  })
 })
 
 describe('the other models a start checks again', () => {

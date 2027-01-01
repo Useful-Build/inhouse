@@ -54,7 +54,7 @@ import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
 import { actionOff, askersOf, calledOffAt, createOwedTable, fitOwed, markTold, owe, owedIn, pruneOwed, resumeKey, resumeKeyParts, toldBy, turnOff, unowe } from './called-off.ts'
 export { resumeKey, resumeKeyParts } from './called-off.ts'
-import { connectionsOffFrom } from './run-start.ts'
+import { asStarted, connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
 import type { StoredAttachment } from './run-start.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
@@ -557,7 +557,7 @@ export class Asks {
   }
 
   /**
-   * The resume turn: by the chat's owner, priority `next`, key `act_<id>`, `source: 'action'`, the asking turn's model.
+   * The resume turn: by the chat's owner, priority `next`, key `act_<id>`, `source: 'action'`, the asking turn's model and effort.
    * The asking turn's row gone (pruned, or never in this object): the chat's owner and the brand's default model. Its
    * model off now: the brand's default model. A chat this object never ran has no owner here: gone. No usable model at
    * all: tried again later.
@@ -575,7 +575,7 @@ export class Asks {
         return 'retry'
       }
       settings = fallback
-    }
+    } else settings = asStarted(settings, asking!)
     const next = this.resumeTry(row)
     if ('done' in next) return next.done
     // Called off since the resume was claimed (a try held back by a pause or a damaged session).

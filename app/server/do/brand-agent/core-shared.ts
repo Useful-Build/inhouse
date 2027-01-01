@@ -12,6 +12,7 @@ import type { TurnOutcome } from './map-events.ts'
 import type { SocketAuthority } from './authority.ts'
 import type { SpanSink } from '../../trace/export.ts'
 import type { LiveNotices } from './sockets.ts'
+import type { ModelAsk } from './model-check.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { SavedNotes } from '../../mcp/tools/memory/notes.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
@@ -188,10 +189,10 @@ export interface CoreDeps {
   /** A new session id (a UUID); tests pass literal ones. */
   newSessionId?: () => string
   /**
-   * Whether the turn's model (its picker id) is still on and priced in the brand's settings, read when the turn starts
-   * (it may have waited in the queue since route 29 resolved it). Throws when the settings can't be read.
+   * Whether the turn's mode (its picker id) is still on, with a model we can price, in the brand's settings, read when the
+   * turn starts (it may have waited in the queue since route 29 resolved it). Throws when the settings can't be read.
    */
-  modelUsable: (pickerIds: readonly string[]) => Promise<boolean[]>
+  modelUsable: (asks: readonly ModelAsk[]) => Promise<boolean[]>
   /**
    * The brand's web search switch read again when the turn starts (`ADMIT_ONE_CALL`: the egress then keeps the turn's
    * own switches, so a switch turned off while the turn waited applies here). Absent (tests): the turn keeps what it

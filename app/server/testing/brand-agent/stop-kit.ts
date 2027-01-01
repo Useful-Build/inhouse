@@ -9,6 +9,7 @@ import { d1Chat, ev, settle } from './core-harness.ts'
 import type { Harness } from './core-harness.ts'
 import { cp, jobsOf, wireJobs } from './job-kit.ts'
 import { Asks, d1Reports } from '../../do/brand-agent/asks.ts'
+import type { AsksDeps } from '../../do/brand-agent/asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from '../../do/brand-agent/invocations.ts'
 
 export { cp }
@@ -18,9 +19,9 @@ export const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort
 export const by = { kind: 'person' as const, memberId: ASKER }
 export const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 
-export const asksOf = (h: Harness, d1: D1Database = db) => new Asks({
+export const asksOf = (h: Harness, d1: D1Database = db, settings: AsksDeps['settings'] = async () => SETTINGS) => new Asks({
   sql: h.sql, scheduler: h.sched, db: d1, core: h.core, now: () => h.clock.now,
-  deps: { texts: { result: p => `${p.title} is ${p.state}.`, steps: p => `${p.title} ran.` }, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS },
+  deps: { texts: { result: p => `${p.title} is ${p.state}.`, steps: p => `${p.title} ran.` }, settings, defaultSettings: async () => SETTINGS },
 })
 
 export async function send(h: Harness, chat: string): Promise<string> {

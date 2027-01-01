@@ -1,5 +1,6 @@
-// The model catalogue (p3-design 4.9 and 8.2): the models a turn may run on, their API ids, default efforts and prices,
-// and `resolveModel`, the one function route 29 (send a turn) and route 38 (the model list) decide a model with.
+// The model catalogue (p3-design 4.9 and 8.2): the models a turn may run on, their API ids and prices, and
+// `resolveModel`, the one function route 29 (send a turn) and route 38 (the model list) decide a model with, from the mode
+// the person picked (shared/modes.ts) and the brand's settings.
 // A missing price returns `model_off` so every selectable model can be priced by the spend gate.
 //
 // Prices: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-21). Fable 5.2, Opus 5.6 and Sonnet 5.6
@@ -12,6 +13,9 @@
 import type { Effort } from '../../shared/contract/common.ts'
 import type { ErrorReason } from '../../shared/contract/common.ts'
 import { EFFORT_LABELS } from '../../shared/contract/settings-table.ts'
+import type { ModelKey } from '../../shared/contract/settings-table.ts'
+import { MODEL_FACTS, MODES } from '../../shared/modes.ts'
+import type { Mode } from '../../shared/modes.ts'
 
 /** One input-token tier of a model's price card (8.3). Rates in micro-USD per million tokens. */
 export interface PriceTier {
@@ -36,13 +40,9 @@ export interface Price {
 }
 
 export interface CatalogModel {
-  /** The picker's id, as in the `tm:<id>:effort` and `tm:<id>:on` settings keys. */
-  id: string
-  /** The picker's label. */
-  label: string
-  /** The model's name and the picker's line under it (route 38; the client's models.json). */
+  /** Its short key, the value of `tm:<mode>:model`. Never a mode's id, though the two are spelled alike: several modes may run one model. */
+  id: ModelKey
   name: string
-  sub: string
   /** The Messages API model id. */
   apiId: string
   /**
@@ -51,9 +51,7 @@ export interface CatalogModel {
    * To go back a version, swap the ids and keep every ceiling below: a turn waiting on the newer id needs them too.
    */
   formerApiIds?: readonly string[]
-  /** The effort used when the brand set none (`tm:<id>:effort`). */
-  defaultEffort: Effort
-  /** When null, `resolveModel` refuses the model. */
+  /** When null, no mode runs on it. */
   price: Price | null
 }
 
@@ -70,13 +68,13 @@ function card(input: number, output: number, cacheWrite5m: number, cacheWrite1h:
   return { tiers: [{ uptoInputTokens: null, input, output, cacheWrite5m, cacheWrite1h, cacheRead }], ...NO_MODIFIERS }
 }
 
-/** Strongest first. The picker ids and labels are the ones the client's models.json names. */
+/** Strongest first. */
 export const CATALOG: readonly CatalogModel[] = [
-  { id: 'fable', label: 'Max', name: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', apiId: 'claude-fable-5-2', defaultEffort: 'high', price: card(usd(8), usd(40), usd(10), usd(16), usd(0.2)) },
-  { id: 'opus', label: 'Smart', name: 'Opus 5.6', sub: 'Best for everyday work', apiId: 'claude-opus-5-6', formerApiIds: ['claude-opus-5-5'], defaultEffort: 'medium', price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
-  { id: 'sonnet', label: 'Fast', name: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', apiId: 'claude-sonnet-5-6', formerApiIds: ['claude-sonnet-5-5'], defaultEffort: 'medium', price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
+  { id: 'fable', name: MODEL_FACTS.fable.name, apiId: 'claude-fable-5-2', price: card(usd(8), usd(40), usd(10), usd(16), usd(0.2)) },
+  { id: 'opus', name: MODEL_FACTS.opus.name, apiId: 'claude-opus-5-6', formerApiIds: ['claude-opus-5-5'], price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
+  { id: 'sonnet', name: MODEL_FACTS.sonnet.name, apiId: 'claude-sonnet-5-6', formerApiIds: ['claude-sonnet-5-5'], price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
   {
-    id: 'haiku', label: 'Instant', name: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', apiId: 'claude-haiku-5-5', defaultEffort: 'low',
+    id: 'haiku', name: MODEL_FACTS.haiku.name, apiId: 'claude-haiku-5-5',
     price: {
       tiers: [
         { uptoInputTokens: 100_000, input: usd(0.1), output: usd(0.5), cacheWrite5m: usd(0.125), cacheWrite1h: usd(0.2), cacheRead: usd(0.01) },
@@ -105,9 +103,6 @@ export const TURN_CEILING_MICRO: Readonly<Record<string, number>> = {
   'claude-haiku-5-5': 5_320_000,
 }
 
-/** The model the engine's background calls use when it's on and priced; otherwise they use the turn's model. */
-const SIDE_MODEL_ID = 'haiku'
-
 /** The Settings page's effort labels (settings-table.ts `EFFORT_LABELS`) to the engine's efforts, in the same order. */
 export const EFFORT_BY_LABEL: Readonly<Record<(typeof EFFORT_LABELS)[number], Effort>> = {
   Low: 'low', Medium: 'medium', High: 'high', 'Extra high': 'xhigh', Highest: 'max',
@@ -117,33 +112,51 @@ export const EFFORT_BY_LABEL: Readonly<Record<(typeof EFFORT_LABELS)[number], Ef
 export type SettingsView = Readonly<Record<string, string | boolean | null | undefined>>
 
 export interface ResolvedModel {
+  mode: Mode
   model: CatalogModel
   effort: Effort
-  /** The API id the engine's background calls use (the Haiku entry if it's on and priced, else the turn's model). */
+  /** The API id the engine's background calls use (Haiku while Instant is on and it is priced, else the turn's model). */
   sideApiId: string
 }
 
 export type ModelRefusal = { code: 'invalid' } | { code: 'forbidden'; reason: Extract<ErrorReason, 'model_off'> }
 
 /** Switched off only when `tm:<id>:on` is exactly `'off'`; a missing key or `'on'` is on (as derive.ts reads it). */
-const isOn = (id: string, settings: SettingsView) => settings[`tm:${id}:on`] !== 'off'
-const usable = (m: CatalogModel, settings: SettingsView) => isOn(m.id, settings) && m.price !== null
+const isOn = (modeId: string, settings: SettingsView) => settings[`tm:${modeId}:on`] !== 'off'
 
 /**
- * The model a turn runs on, from the picker's id and the brand's settings: unknown → `invalid`; switched off or
- * unpriced → `forbidden`/`model_off`. The effort is `tm:<id>:effort`'s label, else the catalogue's default.
+ * The cheap model the engine uses by itself beside the turn's own (Haiku for background calls, Sonnet for the
+ * `researcher`), or null when the brand has it off. Its switch is the mode of the same id's. Never the model an Admin gave
+ * that mode: Instant on Opus must not put every background call on Opus.
+ */
+export function helperModel(id: 'haiku' | 'sonnet', settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG): string | null {
+  const model = catalog.find(m => m.id === id)
+  return model && model.price !== null && isOn(id, settings) ? model.apiId : null
+}
+
+/**
+ * What a turn runs on, from the mode's id and the brand's settings: an unknown mode → `invalid`; one switched off, or with
+ * no priced model → `forbidden`/`model_off`. The model is `tm:<id>:model`'s when it's one we can price, else the mode's
+ * own; the effort is `tm:<id>:effort`'s label, else the mode's own.
  * `catalog` is for tests only (a priced copy); every caller uses the default.
  */
 export function resolveModel(
-  pickerId: string, settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG,
+  modeId: string, settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG,
 ): ResolvedModel | { refused: ModelRefusal } {
-  const model = catalog.find(m => m.id === pickerId)
-  if (!model) return { refused: { code: 'invalid' } }
-  if (!usable(model, settings)) return { refused: { code: 'forbidden', reason: 'model_off' } }
-  const label = settings[`tm:${model.id}:effort`]
+  const mode = MODES.find(m => m.id === modeId)
+  if (!mode) return { refused: { code: 'invalid' } }
+  const priced = (key: unknown) => catalog.find(m => m.id === key && m.price !== null)
+  const model = priced(settings[`tm:${mode.id}:model`]) ?? priced(mode.model)
+  if (!model || !isOn(mode.id, settings)) return { refused: { code: 'forbidden', reason: 'model_off' } }
+  const label = settings[`tm:${mode.id}:effort`]
   const effort = typeof label === 'string' && Object.hasOwn(EFFORT_BY_LABEL, label)
     ? EFFORT_BY_LABEL[label as keyof typeof EFFORT_BY_LABEL]
-    : model.defaultEffort
-  const side = catalog.find(m => m.id === SIDE_MODEL_ID)
-  return { model, effort, sideApiId: side && usable(side, settings) ? side.apiId : model.apiId }
+    : mode.effort
+  return { mode, model, effort, sideApiId: helperModel('haiku', settings, catalog) ?? model.apiId }
+}
+
+/** Whether `a` is a weaker, cheaper model than `b` (API ids, former ones included): the catalogue is strongest first. */
+export function weakerModel(a: string, b: string): boolean {
+  const rank = (apiId: string) => CATALOG.indexOf(modelByApiId(apiId)!)
+  return rank(a) > rank(b)
 }

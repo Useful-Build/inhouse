@@ -22,10 +22,12 @@ import { fileIcon, fileSize } from '@/lib/file-meta'
 import { useDictation } from './use-dictation'
 import { prepareChatAhead, prepareOnOpen } from '../state/prestart'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { ToolTile } from './ToolTile'
+import { ModelItems } from './ModelItems'
+import { OWN_MARK } from './menu-mark'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
@@ -61,8 +63,6 @@ const NONE_OFF: Readonly<Record<string, boolean>> = {}
 const MENU = 'box-border max-w-screen-gutter border-input'
 const ATTACH_ITEM = 'rounded-xl px-2'
 const FILE_TYPES = 'PDF, spreadsheets, images, invoices'
-// Radix draws its own check or dot at the left of checkbox and radio items; these rows show their own marker.
-const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const ROUND = 'flex size-8.5 flex-none items-center justify-center rounded-full'
 // A disabled Send keeps its flat look, not Button's faded one; in the box that opens it takes no pointer unless it says why it waits.
 const SEND = 'size-9 flex-none rounded-full disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 disabled:pointer-events-auto'
@@ -740,23 +740,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         )}
       </InputGroupAddon>
     </InputGroup>
-  )
-}
-
-/** The model choices, in the model menu and, on a phone, in "+". */
-function ModelItems({ modes, sel, onPick }: { modes: { id: string; label: string; model: string; sub: string; on?: boolean }[]; sel: string; onPick: (id: string) => void }) {
-  return (
-    <DropdownMenuRadioGroup aria-label="Model" value={sel} onValueChange={onPick}>
-      {modes.map(m => (
-        <DropdownMenuRadioItem key={m.id} value={m.id} disabled={m.on === false} className={cn(OWN_MARK, 'py-2')}>
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-medium">{m.label}</span>
-            <span className="block text-xs text-muted-foreground">{m.on === false ? `${m.model} · Switched off by your Admin` : `${m.model} · ${m.sub}`}</span>
-          </span>
-          {sel === m.id && <Icon name="check" size={18} className="text-foreground" />}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
   )
 }
 

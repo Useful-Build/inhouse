@@ -605,6 +605,7 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
   afterEach(async () => {
     await setSetting('g:mode', null)
     for (const m of ['sonnet', 'opus', 'fable']) await setSetting(`tm:${m}:on`, null)
+    for (const m of ['sonnet', 'haiku']) await setSetting(`tm:${m}:model`, null)
   })
 
   it('a brand on Instant: the system routine runs on Sonnet 5.6, a team routine on the brand\'s Haiku 5.5', async () => {
@@ -628,7 +629,7 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
     expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
   })
 
-  it.each([['Smart', 'claude-opus-5-6', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-6', 'sonnet']])(
+  it.each([['Smart', 'claude-opus-5-6', 'opus'], ['Max', 'claude-opus-5-6', 'fable'], ['Fast', 'claude-sonnet-5-6', 'sonnet']])(
     'a brand on %s: both kinds keep the brand\'s model', async (label, apiId, pickerId) => {
       await setSetting('g:mode', label)
       const h = harness()
@@ -639,6 +640,22 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
       expect((await modelsOf(team.id)).stored).toEqual([[apiId, pickerId]])
     },
   )
+
+  // The floor is the model's, not the mode's name. Ways it could fail: Fast given Haiku passes as the floor, or Instant
+  // given Opus is moved off it.
+  it.each([
+    ['Fast', { sonnet: 'haiku' }, ['claude-opus-5-6', 'opus'], ['claude-haiku-5-5', 'sonnet']],
+    ['Instant', { haiku: 'opus' }, ['claude-opus-5-6', 'haiku'], ['claude-opus-5-6', 'haiku']],
+  ] as const)('a brand on %s, which an Admin gave another model: the floor goes by the model', async (label, models, onSystem, onTeam) => {
+    await setSetting('g:mode', label)
+    for (const [mode, model] of Object.entries(models)) await setSetting(`tm:${mode}:model`, model)
+    const h = harness()
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
+    await h.tick(six(D1))
+    expect((await modelsOf(sys.id)).stored).toEqual([onSystem])
+    expect((await modelsOf(team.id)).stored).toEqual([onTeam])
+  })
 
   it("a resume whose asking turn is gone: in the system routine's run chat on the floor, in a team routine's or a person's chat on the brand's model", async () => {
     await setSetting('g:mode', 'Instant')
@@ -669,7 +686,7 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
 
   it.each([
     [['sonnet'], 'claude-opus-5-6', 'opus'],
-    [['sonnet', 'opus'], 'claude-fable-5-2', 'fable'],
+    [['sonnet', 'opus'], 'claude-opus-5-6', 'fable'],
   ])('%j switched off on Instant: the system routine runs on the weakest model left at or above the floor', async (off, apiId, pickerId) => {
     await setSetting('g:mode', 'Instant')
     for (const m of off) await setSetting(`tm:${m}:on`, 'off')

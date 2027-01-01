@@ -39,10 +39,10 @@ const refused = (key: string) => key.startsWith('p:') || key === 'd:support' || 
 const parses = (key: string, v: unknown) => settingSpec(key)!.value.safeParse(v).success
 
 describe('the page and the registry (failures 1 to 3)', () => {
-  const keys = new Set(rows.flatMap(r => [r.key, r.mode?.switchKey]).filter((k): k is string => !!k))
+  const keys = new Set(rows.flatMap(r => [r.key, r.mode?.switchKey, r.mode?.model?.key]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 'im:default', 'im:muse:on', 'im:vector:on', 'im:gpt:quality', 'im:sunburst:on', 'im:sunburst:quality', 'im:sunburst25:quality', 'im:nano:quality', 'im:day', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 'tm:fable:model', 't:webfetch_on', 't:websearch', 't:images', 'im:default', 'im:muse:on', 'im:vector:on', 'im:gpt:quality', 'im:sunburst:on', 'im:sunburst:quality', 'im:sunburst25:quality', 'im:nano:quality', 'im:day', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
     expect(keys).not.toContain('d:support')
   })
@@ -53,7 +53,8 @@ describe('the page and the registry (failures 1 to 3)', () => {
 
   it('parses every option, default and switch value the page offers', () => {
     for (const r of rows) {
-      const { switchKey } = r.mode ?? {}
+      const { switchKey, model } = r.mode ?? {}
+      if (model) for (const o of [model.value, ...model.options!]) expect(parses(model.key!, o), `${model.key} ${o}`).toBe(true)
       if (switchKey) for (const v of ['off', 'on']) expect(parses(switchKey, v), `${switchKey} ${v}`).toBe(true)
       // The web choice is two settings (Settings.tsx `setWeb`): a mode and a switch.
       if (r.key === 't:webfetch_on') for (const o of r.options!) expect(o === 'none' ? parses('t:webfetch_on', false) : parses('t:webfetch_mode', o) && parses('t:webfetch_on', true), `web ${o}`).toBe(true)

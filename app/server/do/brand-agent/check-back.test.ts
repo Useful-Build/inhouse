@@ -187,6 +187,19 @@ describe("the turn it opens (failure 4)", () => {
     expect(opened(h, chat).map(t => t.client_key)).toEqual([checkBackKey(turnId, 1)])
   }, on))
 
+  it('set by a turn on Fable 5.2 at High while Max runs Opus 5.6 now: it opens on Fable at High; off now: on the default', () => inAgent(async h => {
+    for (const [off, want] of [[false, ['claude-fable-5-2', 'fable', 'high']], [true, ['claude-sonnet-5-6', 'sonnet', 'medium']]] as const) {
+      const { turnId, chat } = await liveTurn(h)
+      h.sql.exec("UPDATE turns SET model = 'claude-fable-5-2', picker_id = 'fable', effort = 'high' WHERE turn_id = ?", turnId)
+      cbs(h).set(turnId, { minutes: 1, note: NOTE })
+      await finish(h, turnId)
+      h.clock.now += MIN
+      const now = { ...SETTINGS, model: 'claude-opus-5-6', pickerId: 'fable', effort: 'xhigh' as const }
+      expect(await cbs(h, { settings: async () => (off ? { refused: 'model_off' } : now) }).due(taskOf(h, chat))).toEqual({ done: true })
+      expect(opened(h, chat).map(t => [t.model, t.picker_id, t.effort])).toEqual([want])
+    }
+  }, on))
+
   it("the setting turn's row gone: the chat's owner gets it on the default model", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     cbs(h).set(turnId, { minutes: 1, note: NOTE })

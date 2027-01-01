@@ -247,6 +247,21 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
       .toEqual({ prompt: '', resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, sessionId: '00000000-0000-4000-8000-000000000001' })
   }))
 
+  it('a turn parked on Fable 5.2 at High while Max runs Opus 5.6 now resumes on Fable at High, under Fable\'s ceiling and Max\'s switch', () => inAgent(async h => {
+    await d1Chat('c-resfable', MEMBER)
+    const a = ok(await h.core.submitTurn({
+      chatId: 'c-resfable', by: { kind: 'person', memberId: MEMBER }, model: 'claude-fable-5-2', pickerId: 'fable', effort: 'high', sideModel: 'claude-haiku-5-5',
+      subagentModel: 'claude-sonnet-5-6', maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: 'key-resfable', text: 'q', priority: 'next', model: 'fable', attachments: [] },
+    })); await settle()
+    defer(h, a.turnId)
+    const r = ok(await h.core.resumeDeferred('c-resfable', 'allow', qid(a.turnId))); await settle()
+    expect(h.turn(r.turnId)).toMatchObject({ model: 'claude-fable-5-2', picker_id: 'fable', effort: 'high', subagent_model: 'claude-sonnet-5-6' })
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as Record<string, unknown>).find(s => s.runId === r.turnId)!
+    expect(start).toMatchObject({ model: 'claude-fable-5-2', effort: 'high', maxBudgetUsd: 52.12 })
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', r.turnId).one().token_hash
+    expect(h.core.checkRunToken(hash, 'model')).toMatchObject({ model: 'claude-fable-5-2', pickerId: 'fable' })
+  }))
+
   it('the connections switched off for the parked message stay off for its resume: on the turn and its grant', () => inAgent(async h => {
     await d1Chat('c-resoff', MEMBER)
     const a = ok(await h.submit('c-resoff', 'key-resoff', { connectionsOff: ['mcp:notes', 'mcp:desk'] })); await settle()

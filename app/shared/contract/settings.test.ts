@@ -24,7 +24,7 @@ describe('key patterns (failures 2 and 3)', () => {
     expect(parses('l:restock', '50 units')).toBe(true)
   })
   test.prop([fc.string({ maxLength: 20 }).filter(s => !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(s))])('an id with odd characters matches no pattern', id => {
-    for (const k of [`tm:${id}:effort`, `tm:${id}:on`, `l:${id}`]) expect(settingSpec(k)).toBeNull()
+    for (const k of [`tm:${id}:effort`, `tm:${id}:on`, `tm:${id}:model`, `l:${id}`]) expect(settingSpec(k)).toBeNull()
   })
   it('takes a member id or anyone as an approver, never a name or an email', () => {
     expect(parses('a:0', 'm_abc123')).toBe(true)
@@ -43,7 +43,7 @@ describe('SETTING_KEY_EXAMPLES', () => {
   it('names a key every registry entry answers for, once each', () => {
     for (const key of SETTING_KEY_EXAMPLES) expect(settingSpec(key), key).not.toBeNull()
     expect(new Set(SETTING_KEY_EXAMPLES).size).toBe(SETTING_KEY_EXAMPLES.length)
-    expect(SETTING_KEY_EXAMPLES).toEqual(expect.arrayContaining(['g:name', 'tm:fable:effort', 'tm:fable:on', 'l:returns', 'a:0']))
+    expect(SETTING_KEY_EXAMPLES).toEqual(expect.arrayContaining(['g:name', 'tm:fable:effort', 'tm:fable:on', 'tm:fable:model', 'l:returns', 'a:0']))
   })
 })
 

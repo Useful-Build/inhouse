@@ -13,6 +13,7 @@ const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage }) }
 const picker = (page: Page, label: string) => page.getByRole('button', { name: `Model: ${label}` })
 const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking for ${mode}: ${value}`, exact: true })
+const model = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Model for ${mode}: ${value}`, exact: true })
 const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: mode, exact: true })
 const defaultDot = (page: Page, mode: string) => page.getByRole('radio', { name: `Make ${mode} the default`, exact: true })
 const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.boundingBox(); expect(b).not.toBeNull(); return b! }
@@ -23,13 +24,14 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   const items = page.getByRole('menuitemradio')
   await expect(items).toHaveCount(4)
   await expect(items.nth(0)).toContainText('Max')
-  await expect(items.nth(0)).toContainText('Fable 5.2 · Complex problems and long jobs · Highest cost')
+  await expect(items.nth(0)).toContainText('Opus 5.6 · Extra high')
+  await expect(items.nth(0)).toContainText('Complex problems and long jobs · Highest cost')
   await expect(items.nth(1)).toContainText('Smart')
-  await expect(items.nth(1)).toContainText('Opus 5.6 · Best for everyday work')
+  await expect(items.nth(1)).toContainText(/Opus 5\.6 · Medium.*Best for everyday work/)
   await expect(items.nth(2)).toContainText('Fast')
-  await expect(items.nth(2)).toContainText('Sonnet 5.6 · Quick, reliable answers · Lower cost')
+  await expect(items.nth(2)).toContainText(/Sonnet 5\.6 · Medium.*Quick, reliable answers · Lower cost/)
   await expect(items.nth(3)).toContainText('Instant')
-  await expect(items.nth(3)).toContainText('Haiku 5.5 · Simple lookups and sorting · Lowest cost')
+  await expect(items.nth(3)).toContainText(/Haiku 5\.5 · Low.*Simple lookups and sorting · Lowest cost/)
   await expect(items.nth(1)).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('Admins choose which models the team can use, in Settings.')).toBeVisible()
   await keep(page, '1440-mode-picker')
@@ -38,7 +40,7 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   // The page: four rows in order, their defaults, and every one on.
   await page.goto('/?demo#/settings/team-modes')
   await expect(page.getByRole('heading', { name: 'Models', level: 1 })).toBeVisible()
-  await expect(effort(page, 'Max', 'High')).toBeVisible()
+  await expect(effort(page, 'Max', 'Extra high')).toBeVisible()
   await expect(effort(page, 'Smart', 'Medium')).toBeVisible()
   await expect(effort(page, 'Fast', 'Medium')).toBeVisible()
   await expect(effort(page, 'Instant', 'Low')).toBeVisible()
@@ -82,7 +84,7 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
 
   // Effort persists across a reload.
   await page.goto('/?demo#/settings/team-modes')
-  await effort(page, 'Max', 'High').click()
+  await effort(page, 'Max', 'Extra high').click()
   await expect(page.getByRole('option')).toHaveCount(5)
   for (const o of ['Low', 'Medium', 'High', 'Extra high', 'Highest']) await expect(page.getByRole('option', { name: o, exact: true })).toBeVisible()
   await page.getByRole('option', { name: 'Highest' }).click()
@@ -96,9 +98,27 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
   await expect(picker(page, 'Smart')).toBeVisible()
   await page.goto('/?demo#/settings/team-modes')
-  await expect(effort(page, 'Max', 'High')).toBeVisible()
+  await expect(effort(page, 'Max', 'Extra high')).toBeVisible()
   await expect(modeSwitch(page, 'Instant')).toHaveAttribute('aria-checked', 'true')
   await expect(defaultDot(page, 'Smart')).toBeChecked()
+})
+
+test('An Admin gives Max another model: the column saves it, the message box says so and no other mode changes; a mode that is off has no choice', async ({ page }) => {
+  await start(page, '#/settings/team-modes')
+  for (const [m, on] of [['Max', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6'], ['Instant', 'Haiku 5.5']] as const) await expect(model(page, m, on)).toBeVisible()
+  await model(page, 'Max', 'Opus 5.6').click()
+  await expect(page.getByRole('option')).toHaveText([/^Fable 5\.2/, /^Opus 5\.6/, /^Sonnet 5\.6/, /^Haiku 5\.5/])
+  await keep(page, '1440-model-picker-open')
+  await page.getByRole('option', { name: /^Fable 5\.2/ }).click()
+  await expect(model(page, 'Max', 'Fable 5.2')).toBeVisible()
+  await expect(effort(page, 'Max', 'Extra high')).toBeVisible()
+  await modeSwitch(page, 'Instant').click()
+  await expect(page.getByRole('combobox', { name: /^Model for Instant/ })).toHaveCount(0)
+
+  await page.goto('/?demo#/today')
+  await picker(page, 'Smart').click()
+  const items = page.getByRole('menuitemradio')
+  await expect(items).toHaveText([/^Max.*Fable 5\.2 · Extra high/, /^Smart.*Opus 5\.6 · Medium/, /^Fast.*Sonnet 5\.6 · Medium/])
 })
 
 test('Settings search finds Models by its name, effort, Thinking effort and each mode label', async ({ page }) => {

@@ -4,7 +4,8 @@ import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, Res
 import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
-import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
+import { MODEL_FACTS } from '../../shared/modes'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -852,17 +853,24 @@ export const photoOf = (data: AgentData, id: string): string | null =>
 
 /** The effort choices of a model, as the engine names them and as the Settings dropdown shows them. */
 export const EFFORTS: [Effort, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Highest']]
-/** The settings key of a mode's effort (value: its label in EFFORTS) and of its on switch (value: "off" when the team can't use it). */
+/** The settings key of a mode's effort (value: its label in EFFORTS), of its model (value: a `MODEL_KEYS` one) and of its on switch (value: "off" when the team can't use it). */
 export const modeEffortKey = (id: string) => `tm:${id}:effort`
+export const modeModelKey = (id: string) => `tm:${id}:model`
 export const modeOnKey = (id: string) => `tm:${id}:on`
+/** "Opus 5.6 · Extra high": what a mode runs on. */
+export const runsOn = (m: { model: string; effort: Effort }) => `${m.model} · ${EFFORTS.find(([e]) => e === m.effort)![1]}`
 
-/** Every model, strongest first, with the effort and on/off an admin set in Settings. */
+/** Every mode, strongest first, with the model, effort and on/off an admin set in Settings. */
 export const thinkingModes = (data: AgentData, saved: Record<string, string>): ThinkingMode[] =>
-  data.models.map(m => ({
-    ...m,
-    effort: EFFORTS.find(([, label]) => label === saved[modeEffortKey(m.id)])?.[0] ?? m.effort,
-    on: saved[modeOnKey(m.id)] !== 'off',
-  }))
+  data.models.map(m => {
+    const model = MODEL_KEYS.find(k => k === saved[modeModelKey(m.id)])
+    return {
+      ...m,
+      model: model ? MODEL_FACTS[model].name : m.model,
+      effort: EFFORTS.find(([, label]) => label === saved[modeEffortKey(m.id)])?.[0] ?? m.effort,
+      on: saved[modeOnKey(m.id)] !== 'off',
+    }
+  })
 
 /** The model a new question uses: the saved Default model if it is on, else the agent's default, else the first mode that is on. */
 export const defaultModeId = (data: AgentData, saved: Record<string, string>): string => {

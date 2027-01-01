@@ -526,7 +526,7 @@ export class AgentCore extends AgentCoreIngest {
     // own message, read from the turn itself on every call.
     const t = this.turn(grant.turnId)
     return {
-      ...grant, ...connectionsOffFrom(t?.connections_off_json ?? null), ...(t?.request_id ? { requestId: t.request_id } : {}),
+      ...grant, ...(t ? { pickerId: t.picker_id } : {}), ...connectionsOffFrom(t?.connections_off_json ?? null), ...(t?.request_id ? { requestId: t.request_id } : {}),
       ...(t?.source === 'person' && t.job_id === null ? { personAsking: true as const } : {}), ...(this.chatState(grant.chatId)?.tool_list_session === grant.sessionId ? { toolListInSystem: true as const } : {}),
     }
   }

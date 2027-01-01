@@ -2,9 +2,12 @@
 // morning-check/remote.ts ensureDefaultModel writes `g:mode`: the technical setting `tm:<picker>:effort` (settings-table.ts,
 // a label from EFFORT_LABELS; server/model/catalog.ts resolveModel reads it for every turn). The seeded Admin PUTs the
 // label with the setting's revision, then the value is read back. Anything but the label read back stops the run.
-// The previous value is put back at the end and on signals; a key that was never set goes back to the model's catalogue
+// The previous value is put back at the end and on signals; a key that was never set goes back to the mode's own
 // default label (the same effort resolveModel uses for a missing key: the API has no way to unset it).
-import { CATALOG, EFFORT_BY_LABEL } from '../../../server/model/catalog.ts'
+import { EFFORT_BY_LABEL } from '../../../server/model/catalog.ts'
+import { MODES } from '../../../shared/modes.ts'
+import type { Mode } from '../../../shared/modes.ts'
+import { PICKER_OF } from '../../targets/product.ts'
 import type { ApiCall } from '../../morning-check/remote.ts'
 
 export interface SettingsApi { admin: ApiCall }
@@ -15,17 +18,20 @@ const LABELS = Object.keys(EFFORT_BY_LABEL)
 
 const said = (what: string, r: { status: number; json: unknown }) => new Error(`read-side: ${what} answered ${r.status}`)
 
-/** The setting's key for an API model id. */
-export function effortKey(apiId: string): string {
-  const m = CATALOG.find((x) => x.apiId === apiId)
-  if (!m) throw new Error(`read-side: ${apiId} is not in the catalogue`)
-  return `tm:${m.id}:effort`
+/** The mode that runs an API model id. */
+function modeOf(apiId: string): Mode {
+  const mode = MODES.find((m) => m.id === PICKER_OF[apiId])
+  if (!mode) throw new Error(`read-side: no mode runs ${apiId}`)
+  return mode
 }
 
-/** The catalogue default effort's label for an API model id. */
-export function defaultLabel(apiId: string): string {
-  const m = CATALOG.find((x) => x.apiId === apiId)!
-  return Object.entries(EFFORT_BY_LABEL).find(([, e]) => e === m.defaultEffort)![0]
+/** The setting's key for an API model id. */
+export const effortKey = (apiId: string): string => `tm:${modeOf(apiId).id}:effort`
+
+/** The default effort's label for an API model id. */
+export const defaultLabel = (apiId: string): string => {
+  const { effort } = modeOf(apiId)
+  return Object.entries(EFFORT_BY_LABEL).find(([, e]) => e === effort)![0]
 }
 
 async function readSetting(api: SettingsApi, key: string): Promise<{ value: unknown; rev: number }> {

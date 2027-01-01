@@ -99,7 +99,7 @@ class Reads {
 
   deps() {
     return {
-      modelUsable: async (ids: readonly string[]) => {
+      modelUsable: async (ids: readonly unknown[]) => {
         await this.asked('model')
         if (this.script.model === 'throws') this.fail('model')
         return ids.map((_, i) => i === 0 ? this.script.model === 'on' : this.script.cheaper)

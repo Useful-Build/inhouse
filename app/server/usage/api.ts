@@ -8,7 +8,6 @@ import type { UsageData, UsageRow } from '../../shared/contract/usage.ts'
 import { readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
-import { modelByApiId } from '../model/catalog.ts'
 import { imageModelName } from '../model/image-models.ts'
 import { START_HOLD_MICRO } from './ledger.ts'
 import { MONTH_KEY, monthName } from './month.ts'
@@ -27,8 +26,9 @@ const runs = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
 const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
+// A model's row never names a mode: two modes may run one model, and an Admin may change which.
 const modelRow = (r: UsageGroupRow): UsageRow => ({
-  name: modelName(r.key) ?? imageModelName(r.key) ?? r.key, sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
+  name: modelName(r.key) ?? imageModelName(r.key) ?? r.key, sub: questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 
 /** The view as the shared contract's `UsageData`. */

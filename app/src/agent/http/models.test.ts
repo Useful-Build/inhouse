@@ -1,12 +1,17 @@
-// The client's model catalogue against the server's (a differential test: the two lists are written apart and must agree),
+// The modes the client lists against what the server resolves with no settings (what it shows is what runs),
 // and which models the picker and the Models page list.
 import { describe, expect, test } from 'vitest'
-import { CATALOG } from '../../../server/model/catalog'
+import { resolveModel } from '../../../server/model/catalog'
 import { MODEL_CATALOG, listedModels } from './models'
 
 describe('the catalogue the Models page lists', () => {
   test('matches the server\'s catalogue: ids, labels, names, lines and default efforts, strongest first', () => {
-    expect(MODEL_CATALOG).toEqual(CATALOG.map(m => ({ id: m.id, label: m.label, model: m.name, sub: m.sub, effort: m.defaultEffort })))
+    expect(MODEL_CATALOG.map(m => [m.id, m.label])).toEqual([['fable', 'Max'], ['opus', 'Smart'], ['sonnet', 'Fast'], ['haiku', 'Instant']])
+    for (const m of MODEL_CATALOG) {
+      const r = resolveModel(m.id, {})
+      if ('refused' in r) throw new Error(m.id)
+      expect(m).toEqual({ id: r.mode.id, label: r.mode.label, model: r.model.name, sub: r.mode.sub, effort: r.effort })
+    }
   })
 })
 

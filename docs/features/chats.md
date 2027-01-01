@@ -1092,8 +1092,8 @@ Chat: near and at the spending cap (S-45)
             this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
             this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
-            the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
-            has Instant on, else "There isn't enough left of this month's spending limit, so this answer stopped. An
+            the monthly spending limit in Settings." when the person's turn is in a mode above Instant and the brand
+            has Instant on, on a weaker model than the turn's, else "There isn't enough left of this month's spending limit, so this answer stopped. An
             admin can raise the monthly spending limit in Settings." A step held on its rough size goes out while the
             ledger raises the answer's hold beside it; when the limit refuses that, the step is stopped and booked at
             its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by

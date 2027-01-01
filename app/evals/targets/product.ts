@@ -138,8 +138,11 @@ export const EVAL_PEOPLE: Record<PersonKey, { sub: string; email: string }> = {
 }
 const PEOPLE_KEYS: PersonKey[] = ['current', 'tom', 'lena']
 
-/** The picker ids route 29 takes, by the API model id the harness's --model names. */
-export const PICKER_OF: Record<string, string> = { 'claude-fable-5-2': 'fable', 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
+/**
+ * The picker ids route 29 takes, by the API model id the harness's --model names: the mode that runs that model as it
+ * ships. Fable 5.2 has none (Max runs Opus 5.6), so a run on it is refused here, never graded on another model.
+ */
+export const PICKER_OF: Record<string, string> = { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
 
 /**
  * The model that judges what the patterns can't settle: the cheapest one the brand serves, run as a turn of the eval brand,

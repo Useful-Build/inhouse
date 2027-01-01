@@ -6,7 +6,8 @@ import { InstantSchema } from './common.ts'
 import { ImageRefusalSchema } from './images.ts'
 import { MemberIdSchema } from './members.ts'
 import { IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../image-models.ts'
-import type { SettingRow, ValueRule } from './settings-table.ts'
+import { MODEL_FACTS, MODES } from '../modes.ts'
+import type { ModelKey, SettingRow, ValueRule } from './settings-table.ts'
 import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseCheckToolSet, parseConnectionSet, parseHostlist, settingRow } from './settings-table.ts'
 
 export const SettingScopeSchema = z.enum(['personal', 'brand', 'technical'])
@@ -56,7 +57,7 @@ export function settingSpec(key: string): SettingSpec | null {
 }
 
 /** One example key per key pattern of settings-table.ts (`PATTERN_ROWS`), in its order. */
-const PATTERN_EXAMPLES = ['tm:fable:effort', 'tm:fable:on', 'l:returns', 'a:0'] as const
+const PATTERN_EXAMPLES = ['tm:fable:effort', 'tm:fable:on', 'tm:fable:model', 'l:returns', 'a:0'] as const
 if (PATTERN_EXAMPLES.length !== PATTERN_ROWS.length || PATTERN_ROWS.some(([re], i) => !re.test(PATTERN_EXAMPLES[i]))) {
   throw new Error('settings.ts: PATTERN_EXAMPLES must name one key per PATTERN_ROWS entry, in order')
 }
@@ -86,9 +87,12 @@ const SETTING_LABELS: Record<string, string> = {
 /** A key's readable name: the page's label for an exact key, a described one for a key pattern, else null. */
 export function settingLabel(key: string): string | null {
   if (Object.hasOwn(SETTING_LABELS, key)) return SETTING_LABELS[key]
-  let m = /^tm:([^:]+):effort$/.exec(key)
-  if (m) return `Effort for ${m[1]}`
-  if ((m = /^tm:([^:]+):on$/.exec(key))) return `Model ${m[1]}`
+  let m = /^tm:([^:]+):(effort|on|model)$/.exec(key)
+  if (m) {
+    // By the name people see: a mode's id reads like a model it no longer names.
+    const label = MODES.find(x => x.id === m![1])?.label ?? m[1]
+    return m[2] === 'effort' ? `Effort for ${label}` : m[2] === 'model' ? `Model for ${label}` : `Model ${label}`
+  }
   if ((m = /^a:(\d+)$/.exec(key))) return `Approver for rule ${Number(m[1]) + 1}`
   if ((m = /^l:([^:]+)$/.exec(key))) return `Job ${m[1]} may finish by itself`
   return null
@@ -96,6 +100,7 @@ export function settingLabel(key: string): string | null {
 
 /** A stored value as the page shows it, for a key whose values are short names of our own. */
 export function settingValueLabel(key: string, value: string): string {
+  if (/^tm:[^:]+:model$/.test(key) && Object.hasOwn(MODEL_FACTS, value)) return MODEL_FACTS[value as ModelKey].name
   if (key === 'im:default') return IMAGE_MODEL_FACTS.find(m => m.key === value)?.name ?? value
   return IMAGE_MODEL_FACTS.find(m => imageQualityKey(m.key) === key)?.qualities?.find(q => q.value === value)?.label ?? value
 }

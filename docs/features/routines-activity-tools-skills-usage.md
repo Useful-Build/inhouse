@@ -2452,7 +2452,7 @@ Usage
             routine's chat counts as a task (Tasks = Questions asked + Jobs run when each person's chat holds one
             question), and it is not a question. The Person tab adds one row, "Inhouse agent's own jobs" ("Store check
             and routines"), for the spend and tasks no person's row holds, so it adds up to the month as Model does; the Model tab puts each model call under the model it
-            ran on, so a helper's or a side call's cost shows under its own model, not the turn's; the product has no Tool
+            ran on, so a helper's or a side call's cost shows under its own model, not the turn's, with its number of questions (never a mode: two modes can run one model); the product has no Tool
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,

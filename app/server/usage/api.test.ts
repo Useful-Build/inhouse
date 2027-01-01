@@ -46,7 +46,7 @@ beforeAll(async () => {
       .bind(id, name, `${id}@example.com`).run()
   }
   // Nov 1, 00:30 GMT: day 1 in London.
-  // On the model id Fast ran on before: its own row, still labelled Fast.
+  // On the model id Fast ran on before: its own row.
   await settle('t1', { memberId: 'm_u_ada', chatId: 'c1', nowMs: Date.UTC(2026, 10, 1, 0, 30), model: 'claude-sonnet-5-5' }, 1_234_567)
   await settle('t2', { memberId: 'm_u_ada', chatId: 'c1', nowMs: NOW }, 500_000)
   await settle('t3', { memberId: 'm_u_ben', chatId: 'c2', nowMs: NOW, model: 'claude-haiku-5-5' }, 3_000_000)
@@ -72,9 +72,9 @@ describe('route 42', () => {
       { name: 'Ada Example', sub: '2 questions', spent: usd(173), conversations: 1 },
     ])
     expect(u.breakdown.model).toEqual([
-      { name: 'Haiku 5.5', sub: 'Instant', spent: usd(300), conversations: 1 },
-      { name: 'Sonnet 5.5', sub: 'Fast', spent: usd(123), conversations: 1 },
-      { name: 'Sonnet 5.6', sub: 'Fast', spent: usd(50), conversations: 2 },
+      { name: 'Haiku 5.5', sub: '1 question', spent: usd(300), conversations: 1 },
+      { name: 'Sonnet 5.5', sub: '1 question', spent: usd(123), conversations: 1 },
+      { name: 'Sonnet 5.6', sub: '2 questions', spent: usd(50), conversations: 2 },
     ])
     expect(u.breakdown.job).toEqual([])
     expect(u.breakdown.tool).toEqual([])
@@ -167,8 +167,8 @@ describe('route 42', () => {
     expect(u.breakdown.job.map(r => r.conversations).reduce((a, b) => a + b, 0)).toBe(u.jobsRun)
     // The model rows keep every turn's spend and count every chat they worked in.
     expect(u.breakdown.model).toEqual([
-      { name: 'Sonnet 5.6', sub: 'Fast', spent: usd(160), conversations: 3 },
-      { name: 'Haiku 5.5', sub: 'Instant', spent: usd(40), conversations: 1 },
+      { name: 'Sonnet 5.6', sub: '1 question', spent: usd(160), conversations: 3 },
+      { name: 'Haiku 5.5', sub: '0 questions', spent: usd(40), conversations: 1 },
     ])
     expect(sum(u.breakdown.person) + sum(u.breakdown.job)).toBe(u.total.minor)
     expect(sum(u.breakdown.model)).toBe(u.total.minor)

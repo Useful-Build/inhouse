@@ -225,6 +225,14 @@ describe('an Admin writes any technical setting (route 12)', () => {
     expect(await call('/api/settings/technical/tm:fable:effort', { method: 'PUT', token: tokens.admin, body: { value: 'High', ifRev: 0 } })).toMatchObject({ status: 200, body: { value: 'High', updatedBy: who.admin } })
     expect(await call('/api/settings/technical/t:max_turns', { method: 'PUT', token: tokens.admin, body: { value: '50', ifRev: 0 } })).toMatchObject({ status: 200, body: { value: '50', updatedBy: who.admin } })
   })
+  it("a mode's model: an Admin sets it and route 38 says so to everyone; a Member's write is refused and changes nothing", async () => {
+    const max = async () => ((await call('/api/models', { token: tokens.member })).body.modes as { id: string; model: string }[]).find(m => m.id === 'fable')!.model
+    expect(await max()).toBe('Opus 5.6')
+    expect(await call('/api/settings/technical/tm:fable:model', { method: 'PUT', token: tokens.member, body: { value: 'fable', ifRev: 0 } })).toMatchObject({ status: 403 })
+    expect(await max()).toBe('Opus 5.6')
+    expect(await call('/api/settings/technical/tm:fable:model', { method: 'PUT', token: tokens.admin, body: { value: 'fable', ifRev: 0 } })).toMatchObject({ status: 200, body: { value: 'fable', updatedBy: who.admin } })
+    expect(await max()).toBe('Fable 5.2')
+  })
 })
 
 describe('object-check rows: requireObject comes before any store call, and skipping it is 500 (failures 3, 4)', () => {

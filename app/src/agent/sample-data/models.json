@@ -4,9 +4,9 @@
     {
       "id": "fable",
       "label": "Max",
-      "model": "Fable 5.2",
+      "model": "Opus 5.6",
       "sub": "Complex problems and long jobs · Highest cost",
-      "effort": "high"
+      "effort": "xhigh"
     },
     {
       "id": "opus",

@@ -40,6 +40,11 @@ export interface RunGrant {
    */
   requestId?: string
   /**
+   * The mode the turn runs in (`turns.picker_id`), whose switch its own model follows: two modes may run one model.
+   * Absent: no turn has the token's id. Never stored with the token: read from the turn on each check.
+   */
+  pickerId?: string
+  /**
    * The turn is a person's own message in their chat (`turns.source = 'person'`) and no job's step. Absent: anything
    * else (a job's step, the resume after an approval or a question, a task, a turn stored before the column). Never
    * stored with the token: read from the turn on each check.

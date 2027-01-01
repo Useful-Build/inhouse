@@ -512,6 +512,15 @@ describe('the model and the counts (failure 7)', () => {
     h.settings['tm:sonnet:on'] = 'on'
     expect((await call(h)).status).toBe(200)
   })
+  it("two modes on one model: the turn's own model follows its own mode's switch, never the other's", async () => {
+    const h = await harness({}, { ...GRANT, model: 'claude-opus-5-6', pickerId: 'fable' })
+    h.settings['tm:opus:on'] = 'off'
+    expect((await call(h, { ...small, model: 'claude-opus-5-6' })).status).toBe(200)
+    h.settings['tm:opus:on'] = 'on'
+    h.settings['tm:fable:on'] = 'off'
+    const res = await call(h, { ...small, model: 'claude-opus-5-6' })
+    expect([res.status, await json(res)]).toEqual([403, { type: 'error', error: { type: 'permission_error', message: 'model_off' } }])
+  })
   it('only the grant model and side model; the side model is off when Haiku is', async () => {
     const h = await harness()
     expect((await call(h, { ...small, model: 'claude-opus-5-6' })).status).toBe(403)
