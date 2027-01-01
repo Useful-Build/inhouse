@@ -23,9 +23,9 @@ async function start(page: Page) {
   // Everything is read: the drafts show first, then the agent's requests above them.
   await expect(page.locator('[data-section=answer]').first()).toBeVisible()
 }
-async function checked(page: Page, name: string) {
+async function checked(page: Page, name: string, where = '[data-approvals]') {
   await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).include('[data-approvals]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const { violations } = await new AxeBuilder({ page }).include(where).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 }
@@ -167,14 +167,15 @@ for (const width of [1440, 1100]) {
 
 test('a refund with rows behind Show all is approved in its panel, with every row in view', async ({ page }) => {
   await start(page)
-  const refund = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+  // By its words, not its heading: an open panel hides the page behind it from roles.
+  const refund = page.locator('[data-action-card]').filter({ hasText: 'Refund $238.00 (USD) on order 4838' })
   await openRequest(page, refund)
   const all = Number((await refund.locator('[data-show-all]').innerText()).replace(/\D/g, ''))
   expect(await refund.locator('[data-row]').count()).toBeLessThan(all)
   await refund.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(cardPanel(page).locator('[data-row]')).toHaveCount(all)
   await expect(refund).toHaveAttribute('data-action-card', 'waiting')
-  await checked(page, 'approvals-panel')
+  await checked(page, 'approvals-panel', '[data-card-sheet]')
   await page.keyboard.press('Escape')
   await expect(cardPanel(page)).toHaveCount(0)
   await approveInPanel(page, refund, 'Approve')

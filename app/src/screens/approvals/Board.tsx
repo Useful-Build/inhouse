@@ -42,6 +42,9 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const go = useUi(s => s.go)
   const phone = useUi(s => s.phone)
   const { data, agent: kept } = useCtx()
+  /** A task's name when this page holds it, as the sidebar says it. */
+  const taskName = (chat: string | null) => (chat === null ? undefined
+    : Object.hasOwn(kept.chatTitles, chat) ? kept.chatTitles[chat] : data.chat.chats.find(c => c.id === chat)?.title)
   const id = useId()
   const board = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLElement>(null)
@@ -130,7 +133,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
       case 'action': return askCard(r.card, keys)
       // A connect card goes on after its answer (it says what was connected), so it stays.
       case 'question': return (
-        <QuestionCard question={r.question} wide={!phone} taskName={r.question.chatId === null ? undefined : kept.chatTitles[r.question.chatId] ?? data.chat.chats.find(c => c.id === r.question.chatId)?.title} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onRefused={() => setTried(t => new Set([...t, r.question.id]))} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
+        <QuestionCard question={r.question} wide={!phone} taskName={taskName(r.question.chatId)} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onRefused={() => setTried(t => new Set([...t, r.question.id]))} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
           tell({ kind: 'text', id: q.id, text: `${q.question} You answered: ${answerWords(q) ?? ''}` })
           dropQuestion(q.id)
         }} />

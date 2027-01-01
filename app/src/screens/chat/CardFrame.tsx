@@ -13,6 +13,7 @@ import { isTable, itemsText, moreItemsText } from './ask-card'
 import { FRAME_ROWS, frameRisk, frameRows, frameWarnings, messageOf, oneFact } from './frame-rows'
 import type { FrameRow } from './frame-rows'
 import { stepCard, stepLine } from './fix-steps'
+import { spendSource } from './spend-words'
 import { cardTitle, rowView } from './item-detail'
 import { ChangeAmount } from './ItemRow'
 import { orderFacts, orderRows } from './OrderRows'
@@ -50,7 +51,7 @@ function useFit(most: number, key: string) {
     })
     seen.observe(el)
     // Measured in a stand-in face, a row can look longer than it is.
-    if (document.fonts.status === 'loading') void document.fonts.ready.then(again)
+    if ('fonts' in document && document.fonts.status === 'loading') void document.fonts.ready.then(again)
     return () => { live = false; seen.disconnect() }
   }, [measure])
   return { box, take: fit.take, cut: fit.cut }
@@ -87,7 +88,7 @@ export function FrameLine({ row, whole = false, columns = false }: { row: FrameR
 }
 
 /** Three rows at most, or what stands in for them, then the line with Show all and the risk. */
-export function FrameBody({ title, fit: key, total, rows, head, message = null, fact = null, more, label, details = false, risk = null, notes, onMore, onHides }: {
+export function FrameBody({ title, fit: key, total, rows, head, message = null, fact = null, more, label, details = false, risk = null, grows = false, notes, onMore, onHides }: {
   /** The card's title: what Show all is of, for a screen reader. */
   title: string
   /** What's drawn, as a key: another one is measured anew. */
@@ -105,6 +106,8 @@ export function FrameBody({ title, fit: key, total, rows, head, message = null, 
   /** The panel says more of each row than the card can (a whole fix's steps): Show all is always there. */
   details?: boolean
   risk?: string | null
+  /** What to change is being written on the card: it grows by the form, so the person still reads what they're changing. */
+  grows?: boolean
   /** Under the rows, always shown and never counted. */
   notes?: ReactNode
   onMore: (e: MouseEvent<HTMLButtonElement>) => void
@@ -119,7 +122,7 @@ export function FrameBody({ title, fit: key, total, rows, head, message = null, 
   const all = label ?? `Show all${left > 0 ? ` ${fmtCount(total, display())}` : ''}`
   return (
     <>
-      <div ref={box} className={cn('flex min-h-11 grow flex-col overflow-hidden', take > 1 ? 'basis-0' : 'shrink-0 basis-auto')} data-frame-body>
+      <div ref={box} className={cn('flex min-h-11 grow flex-col overflow-hidden', take > 1 && !grows ? 'basis-0' : 'shrink-0 basis-auto')} data-frame-body>
         {head}
         {message !== null ? (
           <div className="mt-3 rounded-xl bg-muted px-3.5 py-3 text-approval-row leading-normal text-foreground-2" data-card-message>
@@ -191,9 +194,9 @@ const stepRow = (card: ActionCard, s: NonNullable<ActionCard['steps']>['items'][
 }
 
 /** An approval's middle on Approvals, for every kind of card. `fit`: what else on the card changes the room its rows have. */
-export function CardFrame({ card, fit, onMore, onHides }: { card: ActionCard; fit: string; onMore: (e: MouseEvent<HTMLButtonElement>) => void; onHides: (hides: boolean) => void }) {
+export function CardFrame({ card, fit, grows, onMore, onHides }: { card: ActionCard; fit: string; grows: boolean; onMore: (e: MouseEvent<HTMLButtonElement>) => void; onHides: (hides: boolean) => void }) {
   const { batch, steps, purchaseOrder: order } = card
-  const common = { title: cardTitle(card), fit: `${card.rev}|${batch?.itemCount ?? 0}|${fit}`, risk: frameRisk(card), notes: <After card={card} />, onMore, onHides }
+  const common = { title: cardTitle(card), fit: `${card.rev}|${batch?.itemCount ?? 0}|${fit}|${grows}`, grows, risk: frameRisk(card), notes: <After card={card} />, onMore, onHides }
   const body = () => {
     if (batch) {
       const rows = batch.firstRows.slice(0, FRAME_ROWS).map((r, i): FrameRow => ({ kind: 'record', view: rowView(r, batch.firstDetails?.[i]) }))
@@ -222,10 +225,16 @@ export function CardFrame({ card, fit, onMore, onHides }: { card: ActionCard; fi
 export function FrameDetails({ card, children }: { card: ActionCard; children?: ReactNode }) {
   const risk = frameRisk(card)
   const rows = frameRows(card)
+  const source = spendSource(card)
+  // A quote's own rows stand apart from the call's: only the call's are what goes out.
+  const quoted = source === null ? [] : rows.filter(r => r.kind === 'input' && r.spend)
+  const box = (shown: readonly FrameRow[]) => shown.length > 0 && <div className={PANEL_BOX}><ul className="m-0 list-none p-0" data-card-rows>{shown.map((r, i) => <FrameLine key={i} row={r} whole />)}</ul></div>
   return (
     <div className="px-6.5 pb-4">
       <Before card={card} />
-      <div className={PANEL_BOX}>{children ?? <ul className="m-0 list-none p-0" data-card-rows>{rows.map((r, i) => <FrameLine key={i} row={r} whole />)}</ul>}</div>
+      {box(quoted)}
+      {source !== null && <p className={cn('m-0 mt-3.5 text-muted-foreground', LINE)} data-spend-source>{source}</p>}
+      {children ? <div className={PANEL_BOX}>{children}</div> : box(rows.filter(r => !quoted.includes(r)))}
       <After card={card} />
       {risk !== null && <p className="m-0 mt-3 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
     </div>

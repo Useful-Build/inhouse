@@ -673,7 +673,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
           <Icon name="event_repeat" size={15} className="flex-none" />{fromRoutineWords(card.routineRun, nowOf())}
         </button>
       )}
-      {inFrame ? <CardFrame card={priced} fit={`${phase}|${hints}|${refusal !== null}|${change.open}`} onMore={batch ? openSheet : openSingle} onHides={setHides} /> : <>
+      {inFrame ? <CardFrame card={priced} fit={`${phase}|${hints}|${refusal !== null}`} grows={asksChange} onMore={batch ? openSheet : openSingle} onHides={setHides} /> : <>
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
       {!gone && <SpendRows card={priced} />}
       {unreviewed && !card.reviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}

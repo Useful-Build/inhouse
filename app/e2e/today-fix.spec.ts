@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // The same card in Approvals.
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Approvals/ }).click()
-    const listed = page.locator('main [data-action-card="waiting"]').filter({ has: page.locator('[data-fix-steps]') })
+    const listed = page.locator('main [data-action-card="waiting"]').filter({ has: page.locator('[data-step]') })
     await openRequest(page, listed)
     await expect(listed.locator('[data-step]')).toHaveCount(3)
     await expect(listed.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])

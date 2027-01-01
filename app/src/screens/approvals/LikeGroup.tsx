@@ -88,7 +88,7 @@ export function LikeGroup({ cards, hints, framed = false, onOpenChat, onUpdate, 
   const first = framed && hides && cards.some(isRisky)
   const which = n === cards.length ? `the ${n}` : `${n} of the ${cards.length}`
   const captions = (onCard: boolean) => ({
-    approve: onCard && first ? FIRST_CAPTION : `Covers ${which} ${onCard && hides ? 'in this group, also those behind Show all' : 'listed here'}. Any that arrive later wait for their own answer.`,
+    approve: onCard && first ? FIRST_CAPTION : `Covers ${which} ${onCard && hides ? 'in this group' : 'listed here'}. Any that arrive later wait for their own answer.`,
     change: `Say what should be different. You get ${n === 1 ? 'a new card' : 'new cards'} to approve.`, deny: 'Nothing goes out.',
   })
   const title = likeTitle(cards)
@@ -121,7 +121,7 @@ export function LikeGroup({ cards, hints, framed = false, onOpenChat, onUpdate, 
           </button>
         )}
         {on && (
-          <Button variant="link" size="sm" disabled={busy !== null} aria-label={`${off ? 'Put back' : 'Leave out'}: ${title}`} className="w-17 flex-none justify-end px-0 text-foreground-3"
+          <Button variant="link" size="sm" disabled={busy !== null} aria-label={`${off ? 'Put back' : 'Leave out'}: ${title}`} className={cn('w-17 flex-none justify-end px-0 text-foreground-3', place === 'frame' && '-my-1.5')}
             onClick={() => setOut(s => { const next = new Set(s); if (!next.delete(c.id)) next.add(c.id); return next })}>
             {off ? 'Put back' : 'Leave out'}
           </Button>
@@ -156,7 +156,7 @@ export function LikeGroup({ cards, hints, framed = false, onOpenChat, onUpdate, 
       <h3 id={titleId} tabIndex={-1} className={cn('m-0 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere outline-none', framed ? 'mt-2.5' : 'mt-3')}>{title}</h3>
       <div aria-hidden="true" className="mt-3 h-px flex-none bg-divider" />
       {framed ? (
-        <FrameBody title={title} fit={`${cards.map(c => `${c.id}@${c.rev}`).join()}|${[...out].join()}|${Object.keys(notes).join()}|${hints}|${change.open}`} total={cards.length} head={sharedLines}
+        <FrameBody title={title} fit={`${cards.map(c => `${c.id}@${c.rev}`).join()}|${[...out].join()}|${Object.keys(notes).join()}|${hints}|${change.open}`} grows={change.open} total={cards.length} head={sharedLines}
           rows={cards.slice(0, FRAME_ROWS).map(c => row(c, 'frame'))} onMore={openPanel} onHides={setHides}
           notes={cards.flatMap(c => said(c).map(s => <p key={`${c.id}-${s.text}`} role={s.alert && 'alert'} className={cn('m-0 mt-1.5 flex-none text-xs leading-normal wrap-anywhere', s.tone)} data-like-note={c.id}>{`${cardTitle(c)}: ${s.text}`}</p>))} />
       ) : <>

@@ -17,7 +17,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { writeSql } from '../api/db.ts'
 import { hook, hubCall, setCeiling, connectNotes } from '../api/fakes-kit.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
-import { approveInPanel, openRequest } from '../support/approvals.js'
+import { approveInPanel, cardPanel, openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const TAG_ADD = 'shopify.order.tag_add'
@@ -130,8 +130,16 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
         await approveInPanel(first, cardOf(first, id), 'Approve all 3 steps')
         expect((await taken).status()).toBe(200)
         const refused = answered(late)
-        await approveInPanel(late, cardOf(late, id), 'Approve all 3 steps')
+        await yes(late).click()
+        const panel = cardPanel(late)
+        const panelYes = panel.getByRole('button', { name: 'Approve all 3 steps' })
+        await panelYes.click()
         expect((await refused).status()).toBe(409)
+        // Refused where it was pressed: the panel stays, says so and offers the yes no more.
+        await expect(panel.getByRole('alert')).toHaveText('This changed before your answer arrived. Here it is now.')
+        await expect(panelYes).toHaveCount(0)
+        await late.keyboard.press('Escape')
+        await expect(panel).toHaveCount(0)
         await expect(cardOf(late, id).getByRole('alert')).toHaveText('This changed before your answer arrived. Here it is now.')
         await expect(yes(late)).toHaveCount(0)
         hear()

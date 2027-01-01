@@ -109,6 +109,8 @@ describe('a risky card with something behind Show all', () => {
     expect(fake.answerAction.mock.calls.map(x => [x[0], x[2]])).toEqual([[ship(1).id, 'approve']])
     expect(panel()).toBeNull()
     await wait(500)
+    // Given with the keyboard, the answer takes it on to the next request.
+    expect(document.activeElement?.closest('[data-request]')?.getAttribute('aria-label')).toBe('Mark order 2 as shipped')
     await click(request('order 2').querySelector('[data-show-all]'))
     await wait(500); await key('n')
     expect(fake.answerAction.mock.calls.at(-1)!.slice(0, 3)).toEqual([ship(2).id, 1, 'deny'])
@@ -164,6 +166,15 @@ describe('what stands on the card', () => {
     expect(rowsIn(panel()!)).toEqual(['one', 'two', 'three', 'four'])
     for (const t of ['It went back to waiting.', 'Read a day ago.']) expect(panel()!.textContent).toContain(t)
   })
+  test('writing what to change takes no row away: the card grows instead', async () => {
+    // Too tall for the page's one height, and never for a card that grows.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.classList.contains('basis-0') ? 200 : 0 })
+    await start([card(1, { lines: ['Tag: VIP', 'Tag: Gift', 'Tag: Wholesale'] })])
+    expect(rowsIn(host)).toEqual(['Tag: VIP'])
+    await click(host.querySelector('[data-card-answer="change"]'))
+    expect(rowsIn(host)).toEqual(['Tag: VIP', 'Tag: Gift', 'Tag: Wholesale'])
+  })
+
   test('a clicked card is the marked one, and only it', async () => {
     await start([card(1), card(2)])
     await click(request('order 2'))
