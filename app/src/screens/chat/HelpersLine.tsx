@@ -1,19 +1,18 @@
 // The helpers' parts of the chat's lines, outside Today's first load: the status line of a turn with helpers (LiveSteps.tsx
-// loads it the first time a turn has one, showing the usual line until it's in), and the steps row's characters and words
+// loads it the first time a turn has one, showing the usual line until it's in), and the steps row's houses and words
 // once the answer starts (Steps.tsx, read straight from the loaded chunk). The line: the working dots, one sentence, the
 // task clock and a chevron, over a row per helper (HelperRows.tsx), open until the person closes it. Like helpers.ts it
 // imports only what the lazy chat parts already share: the task clock and the kept toggle come in from the status line.
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { StepsSummary } from '../../../shared/contract/trace'
-import { firstTool } from '../../../shared/steps-summary'
-import { useCtx } from '../../state/store'
+import { elapsedText } from '../../lib/format'
 import { Icon } from '../../ui'
 import { TraceLine, TraceTitle } from '../../ui/agent'
-import { crewOf, keepCrew } from './crew'
 import { HelperFace } from './HelperFace'
-import { HelperRows, crewFace } from './HelperRows'
-import { helpersAsked, helpersCounted, helpersOf, helpersSettled, isWorking, stoppedTurn } from './helpers'
+import { HelperRows } from './HelperRows'
+import { helpersAsked, helpersCounted, helpersOf, helpersSettled, isWorking, poseOf, stoppedTurn, type HelperPose } from './helpers'
+import { lineUp } from './line-up'
 import type { HelperFrame } from './view'
 import { WorkDots } from './WorkDots'
 
@@ -46,33 +45,42 @@ export function HelpersLine({ frames, state, writing, clock, closed, onToggle, c
           <TraceTitle className="font-medium text-foreground">{helpersAsked(helpers)}</TraceTitle>
           {clock}
         </TraceLine>
-        <Icon name="expand_more" size={18} className={cn('flex-none text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
+        <Icon name="expand_more" size={18} className={cn('flex-none text-muted-foreground transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
       </button>
-      {open && <HelperRows id={rows} helpers={helpers} className="mt-3 ml-6" />}
+      {open && <HelperRows id={rows} helpers={helpers} className="mt-2" />}
     </div>
   )
 }
 
 /**
- * The steps row's characters, overlapping and still, in place of its dots. A turn from history has its
- * summary's `crew`; one from a server that sent only counts shows the Inhouse helper for each, the ones that didn't finish last.
+ * The steps row's houses, lined up and still, in place of its dots. A turn from history has its summary's `crew`; one from
+ * a server that sent only counts shows one for each, the ones that didn't finish last.
  */
 export function CrewStack({ frames, counted, stopped }: { frames: readonly HelperFrame[]; counted: StepsSummary['helpers']; stopped: boolean }) {
-  const ctx = useCtx()
-  const helpers = helpersOf(frames)
-  const calls = helpers.length > 0 ? helpers.map(h => firstTool(h.steps.map(s => s.tool))) : counted?.crew?.map(c => c.tool) ?? []
-  useEffect(() => keepCrew(ctx.data, calls))
-  const faces = frames.length > 0 ? helpers.map(h => crewFace(ctx.data, h))
-    : counted?.crew !== undefined ? counted.crew.map(c => ({ kind: crewOf(ctx.data, c.tool), state: c.end === 'done' ? 'done' : 'stopped' } as const))
-    : Array.from({ length: counted?.count ?? 0 }, (_, i) => ({ kind: 'home', state: stopped || i >= counted!.count - counted!.failed ? 'stopped' : 'done' } as const))
+  const stack = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => lineUp(stack.current!), [])
+  const houses: { id?: string; state: HelperPose }[] = frames.length > 0 ? helpersOf(frames).map(h => ({ id: h.id, state: poseOf(h) }))
+    : counted?.crew !== undefined ? counted.crew.map(c => ({ state: c.end === 'done' ? 'done' : 'stopped' }))
+    : Array.from({ length: counted?.count ?? 0 }, (_, i) => ({ state: stopped || i >= counted!.count - counted!.failed ? 'stopped' : 'done' }))
   return (
-    <span data-crew aria-hidden="true" className="flex flex-none -space-x-1.25">
-      {faces.map((f, i) => <HelperFace key={i} {...f} size={28} still />)}
+    <span ref={stack} data-crew aria-hidden="true" className="flex flex-none gap-0.75">
+      {houses.map((h, i) => <HelperFace key={i} {...h} still />)}
     </span>
   )
 }
 
-/** The steps row's words for a turn with helpers (helpers.ts `helpersSettled`): "4 helpers looked into it". */
-export const settledWords = (worked: string, frames: readonly HelperFrame[]): string => helpersSettled(worked, helpersOf(frames), stoppedTurn(frames))
-/** The steps row's words for a turn from history, from its helper counts (StepsSummary `helpers`). */
-export { helpersCounted as countedWords }
+/**
+ * The steps row's words for a turn with helpers: "4 helpers looked into it" and, once known, how long the turn took. Its
+ * helpers are the ones this tab saw (`frames`), else its summary's counts.
+ */
+export function SettledWords({ frames, counted, stopped, worked, workedMs }: {
+  frames: readonly HelperFrame[]; counted: StepsSummary['helpers']; stopped: boolean; worked: string; workedMs: number | null | undefined
+}) {
+  const words = frames.length > 0 ? helpersSettled(worked, helpersOf(frames), stoppedTurn(frames)) : helpersCounted(worked, counted, stopped)
+  return (
+    <>
+      <span data-steps-label className="ellipsis min-w-0 text-md font-medium text-foreground">{words}</span>
+      {workedMs != null && <span className="flex-none text-sm text-muted-foreground tabular-nums">{elapsedText(Math.max(1000, workedMs))}</span>}
+    </>
+  )
+}

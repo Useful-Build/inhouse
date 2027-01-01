@@ -333,52 +333,49 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
 
-Chat: helpers in the thread (#1797, the helper crew #1985)
+Chat: helpers in the thread (#1797, the helpers' houses #2082)
   Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
             parallel", e.g. "Use helpers to find why refunds are up")
   Selector: `[data-thinking][data-status="helpers"]` (the status line of a turn with helpers), `[data-helpers-head]` (its
             sentence, an `aria-expanded` button), `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the
             value: `working`, `done`, `failed`, `stopped`), `[data-helper-name]`, `[data-helper-step]` (its line),
-            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `svg[data-face][data-state]` (a
-            character: its job, and `thinking`, `working`, `done` or `stopped`), `[data-crew]` (the steps row's
-            characters), `[data-steps-label]`
+            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `[data-helper-finding]` (what an
+            opened row's helper found), `svg[data-face][data-state]` (a helper's house: `thinking`, `working`, `done` or
+            `stopped`), `[data-crew]` (the steps row's houses), `[data-steps-label]`
   Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
             one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
             finds it closed for the rest of the turn, even after a held notice or a waiting card takes the line and the run
-            steps on, and either keeps the reader's place. The sentence: "Inhouse asked 3
-            helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
-            "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
+            steps on, and either keeps the reader's place. The sentence: "3 helpers
+            are looking into it", then "1 of 3 helpers has reported back" and "2 of 3 helpers have reported back" as each ends
+            (finished or not), then "Putting it together". The dots juggle while any helper works, then think (or write),
             and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
-            A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
-            text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
-            with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
+            A row, 34px on one line: the helper's house (20px), its name (the main agent's own short description of it, shown
+            only as text, cleaned and cut to 80 characters by the server), its newest step, rolling up on a change with the
+            shimmer, and its seconds at the right; then, done, "Done, 4 steps" ("Done" when no steps were counted) with how long it took.
+            On a phone the words go under the name. Its one-line finding, when the server sent one, is first in the opened row (plain text only, the first whole sentence of its report, else its first line, inside the Agent
             SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, any raw tool call named
             by the quoted plain step words the steps list uses for it, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
-            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets). One that failed says why in amber (a short plain-text reason, capped to 140 characters, never markdown or a
+            link; its opened row then says "Stopped after N steps"), else "Stopped after N steps" or "Didn't finish", with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped" (or "Stopped after N steps" when the server sent progress). While
             working with progress counts from the server, the line shows the done-so-far count ("19 steps", or
             "<step> · 19 steps"; never an estimated total). A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
             off; a step whose call failed or was refused is red with the error icon, in the running words.
-            The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
-            first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
-            Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
-            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
-            tool's helper keeps its colour through a reload, from the first frame: a Shopify or Slack call says so itself,
-            and a tool connected by address has the colour this tab last saw it earn (`inhouse.ui.crew`, kept with the member's id, gone at sign-out and never another member's);
-            in a tab that never drew that tool's helper it's grey until the tools are read. It thinks
-            before its first step, then works; done and stopped play once when they happen in view, then hold, and only
-            hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
+            The house (`HelperFace.tsx`) is the logo's own (`shell/mark-shapes.ts`) as a bare outline, never in the logo's tile,
+            the same for every helper. Thinking, before its first step, it looks around; working, it reads line by line; done,
+            it looks up, hops once and light fills it, its eyes open apart from a blink; stopped or failed, it's grey and
+            leans. The finish plays once when it happens in view; a house drawn after its helper ended only holds its pose. Motion is CSS only; with reduced motion each state keeps its
             still pose and nothing rolls or fades up.
             As the answer's words start, the rows fold into the steps row, the same row the turn ends with: the
-            characters overlapped and still (28px) in place of the dots, then "3 helpers looked into it" plus " · 1
-            couldn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
+            houses leave their rows and line up, still, in place of the dots (`line-up.ts`; with reduced motion they're there at
+            once), then "3 helpers looked into it" plus " · 1 couldn't finish" when any failed and, once the turn ends, how long
+            it took, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
             reads Stopped, or Didn't finish on a failed turn). It opens to the same rows in their final states above the
-            usual steps. So the characters show in one place at a time.
+            usual steps. So the houses show in one place at a time.
             Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the gap
             between a frame's time and its arrival, a newer live frame's and a corrected browser clock's step moving
@@ -402,9 +399,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
             its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
             made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
-            keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
+            keeps its houses' poses, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
-            says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
+            says "3 helpers looked into it" with its houses in its first frame, never "Worked for 27s" first. The
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); an image model's call has no row of its
             own there (the image tool's step says it), and Details' Plain view says "Worked on your images" for it; it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
@@ -422,12 +419,14 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             src/screens/chat/helpers.test.ts (every line's words, finding, step counts and failure reasons; old traces
             unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
-            character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none), src/screens/chat/crew-reload.test.ts (the faces' colours before the tools are read),
-            e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
+            house's pose through a helper's life, its one finish, step counts and plain-text failure reasons, the finding, Try again and a draft, the opened steps, the folded
+            houses, their line-up and the turn's time), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold),
+            e2e/chat-helpers.spec.ts (the demo: open rows and their houses, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
-            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
-  Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
+            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish), `chat-helpers-done` (the houses lined up) and
+            `chat-helpers-done-open` (the rows after), light and dark
+  Gaps:     a chat whose server or demo run kept no step links has rows that open only to a finding. The chat gets no event for a helper that waits to start, and a
+            helper can't ask the person, so those two poses of the design aren't drawn.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The helpers' line, rows and characters through a turn. Ways it can fail: the rows start closed, or open again after the
-// person closed them; a helper's end plays no seam, or a step of its own does; a character follows a step's words, changes
-// with a later tool, or plays its ending for a helper that ended before it was drawn; a finding is lost; a stopped helper
+// The helpers' line, rows and houses through a turn. Ways it can fail: the rows start closed, or open again after the
+// person closed them; a helper's end plays no seam, or a step of its own does; a house has the wrong pose, closes its eyes
+// when done, or plays its finish for a helper that ended before it was drawn; a finding is lost; a stopped helper
 // reads as a failure; Try again sends, or throws away a draft; or an opened row says a step that was cut off is done.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +14,7 @@ vi.mock('../../state/store', () => {
   const useUi = Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state })
   return { useUi, useCtx: () => ({ data: { meta: { currentUser: { id: 'm_A' } }, tools: { details: { shopify: { name: 'Shopify' }, klaviyo: { name: 'Klaviyo' } } }, resources: { tools: { status: 'ready' } } } }) }
 })
-const { HelpersLine, CrewStack } = await import('./HelpersLine')
+const { HelpersLine, CrewStack, SettledWords } = await import('./HelpersLine')
 const { frames: clock } = await import('../../state/frame-clock')
 const { ViewChat, forgetViews, useKeptOpen } = await import('../../ui/agent/view-memory')
 
@@ -48,7 +48,7 @@ const head = () => host.querySelector<HTMLButtonElement>('[data-helpers-head]')!
 const dots = () => head().querySelector('svg[data-mark]')!
 const row = (i: number) => host.querySelectorAll<HTMLElement>('[data-helper]')[i]!
 const face = (i: number) => row(i).querySelector('svg[data-face]')!
-const look = (i: number) => [face(i).getAttribute('data-face'), face(i).getAttribute('data-state')]
+const look = (i: number) => face(i).getAttribute('data-state')
 const said = (i: number) => row(i).querySelector('[data-helper-step]')!.textContent
 const click = (el: Element) => act(async () => { (el as HTMLElement).click() })
 
@@ -61,7 +61,7 @@ describe('the line', () => {
     expect(host.textContent).toBe('usual line')
     await draw(A, B)
     expect(head().getAttribute('aria-expanded')).toBe('true')
-    expect(head().textContent).toContain('Inhouse asked 2 helpers to look into this')
+    expect(head().textContent).toContain('2 helpers are looking into it')
     expect(host.querySelectorAll('[data-helper]')).toHaveLength(2)
   })
 
@@ -90,11 +90,11 @@ describe('the line', () => {
     const second = dots()
     expect(second).not.toBe(first)
     expect(second.hasAttribute('data-seam')).toBe(true)
-    expect(head().textContent).toContain('1 of 2 helpers have reported back')
+    expect(head().textContent).toContain('1 of 2 helpers has reported back')
     await draw(A, B, end('hA', 'done'), end('hB', 'failed'))
     expect(dots()).not.toBe(second)
     expect(dots().getAttribute('data-mark')).toBe('thinking')
-    expect(head().textContent).toContain('Everyone reported back. Putting it together')
+    expect(head().textContent).toContain('Putting it together')
   })
 })
 
@@ -102,30 +102,37 @@ describe('a row', () => {
   const shop = step('hA', 1, 'Reading a file', 'mcp__apps__shopify_orders_search')
   const file = step('hA', 2, 'Reading a file', 'Read')
 
-  test('thinks before its first step, then works as the character its first tool picks, and ends once', async () => {
+  test('thinks before its first step, works, then plays its finish once with its eyes open and the light on', async () => {
     await draw(A)
-    expect(look(0)).toEqual(['home', 'thinking'])
+    expect(look(0)).toBe('thinking')
     expect(said(0)).toBe('Thinking')
-    await draw(A, step('hA', 0, 'Picking the right tool', 'ToolSearch'))
-    expect(look(0), 'picking a tool names none').toEqual(['home', 'working'])
     await draw(A, shop, file)
-    expect(look(0), 'the first tool, whatever came after').toEqual(['store', 'working'])
-    await draw(A, shop, end('hA', 'done', { summary: 'Most refunds are about sizing.' }))
-    expect(look(0)).toEqual(['store', 'done'])
+    expect(look(0)).toBe('working')
+    await draw(A, shop, end('hA', 'done', { summary: 'Most refunds are about sizing.', steps: 4 }))
+    expect(look(0)).toBe('done')
+    expect(face(0).querySelectorAll('.hf-eye'), 'the same two eyes as at work').toHaveLength(2)
+    expect(face(0).querySelectorAll('.hf-lit')).toHaveLength(1)
     expect(face(0).hasAttribute('data-still'), 'it ended in view, so it plays').toBe(false)
-    expect(said(0)).toBe('Most refunds are about sizing.')
+    expect(said(0)).toBe('Done, 4 steps')
+  })
+
+  test('opens to what the helper found, also with no step to list', async () => {
+    await draw(A, end('hA', 'done', { summary: 'Most refunds are about sizing.' }))
+    expect(row(0).querySelector('[data-helper-finding]')).toBeNull()
+    await click(row(0).querySelector('button')!)
+    expect(row(0).querySelector('[data-helper-finding]')!.textContent).toBe('Most refunds are about sizing.')
   })
 
   test('that ended before it was drawn only holds its pose, and says Done with no finding', async () => {
     await draw(A, shop, end('hA', 'done'), B)
-    expect(look(0)).toEqual(['store', 'done'])
+    expect(look(0)).toBe('done')
     expect(face(0).hasAttribute('data-still')).toBe(true)
     expect(said(0)).toBe('Done')
   })
 
   test("that didn't finish offers Try again, which fills the composer and keeps a draft", async () => {
     await draw(A, B, end('hA', 'failed'))
-    expect(look(0)).toEqual(['home', 'stopped'])
+    expect(look(0)).toBe('stopped')
     expect(said(0)).toBe("Didn't finish")
     const retry = [...row(0).querySelectorAll('button')].find(b => b.textContent?.includes('Try again'))!
     await click(retry)
@@ -141,7 +148,9 @@ describe('a row', () => {
     expect(said(0)).toBe('19 steps')
     const raw = 'Stripe stopped answering [docs](https://example.test) <b>err</b>'
     await draw(A, progress('hA', 19), end('hA', 'failed', { steps: 19, reason: raw }))
-    expect(said(0)).toBe(`Stopped after 19 steps: ${raw}`)
+    expect(said(0)).toBe(raw)
+    await click(row(0).querySelector('button')!)
+    expect(row(0).querySelector('[data-helper-finding]')!.textContent, 'how far it got').toBe('Stopped after 19 steps')
     const lineEl = row(0).querySelector('[data-helper-step]')!
     expect(lineEl.querySelector('a')).toBeNull()
     expect(lineEl.querySelector('b')).toBeNull()
@@ -149,7 +158,7 @@ describe('a row', () => {
 
   test('the turn stopped is a quiet Stopped, with no Try again', async () => {
     await draw(A, finish('stopped'))
-    expect(look(0)).toEqual(['home', 'stopped'])
+    expect(look(0)).toBe('stopped')
     expect(said(0)).toBe('Stopped')
     expect(row(0).querySelector('button')).toBeNull()
   })
@@ -170,23 +179,53 @@ describe('a row', () => {
 })
 
 describe("the steps row's characters", () => {
-  const stack = () => [...host.querySelectorAll('[data-crew] svg')].map(e => [e.getAttribute('data-face'), e.getAttribute('data-state'), e.hasAttribute('data-still')])
+  const stack = () => [...host.querySelectorAll('[data-crew] svg')].map(e => [e.getAttribute('data-state'), e.hasAttribute('data-still')])
   const show = (props: Partial<Parameters<typeof CrewStack>[0]>) => act(async () => root.render(createElement(CrewStack, { frames: [], counted: undefined, stopped: false, ...props })))
 
   test('are the ones the rows had, still', async () => {
     await show({ frames: framesOf([A, B, step('hB', 1, 'x', 'mcp__apps__klaviyo_flows_search'), end('hB', 'failed'), end('hA', 'done')]) })
-    expect(stack()).toEqual([['home', 'done', true], ['talk', 'stopped', true]])
+    expect(stack()).toEqual([['done', true], ['stopped', true]])
   })
 
   test('from history, the ones its summary names, in start order', async () => {
     await show({ counted: { count: 3, failed: 1, crew: [{ tool: 'mcp__apps__shopify_orders_search', end: 'done' }, { tool: 'mcp__apps__klaviyo_flows_search', end: 'failed' }, { end: 'stopped' }] } })
-    expect(stack()).toEqual([['store', 'done', true], ['talk', 'stopped', true], ['home', 'stopped', true]])
+    expect(stack()).toEqual([['done', true], ['stopped', true], ['stopped', true]])
   })
 
   test('from history, one per helper its summary counts', async () => {
     await show({ counted: { count: 3, failed: 1 } })
-    expect(stack().map(s => s[1])).toEqual(['done', 'done', 'stopped'])
+    expect(stack().map(s => s[0])).toEqual(['done', 'done', 'stopped'])
     await show({ counted: { count: 2, failed: 0 }, stopped: true })
-    expect(stack().map(s => s[1])).toEqual(['stopped', 'stopped'])
+    expect(stack().map(s => s[0])).toEqual(['stopped', 'stopped'])
+  })
+
+  test('leave their rows and line up from where each stood, and stay put with less motion', async () => {
+    const moved: [string, string][] = []
+    const at: Record<string, number> = { hA: 200, hB: 234 }
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    SVGElement.prototype.animate = function (this: SVGElement, keys: Keyframe[]) { moved.push([this.dataset.face!, String(keys[0]!.transform)]); return {} as Animation } as never
+    vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: SVGElement) { return { left: 0, top: this.closest('[data-crew]') ? 100 : at[this.dataset.face!] ?? 0 } as DOMRect })
+    const both = [A, B, end('hA', 'done'), end('hB', 'done')]
+    const fold = () => act(async () => root.render(createElement(CrewStack, { frames: framesOf(both), counted: undefined, stopped: false })))
+    try {
+      await draw(...both)
+      await fold()
+      expect(moved).toEqual([['hA', 'translate(0px, 100px)'], ['hB', 'translate(0px, 134px)']])
+      moved.length = 0
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      await draw(...both)
+      await fold()
+      expect(moved).toEqual([])
+    } finally {
+      vi.restoreAllMocks(); vi.unstubAllGlobals()
+      delete (SVGElement.prototype as Partial<SVGElement>).animate
+    }
+  })
+
+  test("stand beside the words, which show the turn's time and say when one couldn't finish", async () => {
+    await act(async () => root.render(createElement(SettledWords, { frames: [], counted: { count: 3, failed: 1 }, stopped: false, worked: 'Worked for 13s', workedMs: 13_000 })))
+    const label = host.querySelector('[data-steps-label]')!
+    expect(label.textContent).toBe("3 helpers looked into it · 1 couldn't finish")
+    expect(label.nextElementSibling!.textContent).toBe('13s')
   })
 })

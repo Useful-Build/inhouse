@@ -1,0 +1,5 @@
+# The helper is the logo's house now, one look for every helper: no colour per job, so none is picked or kept for a reload.
+node|src/screens/chat/crew.test.ts -- it tested which colour a helper's tool picked; the colours are gone
+node|src/screens/chat/crew-reload.test.ts -- it tested the colours kept for a reload; nothing is kept now
+node|src/state/session-product.test.ts|the saved session is the signed-in member's > the helpers' kept colours go when another member signs in, also after a sign-out in another tab; the same member keeps theirs -- nothing is kept, so there is nothing to clear
+node|src/screens/chat/HelpersLine.test.ts|a row > thinks before its first step, then works as the character its first tool picks, and ends once -- the poses and the one finish are covered by "thinks before its first step, works, then plays its finish once with its eyes open and the light on"

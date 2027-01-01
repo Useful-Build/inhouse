@@ -404,10 +404,10 @@ for (const theme of THEMES) {
   })
 }
 
-// The helpers while they work, on the demo's helpers script (three helpers, the second doesn't finish): the line's
-// sentence over a row per helper, each with its own character, a working row and the row that didn't finish with Try
-// again. The line's own shot on the paused page clock, `animations: 'disabled'` so every character and the dots hold
-// their first frame. Desktop only (decision 0031).
+// The helpers, on the demo's helpers script (three helpers, the second doesn't finish): the line's sentence over a row per
+// helper, with a working row and the row that didn't finish with Try again; then the turn's end, the houses lined up in
+// the steps row, and that row opened to them. On the paused page clock, `animations: 'disabled'` so every house and the
+// dots hold their still pose. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-helpers`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
@@ -424,6 +424,13 @@ for (const theme of THEMES) {
       await runUntil(page, ready, 200, 'the second helper ends', 20_000)
       await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
       await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
+      const steps = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')
+      const ended = async () => (await steps.count()) === 1 && (await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).count()) === 0
+      await runUntil(page, ended, 200, 'the turn ends', 30_000)
+      await expect(steps).toHaveScreenshot(`${theme}-chat-helpers-done.png`, { animations: 'disabled' })
+      await steps.locator('[data-steps-label]').click()
+      await runUntil(page, async () => (await steps.locator('[data-helper]').count()) === 3, 100, 'the rows open', 5_000)
+      await expect(steps.locator('[data-helpers]')).toHaveScreenshot(`${theme}-chat-helpers-done-open.png`, { animations: 'disabled' })
     } finally {
       await page.clock.resume()
     }
