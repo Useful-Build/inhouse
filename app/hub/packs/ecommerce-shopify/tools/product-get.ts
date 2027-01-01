@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, PRODUCT_GET, VARIANT_GID } from '../documents'
 import { buildQuery } from '../search'
-import { cap, capNullable, enumValue, fail, money, nextCursor, runQuery, within, zCursor, zHasNext, zId, zPage, type Cut } from '../shape'
+import { cap, capNullable, enumValue, fail, money, nextCursor, runQuery, wholeTags, within, zCursor, zHasNext, zId, zPage, type Cut } from '../shape'
 
 const L = LIMITS.productGet
 const PRODUCT_GID = /^gid:\/\/shopify\/Product\/[1-9][0-9]{0,19}$/
@@ -39,20 +39,6 @@ const parser = z.object({
 })
 type Data = z.infer<typeof parser>
 
-/** Whole tags only, up to the caps: a tag cut short would be another tag. */
-function tagsOf(all: readonly string[]): { tags: string[]; moreTags: boolean } {
-  const tags: string[] = []
-  let left: number = CAPS.tags
-  for (const t of all) {
-    const cut: Cut = { truncated: false }
-    cap(cut, t, Math.min(CAPS.tag, left))
-    if (cut.truncated || tags.length === L.tags) return { tags, moreTags: true }
-    tags.push(t)
-    left -= new TextEncoder().encode(JSON.stringify(t)).byteLength + 1
-  }
-  return { tags, moreTags: false }
-}
-
 function map(d: Data, productId: string) {
   const p = within(d.products.nodes, 1)[0]
   if (p === undefined) return { product: null, nextCursor: null }
@@ -69,7 +55,7 @@ function map(d: Data, productId: string) {
       status: enumValue(p.status),
       descriptionHtml: cap(cutText, p.descriptionHtml, CAPS.description),
       descriptionCut: cutText.truncated,
-      ...tagsOf(p.tags),
+      ...wholeTags(p.tags, { count: L.tags, each: CAPS.tag, all: CAPS.tags }),
       seoTitle: cap(cut, p.seo.title ?? '', CAPS.fullTitle),
       seoDescription: cap(cut, p.seo.description ?? '', CAPS.seoDescription),
       images: pictures.map(i => ({ url: cap(cut, i.url, CAPS.imageUrl), alt: capNullable(cut, i.alt, CAPS.imageAlt) })),
