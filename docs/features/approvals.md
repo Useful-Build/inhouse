@@ -562,8 +562,8 @@ Approvals: answer a return request and process a return
             `[data-ability="shopify.return.decline"]` and `[data-ability="shopify.return.process"]` on the Shopify page
   Expected: "Approve return #1042-R1" and "Decline return #1042-R1" (its reason, and every word of its note) answer a
             request that still waits; "Process return #1042-R1 and restock 3 units" marks the return's items received
-            and puts every unit left back in stock at one location, and its card says "No refund is issued; use Refund
-            for that.": no field that moves money is ever sent, so a refund stays its own card. Each is an exact card
+            and puts every unit left back in stock at one location, and its card says "No refund is issued. To pay
+            the customer back, refund the order in Shopify.": no field that moves money is ever sent. Each is an exact card
             every time, never under "Always allow": it changes what a customer sees, and a decline or a processed return
             can't be taken back. Every card says whether Shopify is asked to email the customer ("...: yes." or "no."),
             and the email is off unless the person asked for it. The return is named by its order and its own name, and
@@ -596,7 +596,7 @@ Approvals: answer a return request and process a return
             hub/packs/ecommerce-shopify/write/card-facts.test.ts, server/outbox/card-details.test.ts and
             server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words)
   Gaps:     a refund after a processed return can't be paid in Inhouse yet: it has to be refunded in Shopify, though the
-            process card still says "use Refund for that"; why Shopify refuses to work it out isn't proven, and the fake store
+            process tool's description still sends the agent to the refund tool; why Shopify refuses to work it out isn't proven, and the fake store
             doesn't refuse it by itself, so the tests put the refusal in; whether Shopify processes a closed return
             without reopening it isn't proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
             be seen in the store, so only the words warn of them; a refund that restocked other units of the same order

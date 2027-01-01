@@ -143,7 +143,7 @@ describe('the cards', () => {
   const EMAIL = (about: string, on: boolean) => `Shopify is asked to email the customer ${about}: ${on ? 'yes' : 'no'}.`
 
   it('a processed return\'s card says what is restocked and where, that no refund is issued, and that it can\'t be undone', () => {
-    expect(NO_REFUND_LINE).toBe('No refund is issued; use Refund for that.')
+    expect(NO_REFUND_LINE).toBe('No refund is issued. To pay the customer back, refund the order in Shopify.')
     expect(process.card(ReturnProcessArgsSchema.parse(WHOLE), facts)).toEqual({
       title: 'Process return #1042-R1 and restock 3 units',
       lines: ['Order 1042. Its items are marked received and go back in stock at location 601.', 'This is the restock: don’t also restock these units with a refund or a stock add.', NO_REFUND_LINE, 'The return closes in Shopify. This can’t be undone.', EMAIL('about the return', false)],

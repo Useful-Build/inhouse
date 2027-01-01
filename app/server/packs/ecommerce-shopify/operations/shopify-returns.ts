@@ -44,8 +44,8 @@ const unitsWords = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'uni
 const emailLine = (a: Named, about: string) => `Shopify is asked to email the customer ${about}: ${a.notifyCustomer ? 'yes' : 'no'}.`
 const emailWords = (a: Named) => `email the customer: ${a.notifyCustomer ? 'yes' : 'no'}`
 const ref = (a: Named) => `Return ${a.returnName} on order ${orderNumber(a.orderId)}`
-/** The words a card and the prompt share: a return's processing moves no money. */
-export const NO_REFUND_LINE = 'No refund is issued; use Refund for that.'
+/** Processing moves no money, and Shopify then refuses Inhouse's refund of the same items, so the card names the way that works. */
+export const NO_REFUND_LINE = 'No refund is issued. To pay the customer back, refund the order in Shopify.'
 
 const common = {
   connector: 'shopify',
