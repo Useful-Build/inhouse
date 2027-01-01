@@ -155,6 +155,18 @@ describe('creating a code', () => {
     expect(await card(row!.id)).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
   })
 
+  it('an end that passes while a card waits: it says so and offers no yes, a yes sent anyway is refused with why, and No still works', async () => {
+    const { row } = await ask('create', { ...NEW, endsAt: inDays(1) })
+    const viewer = { memberId: ASKER, role: 'member' as const }
+    const shown = async (nowMs: number) => (await outboxStore({ db }).cards(viewer, [row!], nowMs))[0]!
+    const end = T0 + 86_400_000
+    expect((await shown(end - 1)).can).toMatchObject({ approve: true, deny: true })
+    const why = 'The end date of this code has passed, so this can’t be approved as it is. Ask for it again with a later end.'
+    expect(await shown(end)).toMatchObject({ lapsed: why, can: { approve: false, deny: true } })
+    expect(await outbox(db, () => end).answer(viewer, row!.id, { choice: 'approve', ifRev: row!.rev })).toEqual({ refused: { code: 'conflict', reason: 'over_limit', detail: why } })
+    expect(await outbox(db, () => end).answer(viewer, row!.id, { choice: 'deny', ifRev: row!.rev })).toMatchObject({ action: { state: 'denied' } })
+  })
+
   it('a limit lowered between the check and the approval still stops a code on its own card', async () => {
     const { row } = await ask('create', NEW)
     const racing = aroundBatch(db, { before: async () => { await setting('t:discount_uses', '100') } })

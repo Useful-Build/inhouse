@@ -67,7 +67,7 @@ export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone
   const c = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   if (c.done + c.failed + c.unclear + partly === 0) return undefined
   return [
-    c.done === n ? `All ${n} steps are done.` : `${c.done} of ${n} steps ${c.done === 1 ? 'is' : 'are'} done.`,
+    c.done === n ? (n === 2 ? 'Both steps are done.' : `All ${n} steps are done.`) : `${c.done} of ${n} steps ${c.done === 1 ? 'is' : 'are'} done.`,
     ...(partly > 0 ? [`${partly} ${partly === 1 ? 'was' : 'were'} only partly done.`] : []),
     ...(c.failed > 0 ? [`${c.failed} failed.`] : []), ...(c.unclear > 0 ? [`${c.unclear} ${c.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
     ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
