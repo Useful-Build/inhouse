@@ -87,6 +87,14 @@ export const libraryDeleteOf = (row: Pick<QuestionRow, 'delete_json'>): StoredDe
 export const isChoiceCard = (row: Pick<QuestionRow, 'connect_json' | 'delete_json'>): boolean => row.connect_json !== null || row.delete_json !== null
 
 /**
+ * Whether the question takes one of its options only. Own words go only into a chat that is the answerer's to read
+ * (decision 0032): their own, or the run chat of a routine they made. A question asked of every Admin sits in a system
+ * routine's run chat, which other Admins read and which holds no person's words, or in the run chat of a creator who
+ * isn't active; the resume would copy the words into that chat's tool calls and transcript.
+ */
+export const takesOptionsOnly = (row: Pick<QuestionRow, 'connect_json' | 'delete_json' | 'asked_as'>): boolean => isChoiceCard(row) || row.asked_as === 'admins'
+
+/**
  * The contract's question for this viewer. `chatId` only for the chat's owner: an admin or a routine's creator asked
  * about a routine sees the question, never a chat.
  */
@@ -103,5 +111,6 @@ export function toQuestion(row: QuestionRow): Question {
     ...(connect === null ? {} : { connect }),
     ...(row.connect_who === null ? {} : { connectWho: row.connect_who }),
     ...(libraryDelete === null ? {} : { libraryDelete: shownDelete(libraryDelete) }),
+    ...(takesOptionsOnly(row) ? { optionsOnly: true } : {}),
   })
 }
