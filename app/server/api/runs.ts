@@ -15,7 +15,7 @@ import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { mayReadRoutineTrace } from '../routines/store.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
-import { CATALOG, resolveModel } from '../model/catalog.ts'
+import { CATALOG, helperModel, resolveModel } from '../model/catalog.ts'
 import type { CatalogModel, ModelRefusal, SettingsView } from '../model/catalog.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Actor, RunScope } from '../do/brand-agent/ports.ts'
@@ -71,16 +71,13 @@ export interface ResolvedTurn {
   subagentModel: string
 }
 
-/** The picker ids whose turns hand `researcher` to Sonnet: the two models that cost more than it. */
+/** The models whose turns hand `researcher` to Sonnet, whichever mode runs them: the two that cost more than it. */
 const SUBAGENT_DOWNGRADE_FROM: readonly string[] = ['opus', 'fable']
-/** The picker id `researcher` moves to. */
-export const SUBAGENT_PICKER_ID = 'sonnet'
 
 /** The choice, from the turn's resolved model and the brand's settings: the cheaper Sonnet when it's on, else the turn's model. */
 export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG): string {
   if (!SUBAGENT_DOWNGRADE_FROM.includes(turn.id)) return turn.apiId
-  const sonnet = resolveModel(SUBAGENT_PICKER_ID, settings, catalog)
-  return 'refused' in sonnet ? turn.apiId : sonnet.model.apiId
+  return helperModel('sonnet', settings, catalog) ?? turn.apiId
 }
 
 /**
@@ -116,7 +113,7 @@ export async function resolveTurnSettings(
   const webFetchTyped = on && listMode && hosts !== null
   const webSearch = webSearchOn(settings['t:websearch'])
   const subagentModel = pickSubagentModel(resolved.model, settings as SettingsView, catalog)
-  return { model: resolved.model.apiId, pickerId: resolved.model.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchOn: on, webFetchTyped, webSearch, subagentModel }
+  return { model: resolved.model.apiId, pickerId: resolved.mode.id, effort: resolved.effort, sideModel: resolved.sideApiId, maxTurns, webFetchDomains, webFetchOn: on, webFetchTyped, webSearch, subagentModel }
 }
 
 /** Route 29 over a given catalogue (tests pass a priced copy; the route uses the shipped one). */

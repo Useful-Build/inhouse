@@ -7,6 +7,7 @@ import type { SettingRecord, SettingScope } from '../../shared/contract/settings
 // The two route modules load on first use: statically they would pull the request path's Vite-only imports into
 // everything that imports the routine store (the D1 stores, which Node scripts load: scripts/sandbox/seed-remote.mjs).
 import type { ResolvedTurn } from '../api/runs.ts'
+import { MODES } from '../../shared/modes.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
@@ -73,7 +74,7 @@ export const SYSTEM_ROUTINE_FLOOR = 'sonnet'
  * The model a routine runs on: the Settings page's default model (`g:mode`, by its label) when it's usable, else the
  * picker's default (`opus`), else the first usable one; then route 29's resolution for the rest. A system routine
  * (`origin` `system`) whose pick is weaker than `SYSTEM_ROUTINE_FLOOR` runs on the weakest usable model at or above the
- * floor instead (the floor, else Opus, else Max); only with none of them switched on does it keep the pick. A team
+ * floor instead (the floor, else Smart, else Max, as they ship); only with none of them switched on does it keep the pick. A team
  * routine, and any other caller, keeps the pick. A refusal (every model off) comes back as it is: the tick then decides
  * nothing and the routines signal goes red on the lag.
  */
@@ -95,15 +96,21 @@ export async function submitSettings(db: D1Database, origin?: 'system' | 'team')
   const ofScope = (scope: SettingScope): SettingRecord[] => stored.filter(r => r.scope === scope).map(r => r.record)
   const technical = ofScope('technical')
   const view: SettingsView = Object.fromEntries(technical.map(r => [r.key, r.value as string | boolean | null]))
-  const byLabel = CATALOG.find(m => m.label === view['g:mode'])
+  const byLabel = MODES.find(m => m.label === view['g:mode'])
   const [{ DEFAULT_MODEL_ID }, { resolveTurnSettings }] = await Promise.all([import('../api/models.ts'), import('../api/runs.ts')])
-  const choices = [byLabel?.id, DEFAULT_MODEL_ID, ...CATALOG.map(m => m.id)].filter((id): id is string => id !== undefined)
-  const picked = choices.find(id => !('refused' in resolveModel(id, view))) ?? DEFAULT_MODEL_ID
-  // CATALOG is strongest first: a later index is a weaker model.
-  const rank = (id: string) => CATALOG.findIndex(m => m.id === id)
-  const belowFloor = origin === 'system' && rank(picked) > rank(SYSTEM_ROUTINE_FLOOR)
-  const atOrAboveFloor = CATALOG.slice(0, rank(SYSTEM_ROUTINE_FLOOR) + 1).map(m => m.id).reverse()
-  const pickerId = belowFloor ? atOrAboveFloor.find(id => !('refused' in resolveModel(id, view))) ?? picked : picked
+  const choices = [byLabel?.id, DEFAULT_MODEL_ID, ...MODES.map(m => m.id)].filter((id): id is string => id !== undefined)
+  // How weak the model a mode runs on now is (CATALOG is strongest first), or null when the mode can't run.
+  const rankOf = (id: string): number | null => {
+    const r = resolveModel(id, view)
+    return 'refused' in r ? null : CATALOG.findIndex(m => m.id === r.model.id)
+  }
+  const picked = choices.find(id => rankOf(id) !== null) ?? DEFAULT_MODEL_ID
+  const floor = CATALOG.findIndex(m => m.id === SYSTEM_ROUTINE_FLOOR)
+  const belowFloor = origin === 'system' && (rankOf(picked) ?? 0) > floor
+  // The weakest first; of two modes on one model, the later (the one that thinks less, as they ship).
+  const atOrAboveFloor = MODES.flatMap(m => { const rank = rankOf(m.id); return rank !== null && rank <= floor ? [{ id: m.id, rank }] : [] })
+    .reverse().sort((a, b) => b.rank - a.rank)
+  const pickerId = belowFloor ? atOrAboveFloor[0]?.id ?? picked : picked
   const resolved = await resolveTurnSettings({ list: async (_owner, scope) => ofScope(scope) }, pickerId)
   if ('refused' in resolved) return { refused: resolved.refused }
   return resolved

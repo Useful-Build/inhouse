@@ -1,19 +1,15 @@
 // The model picker and the Models page over HTTP: route 38, `GET /api/models`, lists only
-// the models a turn may run on now (switched off or unpriced ones are left out). The Models page must also show a model that
-// is switched off, so an Admin can switch it on: it comes from this catalogue, the same four models the server's
-// `CATALOG` names (models.test.ts compares the two). Plain code, no zod (the entry's size budget, schemas.ts).
+// the modes a turn may run on now (switched off or unpriced ones are left out). The Models page must also show one that
+// is switched off, so an Admin can switch it on: it comes from this list, the modes both sides read (shared/modes.ts).
+// Plain code, no zod (the entry's size budget, schemas.ts).
 import type { ModelMode } from '../types'
 import type { Transport } from './transport'
+import { MODEL_FACTS, MODES, modeSub } from '../../../shared/modes'
 
-/** Strongest first: the picker ids, labels, names, lines and default efforts of `server/model/catalog.ts`. */
-export const MODEL_CATALOG: readonly ModelMode[] = [
-  { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
-  { id: 'opus', label: 'Smart', model: 'Opus 5.6', sub: 'Best for everyday work', effort: 'medium' },
-  { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
-  { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
-]
+/** Strongest first: each mode as it ships. */
+export const MODEL_CATALOG: readonly ModelMode[] = MODES.map(m => ({ id: m.id, label: m.label, model: MODEL_FACTS[m.model].name, sub: modeSub(m, m.model), effort: m.effort }))
 
-/** What route 38 says: the models on now (with the effort Settings gives each), and the default when one is on. */
+/** What route 38 says: the modes on now (with the model and the effort Settings gives each), and the default when one is on. */
 export interface ServedModels { default: string | null; modes: ModelMode[] }
 
 /** Route 38. */

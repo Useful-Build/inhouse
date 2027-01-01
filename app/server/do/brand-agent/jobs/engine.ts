@@ -20,7 +20,7 @@ import type { Actor, OnEnd, Refusal, SubmitTurn, UsageLedgerPort } from '../port
 import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
-import { connectionsOffFrom } from '../run-start.ts'
+import { asStarted, connectionsOffFrom } from '../run-start.ts'
 import { oweCalledOff, taskOf, turnOff } from '../called-off.ts'
 import type { TaskTurn } from '../called-off.ts'
 import { questionIdOf } from '../core-shared.ts'
@@ -476,6 +476,7 @@ export class JobEngine {
     try {
       active = await deps.memberActive(job.owner_id)
       settings = active ? await deps.settings(root.picker_id) : { refused: 'invalid' }
+      if (!('refused' in settings)) settings = asStarted(settings, root)
     } catch (err) {
       console.error({ event: 'job_authority_read_failed', jobId, error: safeError(err) })
       return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'authority_read' }

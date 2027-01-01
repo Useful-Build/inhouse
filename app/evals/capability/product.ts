@@ -14,7 +14,7 @@
 // connections, leaves Slack and clears the write state, each read back.
 // Known limit: files are read through the product target's API, which reads a body as text, so a binary file (xlsx, docx)
 // does not survive and reads empty; every task asks for a .md or .csv file.
-import { CATALOG } from '../../server/model/catalog.ts'
+import { MODES } from '../../shared/modes.ts'
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import type { MadeConnection } from '../anytool/types.ts'
 import { FIX_TOOL_CASES } from '../morning-check/expected.ts'
@@ -36,10 +36,10 @@ import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvi
 /** How often a job, a routine's run and the cards are read while the repeat waits on them. */
 export const POLL_MS = 3_000
 
-/** The picker label the brand's Default model takes for an API model id (server/model/catalog.ts). */
+/** The picker label the brand's Default model takes for an API model id (shared/modes.ts). */
 export function defaultModelLabel(model: string): string {
   const picker = PICKER_OF[model]
-  const label = CATALOG.find((m) => m.id === picker)?.label
+  const label = MODES.find((m) => m.id === picker)?.label
   if (!label) throw new DoorRefusal(`no picker label for the model ${JSON.stringify(model)}`)
   return label
 }

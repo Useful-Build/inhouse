@@ -76,6 +76,22 @@ describe('scopes (failure 1)', () => {
   })
 })
 
+describe("a mode's model", () => {
+  it('takes one of the four models or a reset, for a mode that exists; anything else is refused and nothing is saved', async () => {
+    let rev = 0
+    for (const value of ['fable', 'opus', 'sonnet', 'haiku', null]) {
+      const r = await json(techPut('tm:fable:model', { value, ifRev: rev }).res)
+      expect(r, String(value)).toMatchObject({ status: 200, body: { value } })
+      rev = r.body.rev as number
+    }
+    const before = await snapshot(db)
+    for (const value of ['', 'gone', 'Fable', 'claude-fable-5-2', true]) expect((await json(techPut('tm:fable:model', { value, ifRev: rev }).res)).status, String(value)).toBe(400)
+    expect((await json(techPut('tm:gpt-x:model', { value: 'opus', ifRev: 0 }).res)).status).toBe(404)
+    expect((await json(put('brand', 'tm:fable:model', { value: 'opus', ifRev: 0 }).res)).status).toBe(404)
+    expect(await snapshot(db)).toEqual(before)
+  })
+})
+
 describe('the owner check (failure 2)', () => {
   it('a personal read and write call requireObject with the caller as owner, before the write', async () => {
     const { res, objects } = put('personal', 'g:theme', { value: 'Dark', ifRev: 0 }, member, 'member')

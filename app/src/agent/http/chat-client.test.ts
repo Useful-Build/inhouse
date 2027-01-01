@@ -552,6 +552,14 @@ describe('models (route 38)', () => {
     expect(calls.filter(c => c.path === '/api/models')).toHaveLength(2)
     expect(agent.read().models.map(m => m.id)).toContain('haiku')
   })
+
+  test("giving a mode another model reads the list again", async () => {
+    const { agent, calls } = await loaded({
+      ...reads(), 'PUT /api/settings/technical/tm:fable:model': { body: record('tm:fable:model', 'fable', 1) },
+    })
+    await agent.setSetting('tm:fable:model', 'fable')
+    expect(calls.filter(c => c.path === '/api/models')).toHaveLength(2)
+  })
 })
 
 describe('the pause state a send proves or reveals (QA round 2: a Member\'s page kept the paused banner after an Admin resumed)', () => {

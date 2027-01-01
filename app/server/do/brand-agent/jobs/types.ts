@@ -9,7 +9,8 @@ export interface JobTexts {
   afterCutOff(n: number): string
 }
 
-/** What a continuation runs with: route 29's resolution, read again for every continuation (authority, N3). */
+/** What a continuation runs with: route 29's resolution, read again for every continuation (authority, N3). The models and effort
+ * are then the root turn's own (run-start.ts `asStarted`). */
 export interface JobTurnSettings {
   model: string
   pickerId: string

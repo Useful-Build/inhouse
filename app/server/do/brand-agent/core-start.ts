@@ -5,7 +5,6 @@ import type { BrandAgentPorts, ChatFile, Refusal, SubmitTurn } from './ports.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
-import { CATALOG } from '../../model/catalog.ts'
 import { buildStart, connectionsOffFrom, connectionsOffOf, lastRefused, newId, noFilesOf, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
@@ -292,7 +291,7 @@ export class AgentCoreStart extends AgentCoreAdmit {
     const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
     // Not for a store check: it follows its own rules, and its message stays as its slot stored it.
     const savedNotes = t.resume_json === null && t.output_format_json === null ? this.d.savedNotes : undefined
-    const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
+    const asked = [pickerId, { cheaperThan: t.model }, ...(this.admitOneCall ? recheckIds(t) : [])]
     const actionsOn = this.d.actionsOn
     // The start's reads. None of them writes, so each may run before the steps it is judged after: with
     // `START_PARALLEL` they all start now and the start waits for every one; without, each starts where it is judged.

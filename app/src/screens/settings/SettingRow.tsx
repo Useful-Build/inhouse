@@ -52,7 +52,7 @@ export function RowSelect({ row, disabled, onAsk, label = row.title, minWidth, c
   // A row with labels shows them and saves the value behind the one picked (an unknown saved value shows as it is).
   const shown = (v: string) => row.labels?.[v] ?? v
   const valueOf = (l: string) => Object.keys(row.labels ?? {}).find(k => row.labels![k] === l) ?? l
-  return <Select size={field} label={label} minWidth={minWidth} className={className} value={shown(row.value)} options={(row.options ?? []).map(shown)} disabled={disabled || !row.key || row.busy} display={row.display} onChange={l => {
+  return <Select size={field} label={label} minWidth={minWidth} className={className} value={shown(row.value)} options={(row.options ?? []).map(shown)} notes={row.notes && Object.fromEntries(Object.entries(row.notes).map(([v, note]) => [shown(v), note]))} disabled={disabled || !row.key || row.busy} display={row.display} onChange={l => {
     const v = valueOf(l)
     const q = row.confirm?.(v)
     if (q) onAsk({ ...q, go: () => { void saveRow(row, v) } })

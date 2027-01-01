@@ -24,7 +24,7 @@ function scrollAreaOf(el: HTMLElement | null) {
  * Escape closes, and focus goes back to the button. Typing on the closed button does nothing (Radix would pick a
  * match straight away), and Escape in the open list stays with the list.
  */
-export function Select({ value, options, onChange, label, disabled, size = 'default', align = 'right', minWidth = 150, className, display, placeholder = 'Choose one', blocked }: {
+export function Select({ value, options, onChange, label, disabled, size = 'default', align = 'right', minWidth = 150, className, display, placeholder = 'Choose one', blocked, notes }: {
   value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; /** `sm` is 32px, in a settings row. */ size?: 'default' | 'sm'; align?: 'left' | 'right'; minWidth?: number; className?: string
   /** What the button says when that isn't the value's own name ("Choose a channel" before one is picked). The list still offers the options. */
   display?: string
@@ -32,6 +32,8 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
   placeholder?: string
   /** Options shown but not pickable, each with why. */
   blocked?: Readonly<Record<string, string>>
+  /** A quieter line under an option, by its name. */
+  notes?: Readonly<Record<string, string>>
 }) {
   const phone = useUi(s => s.phone)
   const row = cn(ITEM, !phone && ITEM_DESKTOP)
@@ -48,7 +50,7 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
     setArea(el)
     if (!r) return
     const a = el?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
-    const need = Math.min(288, items.length * (phone ? 36 : 32) + 10)
+    const need = Math.min(288, items.length * ((phone ? 36 : 32) + (notes ? 16 : 0)) + 10)
     const below = Math.min(window.innerHeight, a.bottom) - r.bottom - 12
     const above = r.top - Math.max(0, a.top) - 12
     setUp(below < need && above > below)
@@ -73,7 +75,8 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
         className="max-h-select-height max-w-select-menu animate-in rounded-xl dark:border-input duration-120 ease-out fade-in-0 zoom-in-98 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 *:data-radix-select-viewport:scroll-my-1 *:data-radix-select-viewport:p-1">
         {items.map(t => {
           const why = blocked !== undefined && Object.hasOwn(blocked, t) ? blocked[t] : undefined
-          return why === undefined ? <SelectItem key={t} value={t} className={row}>{t}</SelectItem>
+          const note = notes !== undefined && Object.hasOwn(notes, t) ? notes[t] : undefined
+          return why === undefined ? <SelectItem key={t} value={t} className={row}>{t}{note !== undefined && <span className="block text-xs font-normal text-muted-foreground">{note}</span>}</SelectItem>
             : <SelectItem key={t} value={t} disabled className={cn(row, 'text-muted-foreground data-[disabled]:opacity-100')}>{t}<span className="block text-xs">{why}</span></SelectItem>
         })}
       </SelectContent>

@@ -1,4 +1,4 @@
-// Models: the task models and the image models, each as one table: which is the default, how hard it thinks or how good its
+// Models: the task models and the image models, each as one table: which is the default, which model a task mode runs on, how hard it thinks or how good its
 // pictures are, and whether it may be used at all. An image model's row also says what a picture costs.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
@@ -11,8 +11,8 @@ import { CARD, ROW_TEXT, ROW_TITLE, RowSelect, SavedMark, type Ask } from './Set
 import { sayWhenSaved } from './saved'
 import { tell } from './write'
 
-// By the table's own width, which the expanded sidebar narrows too: with too little room for the columns, the price and the
-// level go under the model's name.
+// By the table's own width, which the expanded sidebar narrows too: with too little room for the columns, the price, the
+// model and the level go under the name.
 const GRID = 'grid grid-cols-models-narrow items-center gap-x-4.5 px-5'
 const UNDER = 'col-start-2 @xl:col-start-auto'
 const HEAD = cn(GRID, 'pt-3.25 pb-0.75 text-xs whitespace-nowrap text-muted-foreground')
@@ -58,19 +58,24 @@ export function ModelTable({ of, rows, onAsk }: { of: 'task' | 'image'; rows: re
   return (
     <>
       <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label={`Default ${kind.name}`} data-setting={rows.find(r => r.key === kind.setting)?.title} className={cn(CARD, '@container gap-0')}>
-        <div aria-hidden="true" className={cn(HEAD, kind.columns)}><span>Default</span><span />{of === 'image' && <span className="hidden text-right @xl:block">Per image</span>}<span className="hidden pl-3 @xl:block">{kind.level}</span><span className="text-right">On</span></div>
+        <div aria-hidden="true" className={cn(HEAD, kind.columns)}><span>Default</span><span />{of === 'image' && <span className="hidden text-right @xl:block">Per image</span>}{of === 'task' && <span className="hidden pl-3 @xl:block">Model</span>}<span className="hidden pl-3 @xl:block">{kind.level}</span><span className="text-right">On</span></div>
         {models.map(m => (
           <div key={m.mode.id} data-setting={m.title} data-model={m.mode.id} className={cn(LINE, kind.columns)}>
             {/* A model nobody can use can't be the default, and has no level to set. */}
             {m.mode.on ? <RadioDot value={m.title} label={`Make ${m.title} the default`} /> : <span />}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className={cn(ROW_TITLE, !m.mode.on && 'font-normal text-foreground-3')}>{m.title}<span className="ml-1.75 font-normal text-muted-foreground">{m.also}</span></span>
+                <span className={cn(ROW_TITLE, !m.mode.on && 'font-normal text-foreground-3')}>{m.title}{!(m.mode.model && m.mode.on) && <span className="ml-1.75 font-normal text-muted-foreground">{m.also}</span>}</span>
                 <SavedMark of={`default:${m.title}`} />
               </div>
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
             {m.mode.price !== undefined && <span data-price className={cn(UNDER, 'mt-0.5 text-sm whitespace-nowrap tabular-nums @xl:mt-0 @xl:text-right', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{m.mode.price}</span>}
+            {m.mode.model && (!m.mode.on ? <span className="hidden @xl:block" /> : (
+              <div className={cn(UNDER, 'mt-2 @xl:mt-0')}>
+                <RowSelect row={m.mode.model} label={`Model for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} />
+              </div>
+            ))}
             {!m.mode.on ? <span /> : (
               <div className={cn(UNDER, 'mt-2 @xl:mt-0')}>
                 {m.key ? <RowSelect row={m} label={`${kind.level} for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span className="text-sm text-muted-foreground @xl:pl-3">Standard</span>}

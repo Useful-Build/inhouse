@@ -190,7 +190,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         newSessionId: () => `00000000-0000-4000-8000-${String(++sessions).padStart(12, '0')}`,
         modelUsable: o.modelUsable ?? (async ids => {
           if (modelCheck.throws) throw new Error('settings read failed')
-          return ids.map(id => !modelsOff.has(id))
+          return ids.map(id => !modelsOff.has(typeof id === 'string' ? id : 'haiku'))
         }),
         // The brand's skills as the real object reads them (index.ts): D1's `brand_skills`.
         brandSkills: o.brandSkills ?? (ownerId => skillFiles(env.DB, ownerId)),

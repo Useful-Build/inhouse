@@ -188,8 +188,8 @@ export class HttpAgentWrites extends HttpAgentReads {
       // The name is on the member's record too: its rev and the account menu's name moved.
       after: key === 'g:name' ? async () => { await Promise.all([this.refreshMembers(), this.refreshMe()]) }
         : key === 's:cap' || key === 's:alert' ? () => this.loadUsage(true)
-          // A model's switch or effort changes what route 38 lists.
-          : /^tm:[^:]+:(on|effort)$/.test(key) ? () => this.refreshModels() : undefined,
+          // A mode's switch, effort or model changes what route 38 lists.
+          : /^tm:[^:]+:(on|effort|model)$/.test(key) ? () => this.refreshModels() : undefined,
     })
   }
   setToggle = this.needs((k, key: string, on: boolean) => this.putSetting(k, key, on, 'switch'))

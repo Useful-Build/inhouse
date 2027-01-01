@@ -36,7 +36,7 @@ export const usage = (o: Record<string, unknown> = {}) => ({
   daily: [], breakdown: { person: [], job: [], model: [], tool: [] }, monthKey: '2026-11', months: ['2026-11'], capReached: false, ...o,
 })
 export const ALL_MODELS = [
-  { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
+  { id: 'fable', label: 'Max', model: 'Opus 5.6', sub: 'Complex problems and long jobs · Highest cost', effort: 'xhigh' },
   { id: 'opus', label: 'Smart', model: 'Opus 5.6', sub: 'Best for everyday work', effort: 'medium' },
   { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
   { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },

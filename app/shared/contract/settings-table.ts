@@ -63,6 +63,9 @@ export const ALERT_AT = ['50%', '70%', '80%', '90%', '100%'] as const
 export const CURRENCIES = ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'] as const
 export const STAGES = ['Watch', 'Act', 'Run'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
+/** The models an Admin may give a mode (`tm:<mode>:model`), strongest first: the family, so a new version of one needs no setting rewritten. */
+export const MODEL_KEYS = ['fable', 'opus', 'sonnet', 'haiku'] as const
+export type ModelKey = (typeof MODEL_KEYS)[number]
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
 /** The most one price may drop in one change (`t:price_drop`), checked before anyone is asked (server/packs/ecommerce-shopify/operations/shopify-catalog.ts). */
@@ -340,12 +343,13 @@ export const checkToolsOff = (stored: unknown): CheckOffTool[] => {
   return CHECK_OFF_TOOLS.filter(t => lines.has(t))
 }
 
-/** An id inside a key (a model, a run-limit job). */
+/** An id inside a key (a mode, a run-limit job). */
 const ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}'
 /** Keys with an id in them, tried after the exact keys (so `l:daily` is never read as the job `daily`). */
 export const PATTERN_ROWS: [RegExp, SettingRow][] = [
   [new RegExp(`^tm:${ID}:effort$`), safe('technical', oneOf(EFFORT_LABELS))],
   [new RegExp(`^tm:${ID}:on$`), safe('technical', oneOf(['off', 'on']))],
+  [new RegExp(`^tm:${ID}:model$`), safe('technical', oneOf(MODEL_KEYS))],
   [new RegExp(`^l:${ID}$`), safe('technical', bool)],
   // A stored approval rule can name a member or allow anyone.
   [/^a:(0|[1-9]\d{0,3})$/, safe('brand', { t: 'member' })],

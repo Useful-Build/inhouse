@@ -53,7 +53,7 @@ The reused sets (P3 X01 to X09, P4 XS01 to XS10, P5 N02, N03, N05) run through t
 
 ## Run contract
 
-Dispatch once per picker model, not once for all four. Each paid dispatch needs the approver's sign-off on its own `max_usd`, on the eval budget line, outside the house cap.
+Dispatch once per picker model, not once for all three. Each paid dispatch needs the approver's sign-off on its own `max_usd`, on the eval budget line, outside the house cap.
 
 Pin reasoning effort to `medium` for every model. Do not accept an effort override or fall back to the catalogue default. Record the model API ID, effective `effort: "medium"` and approved `max_usd` in each report. If the effective model or effort differs from the dispatch, or cannot be verified, the report cannot pass.
 

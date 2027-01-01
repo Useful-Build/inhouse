@@ -98,13 +98,22 @@ describe('resolveTurnSettings (F)', () => {
   // The helpers' model. Ways it could fail: an Opus or Fable turn's helpers stay on the dearer model
   // while Sonnet is on, move to Sonnet while it's off, or a Sonnet or Haiku turn's helpers move to another model.
   it('the helpers\' model: Sonnet for an Opus or Fable turn while Sonnet is on, else the turn\'s own model', async () => {
+    const onFable = { 'tm:fable:model': 'fable' }
     for (const picker of ['opus', 'fable']) {
-      expect(await resolveTurnSettings(store({}), picker), picker).toMatchObject({ subagentModel: 'claude-sonnet-5-6' })
-      const off = await resolveTurnSettings(store({ 'tm:sonnet:on': 'off' }), picker)
+      expect(await resolveTurnSettings(store(onFable), picker), picker).toMatchObject({ subagentModel: 'claude-sonnet-5-6' })
+      const off = await resolveTurnSettings(store({ ...onFable, 'tm:sonnet:on': 'off' }), picker)
       expect(off, picker).toMatchObject({ subagentModel: picker === 'opus' ? 'claude-opus-5-6' : 'claude-fable-5-2' })
     }
     expect(await resolveTurnSettings(store({}), 'sonnet')).toMatchObject({ subagentModel: 'claude-sonnet-5-6' })
     expect(await resolveTurnSettings(store({}), 'haiku')).toMatchObject({ subagentModel: 'claude-haiku-5-5' })
+  })
+
+  // The rule is the turn's model's, not its mode's; the two helpers are always Sonnet and Haiku. Ways it could fail: Instant
+  // given Opus keeps its helpers on Opus, Max on Haiku moves them up to Sonnet, or a mode's model becomes every turn's helper.
+  it('a mode given another model: the turn is that mode\'s, on that model, and its helpers follow the model', async () => {
+    expect(await resolveTurnSettings(store({ 'tm:haiku:model': 'opus' }), 'haiku')).toMatchObject({ pickerId: 'haiku', model: 'claude-opus-5-6', effort: 'low', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' })
+    expect(await resolveTurnSettings(store({ 'tm:fable:model': 'haiku' }), 'fable')).toMatchObject({ pickerId: 'fable', model: 'claude-haiku-5-5', effort: 'xhigh', subagentModel: 'claude-haiku-5-5', sideModel: 'claude-haiku-5-5' })
+    expect(await resolveTurnSettings(store({ 'tm:sonnet:model': 'fable', 'tm:haiku:model': 'fable' }), 'opus')).toMatchObject({ pickerId: 'opus', model: 'claude-opus-5-6', subagentModel: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' })
   })
 
   it('refuses an unknown model and a switched-off one', async () => {

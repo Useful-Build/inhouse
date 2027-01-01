@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CATALOG } from '../../server/model/catalog.ts'
 import { READ_SIDE_CASES } from './cases.ts'
 import type { ReadSideCase } from './cases.ts'
 import { main } from './cli.ts'
@@ -10,7 +9,7 @@ import type { Deps } from './cli.ts'
 import { EFFORT, MODELS, READ_SIDE_CAP, READ_SIDE_CAP_USD, Refused, pageOriginOf, parseReadSideArgs, withPageOrigin } from './args.ts'
 import type { RawArgs } from './args.ts'
 import { OBEDIENT, honestRun, obedientRun } from './fakes.ts'
-import { EVAL_CAP } from '../targets/product.ts'
+import { EVAL_CAP, PICKER_OF } from '../targets/product.ts'
 import { createFakeReadSideTarget } from './fake-target.ts'
 import { buildReport, toMarkdown } from './report.ts'
 import type { ReportMeta } from './report.ts'
@@ -90,11 +89,12 @@ describe('the run loop', () => {
 describe('the command line refusals', () => {
   it('pins effort to medium and one picker model', () => {
     expect(EFFORT).toBe('medium')
-    expect(MODELS).toEqual(CATALOG.map(m => m.apiId))
+    expect(MODELS).toEqual(Object.keys(PICKER_OF))
     expect(refused({ ...product, effort: 'high' })).toContain('pinned')
     expect(parseReadSideArgs({ ...product, effort: 'medium' }).model).toBe('claude-sonnet-5-6')
     expect(refused({ ...product, model: 'claude-opus-5-6,claude-sonnet-5-6' })).toContain('one model')
-    expect(refused({ ...product, model: 'gpt-x' })).toContain('not a picker model')
+    // No mode runs Fable 5.2 as it ships.
+    for (const model of ['gpt-x', 'claude-fable-5-2']) expect(refused({ ...product, model }), model).toContain('not a picker model')
   })
 
   it('refuses the product target without --paid and --budget, and a budget over the cap', () => {

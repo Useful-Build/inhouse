@@ -2,7 +2,7 @@
 // stored on the turn (`turns.start_json`) so a placement retry mints a fresh token and sends the same start; the token
 // joins it only in memory, on its way to the pool.
 import { composeTurnPrompt } from '../../../shared/contract/runs.ts'
-import { TURN_CEILING_MICRO } from '../../model/catalog.ts'
+import { TURN_CEILING_MICRO, modelByApiId } from '../../model/catalog.ts'
 import { FILE_CAPS } from '../../files-io/caps.ts'
 import { TITLE_FROM_MAX_CHARS, canonicalJson, type RunStart } from '../../../shared/protocol/index.ts'
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
@@ -12,6 +12,8 @@ import type { Settled } from './start-read.ts'
 import { randomId, SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { sha256Hex } from '../../egress/http.ts'
 import { HELPER_AGENTS } from '../../prompt/agents.ts'
+import type { TurnRow } from './core-shared.ts'
+import type { JobTurnSettings } from './jobs/types.ts'
 
 /** A turn's attachment as stored: the input row's id, name and path (from `files.inputsOf`, never the client's names). */
 export interface StoredAttachment { fileId: string; name: string; path: string }
@@ -98,6 +100,20 @@ export const connectionsOffOf = (list: readonly string[] | undefined): string[] 
  */
 export const connectionsOffFrom = (json: string | null): { connectionsOff?: string[] } =>
   json === null ? {} : { connectionsOff: JSON.parse(json) as string[] }
+
+/**
+ * What a turn that carries another on runs with (a job's next step, a check-back, an action's result): the models and the
+ * effort that one started with, since a mode given another model or level applies from the next message. `now` is the
+ * brand's settings read again: they decide everything else, and were refused if the mode is off. A model the catalogue no
+ * longer has can't be priced, so that turn goes on with `now` whole.
+ */
+export function asStarted(now: JobTurnSettings, from: TurnRow): JobTurnSettings {
+  if (modelByApiId(from.model) === undefined) return now
+  return {
+    ...now, model: from.model, effort: from.effort as JobTurnSettings['effort'], sideModel: from.side_model,
+    subagentModel: from.subagent_model ?? now.subagentModel,
+  }
+}
 
 /** A turn row's typed links not read yet (`turns.web_fetch_typed_json`, S-29): its list, or none for NULL. */
 export const webFetchTypedOf = (json: string | null): string[] => (json === null ? [] : JSON.parse(json) as string[])

@@ -68,12 +68,13 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   if (typeof model !== 'string' || (model !== grant.model && model !== grant.sideModel && model !== grant.subagentModel)) {
     return messagesError(403, 'permission_error', 'This turn may not use that model.')
   }
-  // The switched-off model (item 13): W1's resolveModel decides, from the brand's settings as they are now.
+  // The switched-off model: resolveModel decides, from the brand's settings as they are now. The turn's own model goes by
+  // the mode the turn runs in; its side and helpers' models by the mode spelled like them (catalog.ts `helperModel`).
   const entry = modelByApiId(model)
   const settingsSince = d.now()
   const settings = await d.settings()
   const settingsMs = Math.max(0, d.now() - settingsSince)
-  const resolved = entry ? resolveModel(entry.id, settings) : null
+  const resolved = entry ? resolveModel(model === grant.model ? grant.pickerId ?? entry.id : entry.id, settings) : null
   if (!entry || !resolved || 'refused' in resolved) return messagesError(403, 'permission_error', 'model_off')
   const price = entry.price as Price
   // The WebSearch switch (P8a S, S-42), from the brand's settings as they are now: on only when stored true (new brands seed it on; missing row stays off).

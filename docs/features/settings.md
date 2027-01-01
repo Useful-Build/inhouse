@@ -185,11 +185,21 @@ Settings: Web access
 
 Settings: Task Models
   Path:     Settings -> Models -> Task Models
-  Selector: a row per model (its name, the model behind it, what it's for), the round default mark, the effort picker,
-            the on switch
-  Expected: Max, Smart (default), Fast, Instant; the round mark makes one the default for new tasks; switching one off
+  Selector: a row per mode (its name, what it's for), the round default mark, "Model for <mode>" (each model with a line
+            on what it's good for) and "Thinking for <mode>", the on switch; a mode that is off shows its model as text
+  Expected: Max runs Opus 5.6 at Extra high, Smart (default) Opus 5.6 at Medium, Fast Sonnet 5.6 at Medium, Instant Haiku
+            5.5 at Low, until an Admin picks another model (Fable 5.2 is there to pick; no mode ships on it) or effort.
+            A saved effort outlives a change of model: a brand that saved High for Max runs Opus 5.6 at High. The model
+            is a technical setting (`tm:<mode>:model`: `fable`, `opus`, `sonnet` or `haiku`; a mode's id only looks like
+            a model, so `fable` is Max); a value with no priced model behind it counts as not set. The message box says
+            what each mode runs on. The cost words under a name ("Highest cost", "Lower cost", "Lowest cost") show only while
+            the mode runs the model it ships on. A new model or effort applies from the next message: a task already going (a
+            question's or an approval's answer, a check-back, a background job's next step) finishes on the model and
+            effort it started with, at that model's price and ceiling. An Opus or Fable turn's `researcher`
+            helper still runs on Sonnet 5.6 and background calls on Haiku 5.5, whatever Fast and Instant run on; switching
+            Fast or Instant off turns that off too. The round mark makes one the default for new tasks; switching one off
             hides it from the message box, and switching the default off asks which one takes over; effort persists; in
-            the product an Admin gets every switch and effort picker (route 12: an
+            the product an Admin gets every switch, model and effort picker (route 12: an
             Admin writes every technical setting, `me.can.editTechnical`), a Member reads them and the server refuses a
             Member's write (403); a model switched off applies from the next turn: a turn already running keeps the
             models it started with (`ADMIT_ONE_CALL`, the owner's Y2; a turn that waited in the queue or on a question
@@ -197,7 +207,11 @@ Settings: Task Models
             with the switch off, from the next model call)
   Covered:  e2e/models-and-scroll.spec.ts, e2e/pages-polish.spec.ts, src/screens/settings/allowance.test.ts,
             server/api/settings.test.ts, server/api/routes-wired.test.ts, e2e/api/matrix.spec.ts,
-            server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model-start.test.ts
+            server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model-start.test.ts,
+            server/model/catalog.test.ts, server/api/models.test.ts, server/api/resolve-turn.test.ts,
+            server/do/brand-agent/asks-model.test.ts, server/do/brand-agent/{p6-seams,check-back,model-check}.test.ts,
+            server/do/brand-agent/jobs/engine.test.ts, src/state/derive.modes.test.ts
+  Gaps:     none known
 
 Settings: Members
   Path:     Settings -> Members

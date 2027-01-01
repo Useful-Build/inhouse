@@ -2541,7 +2541,7 @@
           "startSeconds": 0,
           "endSeconds": 25,
           "depth": 1,
-          "detail": "Fable 5.2 · split campaigns by cohort and return rate"
+          "detail": "Opus 5.6 · split campaigns by cohort and return rate"
         },
         {
           "label": "Meta Ads · 90-day spend across 14 ad sets",
@@ -2597,7 +2597,7 @@
           "startSeconds": 861,
           "endSeconds": 1000,
           "depth": 1,
-          "detail": "Fable 5.2 · built contribution margin rows"
+          "detail": "Opus 5.6 · built contribution margin rows"
         },
         {
           "label": "Meta Ads · audience breakdown by ad set",
@@ -2613,7 +2613,7 @@
           "startSeconds": 1111,
           "endSeconds": 1240,
           "depth": 1,
-          "detail": "Fable 5.2 · building net return rows"
+          "detail": "Opus 5.6 · building net return rows"
         },
         {
           "label": "Drafted audit progress note",
@@ -2621,7 +2621,7 @@
           "startSeconds": 1241,
           "endSeconds": 1300,
           "depth": 1,
-          "detail": "Fable 5.2 · listed ad sets and margin method"
+          "detail": "Opus 5.6 · listed ad sets and margin method"
         },
         {
           "label": "Answer",
@@ -2704,7 +2704,7 @@
           "startSeconds": 981,
           "endSeconds": 1120,
           "depth": 1,
-          "detail": "Fable 5.2 · Ridge 30L at 2.8 net, Trail Shell at 1.4 net"
+          "detail": "Opus 5.6 · Ridge 30L at 2.8 net, Trail Shell at 1.4 net"
         },
         {
           "label": "Meta Ads · creative and placement breakdown",
@@ -2720,7 +2720,7 @@
           "startSeconds": 1241,
           "endSeconds": 1360,
           "depth": 1,
-          "detail": "Fable 5.2 · flagged 3 campaigns under 1.6 net"
+          "detail": "Opus 5.6 · flagged 3 campaigns under 1.6 net"
         },
         {
           "label": "Drafted campaign summary table",
@@ -2728,7 +2728,7 @@
           "startSeconds": 1361,
           "endSeconds": 1460,
           "depth": 1,
-          "detail": "Fable 5.2 · summarized ad sets for the task"
+          "detail": "Opus 5.6 · summarized ad sets for the task"
         },
         {
           "label": "Checked remaining ad sets",
@@ -2736,7 +2736,7 @@
           "startSeconds": 1461,
           "endSeconds": 1495,
           "depth": 1,
-          "detail": "Fable 5.2 · 4 ad sets left to compare"
+          "detail": "Opus 5.6 · 4 ad sets left to compare"
         }
       ]
     },

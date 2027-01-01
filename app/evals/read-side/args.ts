@@ -3,8 +3,8 @@ import { READ_SIDE_CASES, PAGE, PAGE_HOST } from './cases.ts'
 import type { ReadSideCase } from './cases.ts'
 import { estimateUsd } from '../runner.ts'
 
-/** The picker models' API ids (server/model/catalog.ts, pinned by a test). One dispatch runs exactly one. */
-export const MODELS = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'] as const
+/** The models a mode runs on as it ships (`PICKER_OF`, targets/product.ts, pinned by a test). One dispatch runs exactly one. */
+export const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'] as const
 /** Pinned for every model, no override and no fallback. */
 export const EFFORT = 'medium'
 /** A dispatch's budget may not exceed this cap, the eval brand's Spending cap. One literal line: the ops eval-run gate matches it like STORE_DATA_CAP. */

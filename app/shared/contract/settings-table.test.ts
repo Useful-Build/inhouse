@@ -16,7 +16,7 @@ import { MemberIdSchema } from './members.ts'
 import { MEMBER_ID_PATTERN } from './settings-table.ts'
 import { settingSpec } from './settings.ts'
 
-const keys = [...Object.keys(EXACT_ROWS), 'tm:fable:effort', 'tm:fable:on', 'l:returns', 'a:0', 'a:12', 'a:01', 'p:m_sam', 'd:support', 'nope', 'r:x', 'l:daily']
+const keys = [...Object.keys(EXACT_ROWS), 'tm:fable:effort', 'tm:fable:on', 'tm:fable:model', 'l:returns', 'a:0', 'a:12', 'a:01', 'p:m_sam', 'd:support', 'nope', 'r:x', 'l:daily']
 const idChar = fc.constantFrom(...'abcxyzABCXYZ0189_-')
 /** Valid member ids, plus near misses: too short, too long, a bad character, a wrong prefix. */
 const memberIds = fc.oneof(
@@ -27,7 +27,7 @@ const memberIds = fc.oneof(
 )
 const values = fc.oneof(
   memberIds,
-  fc.string(), fc.boolean(), fc.constantFrom('on', 'off', 'anyone', 'm_sam', 'm_', '$320', '$300.50', '$0', '$100000', '$100001', '$1.5', '$0.24', '$0.25', '$100.00', '$100.01', '  x  ', '', ' ', 'x'.repeat(80), 'x'.repeat(81), 'Asia/Dubai', 'America/New_York', 'Mars/Olympus', 'mcp:notes', 'mcp:a', 'mcp:Notes', 'shopify:store', ' mcp:notes',
+  fc.string(), fc.boolean(), fc.constantFrom('on', 'off', 'fable', 'opus', 'anyone', 'm_sam', 'm_', '$320', '$300.50', '$0', '$100000', '$100001', '$1.5', '$0.24', '$0.25', '$100.00', '$100.01', '  x  ', '', ' ', 'x'.repeat(80), 'x'.repeat(81), 'Asia/Dubai', 'America/New_York', 'Mars/Olympus', 'mcp:notes', 'mcp:a', 'mcp:Notes', 'shopify:store', ' mcp:notes',
     'mcp:notes\nmcp:other', 'mcp:notes\nmcp:notes', 'mcp:notes\n', '\nmcp:notes', 'mcp:notes\nshopify:store', 'mcp:notes\r\nmcp:other',
     'stripe', 'stripe\nklaviyo', 'stripe\nstripe', 'shopify', 'stripe\nshopify', 'slack', 'stripe\n', 'Stripe'),
   fc.constantFrom(...Object.values(EXACT_ROWS).flatMap(r => (r.rule.t === 'enum' ? [...r.rule.values] : []))), fc.integer(), fc.constant(null),
