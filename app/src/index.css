@@ -392,16 +392,14 @@
   --app-cove-shadow: rgba(0, 0, 0, .78);
 }
 
-/* Chart data colours (src/charts/palette.ts): categorical palettes in a fixed slot order that is never cycled, named
- * colours chosen per series, a one-hue sequential ramp and a blue to red diverging triple. Every categorical slot sits
- * in the mode's lightness band with chroma at or above the floor, adjacent slots stay far enough apart in OKLab for
- * normal and colour-blind vision, and no two slots of one palette come close anywhere in the order, since a legend puts
- * them side by side whatever their slots. `mono` is a one-hue ramp, judged as an ordinal ramp (monotone lightness,
- * visible step gaps): six steps of one hue cannot also sit 15 apart inside the dark band. Named colours keep the hue
- * their name promises, so the light ones (sky, lime, yellow, orange, pink) sit under 3:1 on white and lean on the
- * chart's labels and table view, as the data palette's light slots do. The sequential ramp starts at the surface's end
- * (light in light, dark in dark) so a small value recedes, and the diverging midpoint is a near-surface grey so zero
- * reads as nothing. Chart chrome reuses existing tokens: the grid hairline is --border, an axis is --border-strong and
+/* Chart data colours (src/charts/palette.ts): categorical palettes in a fixed slot order that is never cycled, and
+ * named colours chosen per series. Every categorical slot sits in the mode's lightness band with chroma at or above
+ * the floor, adjacent slots stay far enough apart in OKLab for normal and colour-blind vision, and no two slots of one
+ * palette come close anywhere in the order, since a legend puts them side by side whatever their slots. `mono` is a
+ * one-hue ramp, judged as an ordinal ramp (monotone lightness, visible step gaps): six steps of one hue cannot also
+ * sit 15 apart inside the dark band. Named colours keep the hue their name promises, so the light ones (sky, lime,
+ * yellow, orange, pink) sit under 3:1 on white and lean on the chart's labels and table view, as the data palette's
+ * light slots do. Chart chrome reuses existing tokens: the grid hairline is --border, an axis is --border-strong and
  * secondary ink (tick labels) is --muted-foreground. */
 :root {
   --app-chart-brand-1: #2d3bea;

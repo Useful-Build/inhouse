@@ -525,7 +525,6 @@
         "hub/oauth/flow.ts",
         "runner/image/probes/run.ts",
         "runner/test/files/files.test.ts",
-        "runner/test/protocol/wire.test.ts",
         "runner/test/run/root.test.ts",
         "runner/test/run/session.test.ts",
         "scripts/check-product-config.mjs",

@@ -81,7 +81,7 @@ export type SessionHandle = {
 export type SessionRun = {
   stream: RunStream
   config: RunConfig
-  /** The run's protocol version with the Worker: the `audit` run event drops `agentId` and `inputSha256` below v4. */
+  /** The run's protocol version with the Worker. */
   protocol: number
   /**
    * Records a blocking audit entry durably (the egress's `/audit/`); true only once the Worker answered 204 before
