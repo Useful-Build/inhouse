@@ -231,3 +231,12 @@ describe('route 42', () => {
     }
   })
 })
+
+it('a count of questions or runs has its thousands separator', () => {
+  const row = { key: 'k', name: 'Ada Example', micro: 0, questions: 2190, conversations: 1 }
+  const u = toUsageData({
+    month: '2026-11', current: true, capMicro: 0, alertPct: 80, spentMicro: 0, conversations: 0, questions: 0, jobsRun: 0,
+    dailyMicro: [], people: [row], jobs: [row], models: [], months: ['2026-11'], alertsChannel: false,
+  })
+  expect([u.breakdown.person[0]!.sub, u.breakdown.job[0]!.sub]).toEqual(['2,190 questions', '2,190 runs'])
+})

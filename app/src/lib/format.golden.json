@@ -830,7 +830,7 @@
   "traces.stock-allowed.steps.4": "200ms",
   "traces.stock-allowed.ticks": "0s | 2s | 4s",
   "usage.capReached.November.capHint": "$250",
-  "usage.capReached.November.capNote": "Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.",
+  "usage.capReached.November.capNote": "Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.",
   "usage.capReached.November.card": "$250.00 of $250",
   "usage.capReached.November.daily.0": "$0.00",
   "usage.capReached.November.daily.1": "$14.67",
