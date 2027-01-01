@@ -582,7 +582,8 @@ Chat: what the agent made (S-50, S-51)
             keys, or a swipe) through the answer's other pictures and videos, Download and Close, each button and the "1 of 3" counter on a
             pill of its own so it reads on any picture (a disabled one lies flat and faint); Escape, Close, a click
             outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
-            goes back to what opened it; a video keeps its file card below, a picture has none (its Download is on it)
+            goes back to what opened it; it stays on the picture it shows when an earlier one arrives, and closes if that one
+            leaves the answer; a video keeps its file card below, a picture has none (its Download is on it)
             unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
             pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
             stays on one line
@@ -598,7 +599,8 @@ Chat: what the agent made (S-50, S-51)
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
-            what Enlarge hands the viewer), src/screens/chat/ImageWindow.test.ts (the viewer's own icons, Zoom out disabled),
+            what Enlarge hands the viewer), src/screens/chat/ImageWindow.test.ts (the viewer's own icons, Zoom out disabled, the open picture stays when an earlier
+            one arrives and the viewer closes when it leaves),
             src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
@@ -707,7 +709,7 @@ Chat: pictures the agent makes
             server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     Edit on a saved picture (one no image tool made) and its absence in a Slack task are unit-tested only, with
-            no browser spec. whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
+            no browser spec. Whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
             file too, that picture is only in the Library. A picture made for a file in one answer and used in a
