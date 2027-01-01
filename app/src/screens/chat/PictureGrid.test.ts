@@ -289,11 +289,6 @@ describe('once the agent chose its results', () => {
   const names = (list: string) => [...host.querySelectorAll(`ol[aria-label="${list}"] > li`)].map(t => t.querySelector('img')?.alt.match(/-(\d+)\.webp$/)?.[1] ?? t.getAttribute('data-picture'))
   const fading = () => [...host.querySelectorAll('.animate-step-in')].map(e => (e.hasAttribute('data-drafts') ? 'drafts' : e.querySelector('img')!.alt.match(/-(\d+)\.webp$/)![1]))
   const row = () => host.querySelector<HTMLButtonElement>('[data-drafts] > button')
-  // jsdom never says :focus-visible. These tests are the keyboard's, where a browser says it of whatever has the focus.
-  beforeEach(() => {
-    const matches = Element.prototype.matches
-    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, s: string) { return s === ':focus-visible' ? this === document.activeElement : matches.call(this, s) })
-  })
   const press = (b: HTMLElement | null | undefined) => act(async () => { b!.click(); await vi.dynamicImportSettled() })
   const showAll = () => [...host.querySelectorAll('button')].find(b => /^Show all/.test(b.textContent ?? ''))
   /** Every result not drawn yet can be now. */
@@ -419,6 +414,8 @@ describe('once the agent chose its results', () => {
   test('a mouse press the settle would strand moves no focus, so no tooltip opens by itself', async () => {
     await render(files, calls)
     const pressed = button('Edit image 7')!
+    // A press lands on the icon or the words inside the button, and the button takes the focus.
+    await act(async () => { (pressed.firstElementChild ?? pressed).dispatchEvent(new Event('pointerdown', { bubbles: true })) })
     pressed.focus()
     // What a browser answers for a button focused by the mouse.
     const matches = Element.prototype.matches

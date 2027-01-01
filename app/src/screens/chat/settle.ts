@@ -13,21 +13,26 @@ export const SETTLE_WITHIN_MS = 2000
 
 const NOTHING: Arrangement = { results: [], drafts: [] }
 
+/** What the mouse or a finger last pressed. */
+let pressed: EventTarget | null = null
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => { pressed = e.target }, true)
+
 /**
  * Called before a settle, for after it: whoever was on something in the grid that's gone, or folded away now, is put on the
- * same control of the same picture, or on the first result when that one doesn't show. Only focus that shows (the
- * keyboard's) is moved: after a mouse press, moving it would open that control's tooltip out of nowhere.
+ * same control of the same picture, or on the first result when that one doesn't show. Not when they got there by pressing
+ * it with the mouse, where focus doesn't show: moving it would open a tooltip out of nowhere. Focus that a script or a
+ * screen reader set counts as the keyboard's, whatever was clicked before it.
  */
 function keepFocus(): () => void {
   const was = document.activeElement
   // Read now: once the grid changes, the focus may already be gone from it.
-  const byKeyboard = was?.matches(':focus-visible') ?? false
+  const byMouse = was !== null && pressed instanceof Node && was.contains(pressed) && !was.matches(':focus-visible')
   const under = was?.closest('.pictures')?.parentElement
   const tile = was?.closest<HTMLElement>('.picture-tile')
   const control = tile ? [...tile.querySelectorAll('button')].findIndex(b => b === was) : -1
   const shows = (e: Element | null | undefined) => (e?.getClientRects().length ?? 0) > 0
   return () => {
-    if (!under || !byKeyboard || shows(was)) return
+    if (!under || byMouse || shows(was)) return
     const same = [...under.querySelectorAll<HTMLElement>('[data-picture-file]')].find(t => t.dataset.pictureFile === tile?.dataset.pictureFile)?.querySelectorAll('button')[control]
     const to = shows(same) ? same : under.querySelector<HTMLElement>('.picture-open')
     to?.focus({ preventScroll: true })
