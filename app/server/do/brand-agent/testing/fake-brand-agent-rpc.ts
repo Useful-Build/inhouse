@@ -14,7 +14,8 @@ import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../../outbox/spend.ts'
 import type { CardFactsAsk } from '../../../outbox/detail.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
-import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
+import type { ImagesChosen, ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
+import type { ChosenFile } from '../../../files-io/store.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, FilesMarked, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
@@ -169,6 +170,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return true
   }
   async imagesNoted(turnId: string, images: CallImages): Promise<void> { this.log('imagesNoted', turnId, images) }
+  async chooseImages(turnId: string, results: readonly ChosenFile[]): Promise<ImagesChosen | { refused: 'stopped' }> { this.log('chooseImages', turnId, results); return { results: [], drafts: 0 } }
   async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
     this.log('checkBack', turnId, ask)
     return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer

@@ -1,5 +1,6 @@
 // A fake FileLedgerPort (p3-design section 12) until W3's real one lands, and the files anchor's answer in compose.ts
 // until then. `inputs` holds each chat's input rows; `pending` holds outputs waiting for `confirm`.
+import type { ChosenFile } from '../../../files-io/store.ts'
 import type { ChatFile, FileLedgerPort } from '../ports.ts'
 
 export class FakeFileLedger implements FileLedgerPort {
@@ -23,6 +24,17 @@ export class FakeFileLedger implements FileLedgerPort {
     const have = (this.inputs.get(chatId) ?? []).filter(f => f.kind === 'input')
     const missing = fileIds.filter(id => !have.some(f => f.id === id))
     return missing.length === 0 ? { ok: true, files: fileIds.map(id => have.find(f => f.id === id)!) } : { missing }
+  }
+  async choose(chatId: string, turnId: string, results: readonly ChosenFile[], nowMs: number): Promise<{ results: ChatFile[]; drafts: string[] }> {
+    this.calls.push({ method: 'choose', args: [chatId, turnId, results, nowMs] })
+    const named = results.map(r => `${chatId} ${turnId} ${r.path} ${r.sha256}`)
+    for (const [key, f] of this.pending) if (f.turnId === turnId) this.pending.set(key, { ...f, pick: named.indexOf(key) + 1 })
+    return this.chosenOf(chatId, turnId)
+  }
+  async chosenOf(chatId: string, turnId: string): Promise<{ results: ChatFile[]; drafts: string[] }> {
+    this.calls.push({ method: 'chosenOf', args: [chatId, turnId] })
+    const picked = [...this.pending.values()].filter(f => f.chatId === chatId && f.turnId === turnId && f.pick !== undefined).sort((a, b) => a.pick! - b.pick!)
+    return { results: picked.filter(f => f.pick !== 0), drafts: picked.filter(f => f.pick === 0).map(f => f.id) }
   }
   async holdsAny(chatId: string): Promise<boolean> {
     this.calls.push({ method: 'holdsAny', args: [chatId] })

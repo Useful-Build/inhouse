@@ -5,6 +5,8 @@
 // - a chat's current saved output: `kind = 'output'`, `state = 'saved'`, `replaced_at_ms IS NULL` (its chat may be
 //   deleted: what a chat makes is the team's, OC 2);
 // - a saved team upload.
+// The lists and the search leave out a draft (`pick = 0`: a picture the agent made on the way to its answer's results). It
+// stays with its task, so a read by id, the trash and a restore know it as any other.
 // An input, a pending or superseded output, a pending upload, a transcript (R2 `sessions/`, never in D1) or an unknown id
 // resolves to nothing, so every route answers 404 for it.
 //
@@ -106,9 +108,13 @@ const uploads = (from: string) => `
 // query plans using CROSS JOIN"): a page's order comes from that table's index.
 const CHAT_FROM = "chat_files f CROSS JOIN chats c ON c.id = f.chat_id LEFT JOIN library_marks m ON m.file_id = f.id AND m.source = 'chat'"
 const LISTED_CHAT = outputs(CHAT_FROM)
+/** A chat's outputs less its drafts: what a list shows. */
+const LISTED_RESULTS = `${LISTED_CHAT} AND f.pick IS NOT 0`
 const LISTED_UPLOADS = uploads("library_uploads u LEFT JOIN library_marks m ON m.file_id = u.id AND m.source = 'upload'")
 /** The listed files as one table. `?` slots: none. */
 const LISTED = `${LISTED_CHAT} UNION ALL ${LISTED_UPLOADS}`
+/** The same, less the drafts: what a search reads. */
+const SEARCHED = `${LISTED_RESULTS} UNION ALL ${LISTED_UPLOADS}`
 /** The listed files and the ones kept apart that this reader still has, as one table. `?` slots: the reader. */
 const readableBy = (own: keyof typeof OWN) => `${outputs(CHAT_FROM, `(NOT ${KEPT_APART} OR (${OWN[own]}))`)} UNION ALL ${LISTED_UPLOADS}`
 
@@ -120,7 +126,7 @@ const readableBy = (own: keyof typeof OWN) => `${outputs(CHAT_FROM, `(NOT ${KEPT
 const half = (listed: string, only: string, atMs: string, id: string) =>
   `SELECT * FROM (${listed} AND ${only} AND (${atMs}, ${id}) < (?1, ?2) ORDER BY ${atMs} DESC, ${id} DESC LIMIT ?3)`
 const LIVE = 'm.deleted_at_ms IS NULL'
-const LIVE_PAGE = `${half(LISTED_CHAT, LIVE, 'f.created_at_ms', 'f.id')} UNION ALL ${half(LISTED_UPLOADS, LIVE, 'u.created_at_ms', 'u.id')}
+const LIVE_PAGE = `${half(LISTED_RESULTS, LIVE, 'f.created_at_ms', 'f.id')} UNION ALL ${half(LISTED_UPLOADS, LIVE, 'u.created_at_ms', 'u.id')}
   ORDER BY at_ms DESC, id DESC LIMIT ?3`
 const DELETED_CHAT = outputs('library_marks m CROSS JOIN chat_files f ON f.id = m.file_id CROSS JOIN chats c ON c.id = f.chat_id')
 const DELETED_UPLOADS = uploads('library_marks m CROSS JOIN library_uploads u ON u.id = m.file_id')
@@ -285,7 +291,7 @@ export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: P
         // A batch that reaches the cap takes the one row past it.
         const size = want < room ? want : room + 1
         const batch: LibraryRow[] = await all<LibraryRow>(db, stmt(
-          `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
+          `SELECT * FROM (${SEARCHED}) WHERE deleted_at_ms IS NULL
             AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
             AND (? IS NULL OR at_ms < ? OR (at_ms = ? AND id < ?))
             ORDER BY at_ms DESC, id DESC LIMIT ?`,

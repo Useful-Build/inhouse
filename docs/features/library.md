@@ -15,15 +15,18 @@ Library: browse and filter
             closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
             it had at once and what changed when the read is in. A link to a file waits for that read before it says the
             file isn't available. A first read that fails shows Retry, and the next visit reads again. Each visit reads
-            the list once, however late the page's own code arrives
+            the list once, however late the page's own code arrives. The list, its counts and the agent's search leave out an answer's drafts (the pictures
+            an image tool made that the agent didn't name as results, and those it made for a file: chats.md, "Chat: pictures the agent makes");
+            Recently deleted shows every deleted file, drafts too
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
             with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
             src/App.sweep.missing.test.ts (nothing false while an answer is missing, Retry brings it all back),
             e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
-            holds, in order with ties by id)
-  Gaps:     a Library that holds all five types still wraps "Other" onto a second line at 1100 px; the phone's filter
+            holds, in order with ties by id), server/images/choose.test.ts (the list and the search gain the results and no draft)
+  Gaps:     no filter shows the drafts, and the pictures made for a file that was never saved show in their chat but not here;
+            a Library that holds all five types still wraps "Other" onto a second line at 1100 px; the phone's filter
             sheet lists every type
 
 Library: gallery cards
@@ -220,8 +223,8 @@ Library: select and delete
   Expected: delete asks first, Undo restores, the delete survives a reload; a deleted file is restored later from
             Recently deleted (below). A delete or a restore, here or from a chat's Delete card, tells every open tab which
             files it was (at most 100, the most one request may name), so the tasks that show them say so at once
-            (docs/features/chats.md, "Chat: a file deleted from the Library"). It names only files the Library lists,
-            which everyone on the team sees
+            (docs/features/chats.md, "Chat: a file deleted from the Library"). It names only files everyone on the
+            team may open: the Library's, and drafts by their id
   Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts, server/api/library.test.ts (the files a delete and a
             restore name; a refused one names none), server/api.test.ts and server/do/brand-agent/sockets.test.ts (the
             notice carries them to every tab), server/mcp/tools/library/delete.test.ts (the card's delete names them)

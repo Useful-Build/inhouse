@@ -1,10 +1,11 @@
 // AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
 import { HelperIdSchema, type TurnFailure } from '../../../shared/contract/runs.ts'
 import type { LiveAck, LiveBatch, LiveWireFrame, PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
-import type { LiveFrame } from '../../../shared/contract/runs.ts'
+import type { LiveFrame, TurnFile } from '../../../shared/contract/runs.ts'
 import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
-import type { ChatFile, DeferredQuestion } from './ports.ts'
+import type { ChosenFile } from '../../files-io/store.ts'
+import type { ChatFile, DeferredQuestion, FileLedgerPort, ImagesChosen } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
@@ -31,6 +32,12 @@ import { setShortTitle } from '../../db/chats.ts'
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
 const GRACE_EVENTS: ReadonlySet<RunEvent['type']> = new Set(['checkpoint', 'mirror_error', 'released', 'file_refused', 'file_refused_more'])
+
+/** A saved file as the open tabs are told of it: what the history will name, less a preview that is still to come. */
+const turnFile = (turnId: string, f: ChatFile): TurnFile => ({
+  turnId, fileId: f.id, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.parts === undefined ? {} : { parts: f.parts }),
+  ...(f.image === undefined ? {} : { image: f.image }), ...(f.pixels === undefined ? {} : { pixels: f.pixels }), ...(f.pick === undefined ? {} : { pick: f.pick }),
+})
 
 export class AgentCoreIngest extends AgentCoreStart {
   /** The live frames waiting on the stored lane (live-order.ts). */
@@ -709,6 +716,23 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.trace(turnId, this.d.now(), { images: JSON.stringify(noted) })
   }
 
+  /**
+   * The agent's choice of the turn's results: stored in one write and told to the open tabs in one event. The turn is asked
+   * last thing before that write, as for a model call, so a Stop or a message that cut in first leaves nothing of the
+   * choice. One that comes while the write is on its way finds it made: it's whole, and told, as a reload will read it.
+   */
+  async chooseImages(turnId: string, results: readonly ChosenFile[]): Promise<ImagesChosen | { refused: 'stopped' }> {
+    const t = this.turn(turnId)
+    if (!t || !this.admitsCalls(turnId)) return { refused: 'stopped' }
+    const chosen = await this.d.ports.files.choose(t.chat_id, turnId, results, this.d.now())
+    if (['starting', 'live', 'ending'].includes(this.turn(turnId)?.state ?? '')) this.sayChosen(t.run_id, turnId, chosen)
+    return { results: chosen.results.map(f => ({ id: f.id, name: f.name })), drafts: chosen.drafts.length }
+  }
+
+  private sayChosen(runId: string, turnId: string, { results, drafts }: Awaited<ReturnType<FileLedgerPort['chosenOf']>>): void {
+    if (results.length > 0) this.emit(runId, turnId, { type: 'images.chosen', turnId, results: results.map(f => turnFile(turnId, f)), drafts })
+  }
+
   /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
   async drainEffects(turnId: string): Promise<void> {
     if (this.draining.has(turnId)) return
@@ -723,10 +747,14 @@ export class AgentCoreIngest extends AgentCoreStart {
         // A preview follows its deck's confirm in seq order, so the deck is saved by the time its word is recorded.
         const preview = row.kind === 'preview'
         let file: ChatFile | null
+        let chosen: Awaited<ReturnType<FileLedgerPort['chosenOf']>> | null = null
         try {
           file = preview
             ? await this.d.ports.files.previewed(row.chat_id, turnId, path, sha256, pages ?? null)
             : await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now(), parts)
+          // One that is a result now (the agent changed a file it had chosen) moves another out of its place: told as the
+          // whole choice, in one event, never as a file beside the old one.
+          if (!preview && (file?.pick ?? 0) > 0) chosen = await this.d.ports.files.chosenOf(row.chat_id, turnId)
         } catch (err) {
           console.error({ event: 'file_confirm_failed', error: safeError(err) })
           this.d.scheduler.schedule({ id: `run-advance:${row.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + EFFECT_RETRY_MS })
@@ -736,7 +764,8 @@ export class AgentCoreIngest extends AgentCoreStart {
         if (!gone && file && preview) {
           this.emit(row.run_id, turnId, { type: 'file.preview', turnId, fileId: file.id, pages: file.previewPages ?? 0 })
         } else if (!gone && file) {
-          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType, ...(file.parts === undefined ? {} : { parts: file.parts }), ...(file.image === undefined ? {} : { image: file.image }) })
+          if (chosen !== null) this.sayChosen(row.run_id, turnId, chosen)
+          else this.emit(row.run_id, turnId, { type: 'file', ...turnFile(turnId, file) })
           // A saved file is a Library file and an Activity line for the whole team.
           this.d.live?.changed(['library', 'activity'], null)
         }

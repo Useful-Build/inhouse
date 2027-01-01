@@ -57,6 +57,7 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   purchase_order_close: 'Closing a purchase order',
   make_image: 'Working on your images',
   remove_background: 'Working on your images',
+  show_images: 'Choosing your images',
 }
 
 /** An image tool's step when its pictures go in a file the answer makes: the chat shows the file, so the step is all it says of them. */

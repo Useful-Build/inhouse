@@ -93,6 +93,10 @@ export const TurnFileSchema = z.object({
   parts: z.number().int().min(1).optional(),
   /** A picture an image model made. */
   image: MadeImageSchema.optional(),
+  /** The size of a picture no image model made, once the agent chose it as a result (`image` holds a made one's own). */
+  pixels: z.object({ width: MadeImageSchema.shape.width.unwrap(), height: MadeImageSchema.shape.height.unwrap() }).optional(),
+  /** What the agent chose of its answer's pictures: 1 and up is a result and its place, 0 a draft. Absent: never chosen, so it's shown. */
+  pick: z.number().int().min(0).optional(),
   /** It's in the Library's trash: its answer says so in place of it, until a restore. A live `file` event never has it. */
   deleted: z.literal(true).optional(),
 })
@@ -268,6 +272,10 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // One image call's pictures as they stand: sent when they start and when one won't come, whole each time. A picture that
   // comes is its `file`, whose `image` names the call and its place.
   z.object({ type: z.literal('images'), turnId: TurnIdSchema, ...CallImagesSchema.shape }),
+  // The agent chose which of the answer's pictures are its results: whole each time, so a later choice replaces an earlier
+  // one. `results` in order, each file whole (`pick` 1, 2, ...): one that was only in the agent's folder has no `file` event of
+  // its own. `drafts`: the files that are drafts now. A file in neither was never chosen and is shown.
+  z.object({ type: z.literal('images.chosen'), turnId: TurnIdSchema, results: z.array(TurnFileSchema).min(1), drafts: z.array(FileIdSchema) }),
   // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.
   z.object({ type: z.literal('file.preview'), turnId: TurnIdSchema, fileId: FileIdSchema, pages: z.number().int().min(0) }),
   z.object({ type: z.literal('file.refused'), turnId: TurnIdSchema, name: z.string(), reason: FileRefusalReasonSchema }),
@@ -347,7 +355,7 @@ export type FilesMarked = z.infer<typeof FilesMarkedSchema>
  * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
  * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
  * the browser skips it) and may name the receiver's own chats it concerns, `run.started` a run of this person's to follow.
- * A notice carries names and ids, never rows. `files` names only files the Library lists, which every person on the brand sees.
+ * A notice carries names and ids, never rows. `files` names only files every person on the brand may open: the Library's, and drafts (`pick` 0) by their id.
  */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),

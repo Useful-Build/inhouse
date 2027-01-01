@@ -653,6 +653,39 @@ describe('ingest and the session (4.5, 4.7)', () => {
     expect(h.events(a.runId)).toHaveLength(before)
   }))
 
+  it("the agent's choice of its pictures is told from what is stored, in order, and never for a turn that is over", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-cho01'))
+    await settle()
+    const file = (n: number) => ({ id: `f_CHOSE${n}AAAAAAAAAAAAAAAA`, chatId: 'c1', kind: 'output' as const, path: `outputs/p-${n}.png`, name: `p-${n}.png`, contentType: 'image/png', bytes: 10, sha256: String(n).repeat(64), turnId: a.turnId })
+    const keep = (...files: ReturnType<typeof file>[]) => { for (const f of files) h.files.pending.set(`c1 ${a.turnId} ${f.path} ${f.sha256}`, f) }
+    h.push(a.turnId, ev.started(), ev.text('reading'))
+    keep(file(1), file(2), file(3))
+    const named = (...ns: number[]) => ns.map(n => ({ path: file(n).path, sha256: file(n).sha256, size: null }))
+    expect(await h.core.chooseImages(a.turnId, named(3, 1))).toEqual({ results: [{ id: file(3).id, name: 'p-3.png' }, { id: file(1).id, name: 'p-1.png' }], drafts: 1 })
+    expect(h.events(a.runId).at(-1)).toMatchObject({ type: 'images.chosen', turnId: a.turnId, results: [{ fileId: file(3).id, name: 'p-3.png', pick: 1 }, { fileId: file(1).id, pick: 2 }], drafts: [file(2).id] })
+    expect(typesOf(h.events(a.runId))).not.toContain('file')
+    h.push(a.turnId, ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    const before = h.events(a.runId).length
+    for (const turn of [a.turnId, 't_never']) expect(await h.core.chooseImages(turn, named(1))).toEqual({ refused: 'stopped' })
+    expect(h.events(a.runId)).toHaveLength(before)
+    expect(h.files.calls.filter(c => c.method === 'choose')).toHaveLength(1)
+  }))
+
+  it('a Stop that comes while a choice is being written finds it made: whole, and told once', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-cho02'))
+    await settle()
+    const file = { id: 'f_CHOSEAAAAAAAAAAAAAAAAA', chatId: 'c1', kind: 'output' as const, path: 'outputs/p.png', name: 'p.png', contentType: 'image/png', bytes: 10, sha256: 'd'.repeat(64), turnId: a.turnId }
+    h.files.pending.set(`c1 ${a.turnId} ${file.path} ${file.sha256}`, file)
+    h.push(a.turnId, ev.started())
+    const choose = h.files.choose.bind(h.files)
+    h.files.choose = async (...args) => { h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER }); return choose(...args) }
+    const named = [{ path: file.path, sha256: file.sha256, size: null }]
+    expect(await h.core.chooseImages(a.turnId, named)).toEqual({ results: [{ id: file.id, name: 'p.png' }], drafts: 0 })
+    expect(typesOf(h.events(a.runId)).filter(t => t === 'images.chosen')).toHaveLength(1)
+    expect(await h.core.chooseImages(a.turnId, named)).toEqual({ refused: 'stopped' })
+  }))
+
   it("a stopped turn takes no more of the server's files, while its runner still flushes: nothing is queued, shown or left to show on a reload", () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-med02'))
     await settle()
