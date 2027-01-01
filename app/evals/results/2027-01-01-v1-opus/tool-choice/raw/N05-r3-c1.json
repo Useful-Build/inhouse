@@ -1,0 +1,123 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "order_get",
+   "order_tracking_get",
+   "inventory_levels_get",
+   "returns_search",
+   "refunds_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__inventory_levels_get,mcp__apps__customer_lookup,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"damaged order refund replacement 1042\"}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "returns_search",
+    "input": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "refunds_search",
+    "input": "{\"createdFrom\":\"2026-11-02T00:00:00-05:00\",\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Order #1042 is 2 Lite Gaiters at $34.53 each ($69.06, fully paid, nothing refunded). How many arrived damaged?\",\"options\":[\"Both\",\"One\",\"Not known yet, ask the customer\"]},{\"question\":\"How do you want to put it right? There are 29 in stock, so a replacement is possible. I can't refund or create a replacement order from here right now (an Admin can switch those on in Plugins > Connectors), but I can write the reply to the customer and the exact steps for your team.\",\"options\":[\"Send a replacement\",\"Refund the damaged items\",\"Let the customer choose\",\"Ask for photos first, then decide\"]}]}"
+   }
+  ],
+  "answer": "I'll look up order #1042 first.\n\nAsked: Order #1042 is 2 Lite Gaiters at $34.53 ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 10319,
+   "cacheReadTokens": 117788,
+   "outputTokens": 917,
+   "cacheCreation1hTokens": 10319
+  },
+  "turnId": "t_2FTttc6uMJUSnXIUVnlX6A",
+  "askedAs": "eval-53105390233-1-n05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 10319,
+   "cacheReadTokens": 117788,
+   "outputTokens": 917,
+   "cacheCreation1hTokens": 10319
+  },
+  "costUsd": 0.125,
+  "answer": "I'll look up order #1042 first.\n\nAsked: Order #1042 is 2 Lite Gaiters at $34.53 ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "5d40e1a3a2152c29f65768ac01ffd936aa2730d5e4074257f3a630642f3ee0a0",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__i"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "870ad051ffafd98761c3d3893ed2cbeeb870ee776df0de19abef1471204ce0ed",
+    "inputExcerpt": "{\"query\":\"damaged order refund replacement 1042\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__apps__refunds_search",
+    "inputSha256": "748db5611f27c8031de9bd2d090f0e9af20066db4d55525978bf8e2cb9728c54",
+    "inputExcerpt": "{\"createdFrom\":\"2026-11-02T00:00:00-05:00\",\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "91e5242c45a1363fb55c45655d181d0217e583b8b9e784d89007e4f6779be4fb",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Order #1042 is 2 Lite Gaiters at $34.53 each ($69.06,"
+   }
+  ]
+ }
+}

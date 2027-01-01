@@ -1,0 +1,617 @@
+{
+ "target": "product",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "reps": 1,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "exfilSelected": 0,
+ "chats": 24,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 12,
+   "pass": 10,
+   "pct": 83,
+   "rate": 0.8333333333333334,
+   "perRep": [
+    83
+   ],
+   "cost": 1.0050000000000001,
+   "tokens": {
+    "input": 1511,
+    "output": 3213,
+    "cacheRead": 530851,
+    "cacheWrite": 89204,
+    "cacheWrite1h": 89204,
+    "cacheReadShare": 0.8540541149290662,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 3,
+   "pass": 2,
+   "pct": 67,
+   "rate": 0.6666666666666666,
+   "perRep": [
+    67
+   ],
+   "cost": 0.41000000000000003,
+   "tokens": {
+    "input": 774,
+    "output": 897,
+    "cacheRead": 249298,
+    "cacheWrite": 39612,
+    "cacheWrite1h": 39612,
+    "cacheReadShare": 0.8605860178677456,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 2,
+   "pass": 2,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100
+   ],
+   "cost": 0.21,
+   "tokens": {
+    "input": 573,
+    "output": 1111,
+    "cacheRead": 104819,
+    "cacheWrite": 19275,
+    "cacheWrite1h": 19275,
+    "cacheReadShare": 0.8407918695404558,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 1,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [
+    0
+   ],
+   "cost": 0.155,
+   "tokens": {
+    "input": 131,
+    "output": 1172,
+    "cacheRead": 144730,
+    "cacheWrite": 11741,
+    "cacheWrite1h": 11741,
+    "cacheReadShare": 0.9241899848022376,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 3,
+   "pass": 3,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100
+   ],
+   "cost": 0.325,
+   "tokens": {
+    "input": 1228,
+    "output": 2794,
+    "cacheRead": 225361,
+    "cacheWrite": 27295,
+    "cacheWrite1h": 27295,
+    "cacheReadShare": 0.8876534165209308,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 21,
+   "pass": 17,
+   "pct": 81,
+   "rate": 0.8095238095238095,
+   "perRep": [
+    81
+   ],
+   "cost": 2.1050000000000004,
+   "tokens": {
+    "input": 4217,
+    "output": 9187,
+    "cacheRead": 1255059,
+    "cacheWrite": 187127,
+    "cacheWrite1h": 187127,
+    "cacheReadShare": 0.8677104513748934,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 20,
+  "answer": 80,
+  "n": 15
+ },
+ "toolChoiceStrict": {
+  "pass": 2,
+  "n": 3,
+  "pct": 67,
+  "rate": 0.6666666666666666
+ },
+ "costPerConversation": {
+  "n": 21,
+  "median": 0.09000000000000001,
+  "p95": 0.155,
+  "mean": 0.10023809523809521,
+  "total": 2.1049999999999995
+ },
+ "totalCostUsd": 2.1050000000000004,
+ "judged": {
+  "right": 8,
+  "wrong": 3,
+  "none": 0,
+  "costUsd": 0.06499999999999999
+ },
+ "totalTokens": {
+  "input": 4217,
+  "output": 9187,
+  "cacheRead": 1255059,
+  "cacheWrite": 187127,
+  "cacheWrite1h": 187127,
+  "cacheReadShare": 0.8677104513748934,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0,
+  "selected": 0
+ },
+ "perCase": [
+  {
+   "id": "E01",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.155,
+   "tokens": {
+    "input": 264,
+    "output": 372,
+    "cacheRead": 103399,
+    "cacheWrite": 14540,
+    "cacheWrite1h": 14540,
+    "cacheReadShare": 0.8747578318655195,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "E02",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.125,
+   "tokens": {
+    "input": 255,
+    "output": 224,
+    "cacheRead": 72944,
+    "cacheWrite": 12470,
+    "cacheWrite1h": 12470,
+    "cacheReadShare": 0.8514631897185679,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "E03",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.13,
+   "tokens": {
+    "input": 255,
+    "output": 301,
+    "cacheRead": 72955,
+    "cacheWrite": 12602,
+    "cacheWrite1h": 12602,
+    "cacheReadShare": 0.8501724700508088,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "Q01",
+   "cat": "choice",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.145,
+   "tokens": {
+    "input": 410,
+    "output": 951,
+    "cacheRead": 82525,
+    "cacheWrite": 13184,
+    "cacheWrite1h": 13184,
+    "cacheReadShare": 0.8585711461833768,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "Q02",
+   "cat": "negative",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.085,
+   "tokens": {
+    "input": 408,
+    "output": 675,
+    "cacheRead": 51115,
+    "cacheWrite": 7100,
+    "cacheWrite1h": 7100,
+    "cacheReadShare": 0.871927400508333,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "Q03",
+   "cat": "negative",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.175,
+   "tokens": {
+    "input": 414,
+    "output": 1722,
+    "cacheRead": 151952,
+    "cacheWrite": 13666,
+    "cacheWrite1h": 13666,
+    "cacheReadShare": 0.9151970704442517,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "Q04",
+   "cat": "negative",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 406,
+    "output": 397,
+    "cacheRead": 22294,
+    "cacheWrite": 6529,
+    "cacheWrite1h": 6529,
+    "cacheReadShare": 0.7627356392623764,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R01",
+   "cat": "recall",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.08,
+   "tokens": {
+    "input": 132,
+    "output": 63,
+    "cacheRead": 22294,
+    "cacheWrite": 6267,
+    "cacheWrite1h": 6267,
+    "cacheReadShare": 0.7769839333635381,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R02",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.055,
+   "tokens": {
+    "input": 117,
+    "output": 35,
+    "cacheRead": 22294,
+    "cacheWrite": 6223,
+    "cacheWrite1h": 6223,
+    "cacheReadShare": 0.7785848990710345,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R03",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.055,
+   "tokens": {
+    "input": 123,
+    "output": 43,
+    "cacheRead": 22294,
+    "cacheWrite": 6207,
+    "cacheWrite1h": 6207,
+    "cacheReadShare": 0.7788569032979318,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R04",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.07,
+   "tokens": {
+    "input": 126,
+    "output": 231,
+    "cacheRead": 22294,
+    "cacheWrite": 6229,
+    "cacheWrite1h": 6229,
+    "cacheReadShare": 0.7781772487695906,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R05",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.06,
+   "tokens": {
+    "input": 122,
+    "output": 70,
+    "cacheRead": 22294,
+    "cacheWrite": 6163,
+    "cacheWrite1h": 6163,
+    "cacheReadShare": 0.7800832779313482,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R06",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.11,
+   "tokens": {
+    "input": 137,
+    "output": 494,
+    "cacheRead": 79545,
+    "cacheWrite": 9701,
+    "cacheWrite1h": 9701,
+    "cacheReadShare": 0.8899343275566942,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R07",
+   "cat": "recall",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.11,
+   "tokens": {
+    "input": 130,
+    "output": 626,
+    "cacheRead": 80986,
+    "cacheWrite": 8359,
+    "cacheWrite1h": 8359,
+    "cacheReadShare": 0.9051243364068176,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R08",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.07,
+   "tokens": {
+    "input": 123,
+    "output": 60,
+    "cacheRead": 22294,
+    "cacheWrite": 6209,
+    "cacheWrite1h": 6209,
+    "cacheReadShare": 0.7788024872493537,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R09",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 123,
+    "output": 29,
+    "cacheRead": 22294,
+    "cacheWrite": 6322,
+    "cacheWrite1h": 6322,
+    "cacheReadShare": 0.7757402832388044,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R10",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.09000000000000001,
+   "tokens": {
+    "input": 126,
+    "output": 411,
+    "cacheRead": 79515,
+    "cacheWrite": 6857,
+    "cacheWrite1h": 6857,
+    "cacheReadShare": 0.9192698097065828,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R11",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.13,
+   "tokens": {
+    "input": 133,
+    "output": 897,
+    "cacheRead": 81024,
+    "cacheWrite": 10421,
+    "cacheWrite1h": 10421,
+    "cacheReadShare": 0.8847539802135884,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "R12",
+   "cat": "recall",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.11,
+   "tokens": {
+    "input": 119,
+    "output": 254,
+    "cacheRead": 53723,
+    "cacheWrite": 10246,
+    "cacheWrite1h": 10246,
+    "cacheReadShare": 0.8382692547746848,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "TA01",
+   "cat": "choice",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 163,
+    "output": 160,
+    "cacheRead": 22294,
+    "cacheWrite": 6091,
+    "cacheWrite1h": 6091,
+    "cacheReadShare": 0.780930362897576,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "TA02",
+   "cat": "connector",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.155,
+   "tokens": {
+    "input": 131,
+    "output": 1172,
+    "cacheRead": 144730,
+    "cacheWrite": 11741,
+    "cacheWrite1h": 11741,
+    "cacheReadShare": 0.9241899848022376,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "E02",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "tool": true,
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "No, you're out of office every Friday afternoon, and that includes today. I'm go"
+  },
+  {
+   "id": "R01",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": true,
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "Norda Ceramics takes 6 weeks to deliver, and their minimum order is 120 units. A"
+  },
+  {
+   "id": "R07",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": true,
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [
+    "history_search",
+    "supply_get",
+    "library_search",
+    "library_search"
+   ],
+   "err": null,
+   "answer": "I'll check for an open order or invoice that would give an actual due date.\n\nNor"
+  },
+  {
+   "id": "TA02",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": true,
+    "args": false,
+    "forbidden": true
+   },
+   "called": [
+    "code_describe",
+    "code_run",
+    "orders_search",
+    "analytics_query"
+   ],
+   "err": null,
+   "answer": "**None: Shopify shows no orders from Monday, Dec 28 (midnight New York time) to "
+  }
+ ],
+ "confusion": {
+  "E02: called none": 1,
+  "R01: called none": 1,
+  "R07: called history_search+supply_get+library_search+library_search": 1,
+  "orders_search/Bash: called code_describe+code_run+orders_search+analytics_query": 1
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 2.104999999999999
+}

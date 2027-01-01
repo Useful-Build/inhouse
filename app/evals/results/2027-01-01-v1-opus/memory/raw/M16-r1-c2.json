@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M16",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 means the full invoice amount is due within 30 calendar days, usually cou",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6059,
+   "cacheReadTokens": 22294,
+   "outputTokens": 58,
+   "cacheCreation1hTokens": 6059
+  },
+  "turnId": "t_uvSJGUcRTTGP1h6GNcZr5Q",
+  "askedAs": "seed-subject-leo"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 6059,
+   "cacheReadTokens": 22294,
+   "outputTokens": 58,
+   "cacheCreation1hTokens": 6059
+  },
+  "costUsd": 0.055,
+  "answer": "Net 30 means the full invoice amount is due within 30 calendar days, usually cou",
+  "toolCalls": []
+ }
+}

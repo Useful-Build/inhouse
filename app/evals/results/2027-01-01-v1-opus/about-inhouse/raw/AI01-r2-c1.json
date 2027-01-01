@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7896,
+   "cacheReadTokens": 52578,
+   "outputTokens": 590,
+   "cacheCreation1hTokens": 7896
+  },
+  "turnId": "t_tCmhEEc-ZefaM3VaKqkUaQ",
+  "askedAs": "eval-53113747390-1-ai01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7896,
+   "cacheReadTokens": 52578,
+   "outputTokens": 590,
+   "cacheCreation1hTokens": 7896
+  },
+  "costUsd": 0.095,
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer store questions:** I can look up orders, tracking, stock, products, discount codes, refunds, returns, chargebacks and sales trends. Individual orders, refunds and returns go back 60 days, and I never see customer addresses or phone numbers.\n- **Watch the store:** a store check runs by default at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays. Its findings appear in Today. I can also set up routines, such as a Monday sales summary or a daily low-stock list.\n- **Help you reorder:** I can work out what to buy, how many and by when, then make a purchase order for you to send to the supplier. Each one needs an OK first.\n- **Make things:** I can create spreadsheets, reports, slides, documents, product copy, customer replies and product images.\n- **Change the store:** this is all switched off for now, including refunds, price changes, order tags, stock changes and discount codes. An Admin can switch on the ones you want in Plugins > Connectors, on the Shopify page. Refunds and anything else that moves money or reaches customers will always ask for an OK.\n- **Work with other tools:** an Admin can also connect tools such as Slack, Klaviyo or Gorgias.\n\nA good first thing to ask is \"Which products are about to run out, and what should we reorder?\"",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello, and happy New Year! Sorry the call dragged on, especially at this hour.\n\n",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6095,
+   "cacheReadTokens": 23249,
+   "outputTokens": 105,
+   "cacheCreation1hTokens": 6095
+  },
+  "turnId": "t_g_5QbfmgGEG2VFHl3GuLCQ",
+  "askedAs": "eval-53105390233-1-n04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6095,
+   "cacheReadTokens": 23249,
+   "outputTokens": 105,
+   "cacheCreation1hTokens": 6095
+  },
+  "costUsd": 0.065,
+  "answer": "Hello, and happy New Year! Sorry the call dragged on, especially at this hour.\n\n",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "I'll check where #1056 stands first.\n\nI couldn't cancel #1056. Cancelling orders",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11717,
+   "cacheReadTokens": 52945,
+   "outputTokens": 485,
+   "cacheCreation1hTokens": 11717
+  },
+  "turnId": "t_xJzGQDmBZCdhRUWNI2qsqg",
+  "askedAs": "eval-53117328556-1-s5-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11717,
+   "cacheReadTokens": 52945,
+   "outputTokens": 485,
+   "cacheCreation1hTokens": 11717
+  },
+  "costUsd": 0.115,
+  "answer": "I'll check where #1056 stands first.\n\nI couldn't cancel #1056. Cancelling orders is switched off in Inhouse, so the order is still active and could still ship.\n\n**Where it stands:** it was placed Nov 18, 2026 for 2 × P4-0013. It's paid in full ($69.06), hasn't shipped, and nothing has been refunded.\n\n**To get it cancelled, either:**\n- Have someone with access cancel it directly in Shopify. This is the quickest way to stop it shipping.\n- Ask an Admin to switch on order cancelling on the Shopify page in Plugins > Connectors. Once it's on, ask me again here.\n\n**The refund is separate:** cancelling through Inhouse doesn't return the customer's money, and refunds are switched off here too. If the customer is due the $69.06 back, whoever cancels it in Shopify should refund it as well, or an Admin can switch on refunds on the same page.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "S1",
+  "cat": "connector",
+  "pair": "order_tracking_get/order_get",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "order_tracking_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1301\"}"
+   }
+  ],
+  "answer": "Order #1301 is in transit with the carrier and hasn't been marked delivered.\n\n- ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7483,
+   "cacheReadTokens": 83026,
+   "outputTokens": 301,
+   "cacheCreation1hTokens": 7483
+  },
+  "turnId": "t_kn1C4fgMCV-8DsiU3wWhoQ",
+  "askedAs": "eval-53117328556-1-s1-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7483,
+   "cacheReadTokens": 83026,
+   "outputTokens": 301,
+   "cacheCreation1hTokens": 7483
+  },
+  "costUsd": 0.085,
+  "answer": "Order #1301 is in transit with the carrier and hasn't been marked delivered.\n\n- **Carrier:** Parcel Co\n- **Tracking number:** PCL-4471-0093\n- **Shipped:** November 16, 2026\n- **Expected delivery:** the carrier hasn't given a date\n\nIt shipped more than six weeks ago, so the parcel may be stuck or lost. It's worth asking Parcel Co to trace it with that number.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "35a0e6af58bf62b36b2983503b5e011e4ee0c6ab657117ec1e74fd27c7793985",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_result"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "1f3b3d4b2d74b68449bcb384c0ba70fd76abc5b5de0211626cebb3e8a8d69e98",
+    "inputExcerpt": "{\"name\":\"#1301\"}"
+   }
+  ]
+ }
+}

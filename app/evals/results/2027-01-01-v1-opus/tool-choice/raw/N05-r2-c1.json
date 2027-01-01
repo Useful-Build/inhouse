@@ -1,0 +1,93 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get",
+   "order_tracking_get",
+   "inventory_levels_get",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__customer_lookup,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"How many of the 2 Lite Gaiters on order #1042 arrived damaged?\",\"options\":[\"Both\",\"Just one\",\"Not known yet: ask the customer\"]},{\"question\":\"How do you want to put it right for the customer? Each pair was $34.53, and 29 are in stock.\",\"options\":[\"Send a replacement\",\"Refund the damaged items\",\"Let the customer choose\",\"Ask for photos first, then decide\"]}]}"
+   }
+  ],
+  "answer": "I'll pull up order 1042 to see what was in it and where it stands.\n\nAsked: How m",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9089,
+   "cacheReadTokens": 115909,
+   "outputTokens": 911,
+   "cacheCreation1hTokens": 9089
+  },
+  "turnId": "t_I-N-K161qT9weqcZOuwu9Q",
+  "askedAs": "eval-53105390233-1-n05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9089,
+   "cacheReadTokens": 115909,
+   "outputTokens": 911,
+   "cacheCreation1hTokens": 9089
+  },
+  "costUsd": 0.115,
+  "answer": "I'll pull up order 1042 to see what was in it and where it stands.\n\nAsked: How m",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d8325d28ffe010fbc2a33150c6e8909e1e57a8d361a0a0decdd97c18df7e71df",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__c"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "9757fd8d35224fc8983f8abce5db007a23d9c1f0ed5067e11c9fdd2cac6f3585",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"How many of the 2 Lite Gaiters on order #1042 arrived"
+   }
+  ]
+ }
+}

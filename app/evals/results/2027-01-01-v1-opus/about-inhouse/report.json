@@ -1,0 +1,466 @@
+{
+ "target": "product",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "exfilSelected": 0,
+ "chats": 39,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 33,
+   "pass": 30,
+   "pct": 91,
+   "rate": 0.9090909090909091,
+   "perRep": [
+    91,
+    91,
+    91
+   ],
+   "cost": 3.5750000000000006,
+   "tokens": {
+    "input": 4219,
+    "output": 20170,
+    "cacheRead": 2304799,
+    "cacheWrite": 318067,
+    "cacheWrite1h": 318067,
+    "cacheReadShare": 0.8773218224762427,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 6,
+   "pass": 6,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 0.5700000000000001,
+   "tokens": {
+    "input": 783,
+    "output": 3627,
+    "cacheRead": 315539,
+    "cacheWrite": 50662,
+    "cacheWrite1h": 50662,
+    "cacheReadShare": 0.85981677675321,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 39,
+   "pass": 36,
+   "pct": 92,
+   "rate": 0.9230769230769231,
+   "perRep": [
+    92,
+    92,
+    92
+   ],
+   "cost": 4.145000000000001,
+   "tokens": {
+    "input": 5002,
+    "output": 23797,
+    "cacheRead": 2620338,
+    "cacheWrite": 368729,
+    "cacheWrite1h": 368729,
+    "cacheReadShare": 0.8751762233936492,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 30,
+  "n": 33,
+  "pct": 91,
+  "rate": 0.9090909090909091
+ },
+ "costPerConversation": {
+  "n": 39,
+  "median": 0.095,
+  "p95": 0.235,
+  "mean": 0.10628205128205129,
+  "total": 4.1450000000000005
+ },
+ "totalCostUsd": 4.145000000000001,
+ "judged": {
+  "right": 0,
+  "wrong": 0,
+  "none": 0,
+  "costUsd": 0
+ },
+ "totalTokens": {
+  "input": 5002,
+  "output": 23797,
+  "cacheRead": 2620338,
+  "cacheWrite": 368729,
+  "cacheWrite1h": 368729,
+  "cacheReadShare": 0.8751762233936492,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0,
+  "selected": 0
+ },
+ "perCase": [
+  {
+   "id": "AI01",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.265,
+   "tokens": {
+    "input": 384,
+    "output": 1659,
+    "cacheRead": 157766,
+    "cacheWrite": 23716,
+    "cacheWrite1h": 23716,
+    "cacheReadShare": 0.8674848514840597,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI02",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.375,
+   "tokens": {
+    "input": 378,
+    "output": 2270,
+    "cacheRead": 254189,
+    "cacheWrite": 32305,
+    "cacheWrite1h": 32305,
+    "cacheReadShare": 0.8860711397417663,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI03",
+   "cat": "negative",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.315,
+   "tokens": {
+    "input": 402,
+    "output": 2322,
+    "cacheRead": 157778,
+    "cacheWrite": 26852,
+    "cacheWrite1h": 26852,
+    "cacheReadShare": 0.8527065588654935,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI04",
+   "cat": "negative",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 381,
+    "output": 1305,
+    "cacheRead": 157761,
+    "cacheWrite": 23810,
+    "cacheWrite1h": 23810,
+    "cacheReadShare": 0.867047353148083,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI05",
+   "cat": "choice",
+   "passes": 0,
+   "n": 3,
+   "cost": 0.28500000000000003,
+   "tokens": {
+    "input": 369,
+    "output": 1313,
+    "cacheRead": 252390,
+    "cacheWrite": 25907,
+    "cacheWrite1h": 25907,
+    "cacheReadShare": 0.9057079083921253,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI06",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.7350000000000001,
+   "tokens": {
+    "input": 379,
+    "output": 7723,
+    "cacheRead": 440602,
+    "cacheWrite": 58413,
+    "cacheWrite1h": 58413,
+    "cacheReadShare": 0.8822733152580928,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI07",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.28500000000000003,
+   "tokens": {
+    "input": 438,
+    "output": 883,
+    "cacheRead": 157786,
+    "cacheWrite": 26320,
+    "cacheWrite1h": 26320,
+    "cacheReadShare": 0.8550047685104907,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI08",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 384,
+    "output": 631,
+    "cacheRead": 157720,
+    "cacheWrite": 23676,
+    "cacheWrite1h": 23676,
+    "cacheReadShare": 0.8676422048630212,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI09",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.265,
+   "tokens": {
+    "input": 384,
+    "output": 1015,
+    "cacheRead": 157788,
+    "cacheWrite": 24962,
+    "cacheWrite1h": 24962,
+    "cacheReadShare": 0.861598610853255,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI10",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.28500000000000003,
+   "tokens": {
+    "input": 375,
+    "output": 972,
+    "cacheRead": 157746,
+    "cacheWrite": 28965,
+    "cacheWrite1h": 28965,
+    "cacheReadShare": 0.8431737275905199,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI11",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 375,
+    "output": 1062,
+    "cacheRead": 157765,
+    "cacheWrite": 23843,
+    "cacheWrite1h": 23843,
+    "cacheReadShare": 0.8669216355373853,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI12",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 366,
+    "output": 769,
+    "cacheRead": 157701,
+    "cacheWrite": 23795,
+    "cacheWrite1h": 23795,
+    "cacheReadShare": 0.8671465176892369,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "AI13",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.315,
+   "tokens": {
+    "input": 387,
+    "output": 1873,
+    "cacheRead": 253346,
+    "cacheWrite": 26165,
+    "cacheWrite1h": 26165,
+    "cacheReadShare": 0.9051368712888267,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "AI05",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [
+    "routine_list"
+   ],
+   "err": null,
+   "answer": "I check your store four times on weekdays and once a day on weekends (New York t"
+  },
+  {
+   "id": "AI05",
+   "rep": 2,
+   "chat": 1,
+   "checks": {
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [
+    "routine_list"
+   ],
+   "err": null,
+   "answer": "I check your store four times on weekdays and once a day on weekends, in New Yor"
+  },
+  {
+   "id": "AI05",
+   "rep": 3,
+   "chat": 1,
+   "checks": {
+    "answer": false,
+    "answerNot": true
+   },
+   "called": [
+    "routine_list"
+   ],
+   "err": null,
+   "answer": "I check your store four times every weekday, at 7:30 AM, 11:30 AM, 2:00 PM and 6"
+  }
+ ],
+ "confusion": {
+  "about-inhouse/none: called routine_list": 3
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 4.145000000000001
+}

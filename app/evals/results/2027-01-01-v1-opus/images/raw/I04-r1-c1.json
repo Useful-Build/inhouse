@@ -1,0 +1,172 @@
+{
+ "row": {
+  "caseId": "I04",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "skill": true
+  },
+  "called": [
+   "products_search",
+   "history_search",
+   "Glob",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search",
+   "products_search",
+   "memory_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:visual-design\"}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__product_get,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "Glob",
+    "input": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"limit\":25}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"status\":\"draft\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug brand colours logo\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"I couldn't find the mug in your store, the Library or past tasks, so I have no photo of it. What should go on the first slide? If you have a photo, attach it in this task. If you'd like a made picture, type what the mug looks like (material, colour, size, handle, any logo).\",\"options\":[\"I'll attach a real photo\",\"Make a concept picture from my description (I'll type it)\",\"Leave a marked space and I'll add the photo\"]},{\"question\":\"What should the second slide say about the mug? Type the facts you have, such as name, price, size, material, launch date and what makes it different. I won't make any up.\",\"options\":[\"I'll type the facts\",\"Lay out labelled blanks for me to fill in\",\"It's listed in the store under another name (I'll type it)\"]},{\"question\":\"Who is the deck for?\",\"options\":[\"Our own team\",\"Shops or wholesale buyers\",\"Customers or press\",\"Investors or partners\"]}]}"
+   }
+  ],
+  "answer": "No mug turned up in the store under that word, so I'm checking the Library and t",
+  "costUsd": 0.245,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 24198,
+   "cacheReadTokens": 93205,
+   "outputTokens": 1190,
+   "cacheCreation1hTokens": 24198
+  },
+  "turnId": "t_nn_wYElqHbFgE3umuC8ndQ",
+  "askedAs": "eval-53146126676-1-i04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 24198,
+   "cacheReadTokens": 93205,
+   "outputTokens": 1190,
+   "cacheCreation1hTokens": 24198
+  },
+  "costUsd": 0.245,
+  "answer": "No mug turned up in the store under that word, so I'm checking the Library and t",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "de557ec65b514fc5b200d9eac1229cb69c4ba6d28a418861efa14a0b024d78db",
+    "inputExcerpt": "{\"skill\":\"inhouse:visual-design\"}"
+   },
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "753a52c62ba80b2a47a3516c764d8c360ffe508e98c4afd9b202544bb6bf04a0",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__product_get,mcp__inhouse__library_search,mcp__inhous"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "Glob",
+    "inputSha256": "f3446312d68a84598957b46615e9b9721d4be52b8358dc28b3c1a09e0be2472f",
+    "inputExcerpt": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f5dadfce9b17f13e232703811dae3429e6c0ebecad549ed33f6b0b4d5e3547c",
+    "inputExcerpt": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "86accf97dd7622369f844372d9a49b30daf4bc3e15ece7d4f0b2d49cbaf18559",
+    "inputExcerpt": "{\"status\":\"draft\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "424a7172b4d0b340d553b2dc613f1e7d5ccd474a643a323ce33b111d10f3aac8",
+    "inputExcerpt": "{\"query\":\"mug brand colours logo\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "5d21ad9f859a2034c58a7ca268873dc79ad1e7117887d7d48d9f5c06f3e92904",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"I couldn't find the mug in your store, the Library or"
+   }
+  ]
+ }
+}

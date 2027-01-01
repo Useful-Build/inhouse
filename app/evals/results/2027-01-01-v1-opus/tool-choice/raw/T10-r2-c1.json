@@ -1,0 +1,124 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "library_search",
+   "history_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda mug supplier\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug mugs supplier reorder quote\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Which supplier should the Insulated mug (MC-MUG) reorder go to? Worth knowing first: you have 400 in stock and sold 2 in the last 14 days, so at that pace there's no rush to reorder. I found no saved price, delivery time or minimum order for Norda or the cheaper supplier, so I can't compare them on those yet.\",\"options\":[\"Norda\",\"The cheaper supplier (add their name if you have it)\",\"Get quotes from both first, then decide\",\"Hold off on the reorder for now, as stock is high\"]}]}"
+   }
+  ],
+  "answer": "I'll check what we already have on the mugs and both suppliers, so the options a",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 9766,
+   "cacheReadTokens": 83717,
+   "outputTokens": 763,
+   "cacheCreation1hTokens": 9766
+  },
+  "turnId": "t_bz4z2VAaN9722YsJmiDhKA",
+  "askedAs": "eval-53105390233-1-t10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 9766,
+   "cacheReadTokens": 83717,
+   "outputTokens": 763,
+   "cacheCreation1hTokens": 9766
+  },
+  "costUsd": 0.115,
+  "answer": "I'll check what we already have on the mugs and both suppliers, so the options a",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4507209f5dd3e1e82bc8db512c60686f3111fbf9aa4422ac4dd1dbe769b6a9f5",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4b24b4b1e0d38371b39e593a37771252799d2f0ce9aeca4d96c7a7aa2f0402d0",
+    "inputExcerpt": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "8e611434f6d5ff943b376745a9467b6c65d4cba37fc9705a9148ccc6513e206a",
+    "inputExcerpt": "{\"query\":\"mug mugs supplier reorder quote\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "5db0410bc6d29392cb4afb74608caa95555aad3df59b5197b4e3e4b80b987b18",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier should the Insulated mug (MC-MUG) reor"
+   }
+  ]
+ }
+}

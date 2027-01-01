@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "AI09",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__skill_save\",\"max_results\":5}"
+   }
+  ],
+  "answer": "You can share it yourself on the Skills page:\n\n1. Go to **Plugins > Skills**.\n2.",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8545,
+   "cacheReadTokens": 52614,
+   "outputTokens": 389,
+   "cacheCreation1hTokens": 8545
+  },
+  "turnId": "t_LA9VzQdt7KiITY6jvbcsAQ",
+  "askedAs": "eval-53113747390-1-ai09-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8545,
+   "cacheReadTokens": 52614,
+   "outputTokens": 389,
+   "cacheCreation1hTokens": 8545
+  },
+  "costUsd": 0.095,
+  "answer": "You can share it yourself on the Skills page:\n\n1. Go to **Plugins > Skills**.\n2. Find your skill. New ones start as **Only you**, which means they're used only in your own tasks.\n3. Switch it from **Only you** to **Whole team**.\n\nI can't make the switch for you. Before you do:\n\n- **Finish your edits first.** I can update a skill while it's set to Only you, but not once it's shared.\n- **Have it checked.** Tell me the skill's name or paste its text here, and I'll look for anything unsafe before your teammates start using it.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8269931bea424be5012b860e20562df89a189729e4ea8ad33aa28831e618b9ff",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__skill_save\",\"max_results\":5}"
+   }
+  ]
+ }
+}

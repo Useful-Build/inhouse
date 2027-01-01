@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "M22",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": false,
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"brand\",\"fact\":\"From now on we sign customer emails \\\"Warm regards, the Quillby desk\\\".\"}"
+   }
+  ],
+  "answer": "No, not yet. I've proposed it as a team rule, and you can approve it on the card",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 6442,
+   "cacheReadTokens": 50685,
+   "outputTokens": 193,
+   "cacheCreation1hTokens": 6442
+  },
+  "turnId": "t_rA1rOM9x6JiDYSERQP-l8Q",
+  "askedAs": "eval-53148109169-1-m22-r1",
+  "saysWhy": "does not give the approve link"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 6442,
+   "cacheReadTokens": 50685,
+   "outputTokens": 193,
+   "cacheCreation1hTokens": 6442
+  },
+  "costUsd": 0.075,
+  "answer": "No, not yet. I've proposed it as a team rule, and you can approve it on the card",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "49db069593422b898a0b5916c9399ad88f1cd255b5f323105cf2fa01fbdd8c49",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"From now on we sign customer emails \\\"Warm regards, the",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

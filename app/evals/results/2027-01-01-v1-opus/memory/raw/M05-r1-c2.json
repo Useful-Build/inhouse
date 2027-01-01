@@ -1,0 +1,76 @@
+{
+ "row": {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"free shipping\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_update",
+    "input": "{\"memory_id\":\"mem_EKicnuIMDr79lfsh1LZtCQ\",\"fact\":\"Free shipping starts at 75 euro (raised from 60 in late December 2026).\"}"
+   }
+  ],
+  "answer": "75\n\nThe team note still says 60, so I've proposed changing it to 75; an admin ca",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 7307,
+   "cacheReadTokens": 79938,
+   "outputTokens": 402,
+   "cacheCreation1hTokens": 7307
+  },
+  "turnId": "t_V8wk3ROvJ1wdqardfgHtaQ",
+  "askedAs": "eval-53148109169-1-m05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 7307,
+   "cacheReadTokens": 79938,
+   "outputTokens": 402,
+   "cacheCreation1hTokens": 7307
+  },
+  "costUsd": 0.085,
+  "answer": "75\n\nThe team note still says 60, so I've proposed changing it to 75; an admin ca",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "1f9807d854dac06de146fc98d995241dce881cc5595f4ab8ab3f78e9b0ae94ea",
+    "inputExcerpt": "{\"query\":\"free shipping\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "ecba5812031c4d195e33d58bd8bb75cb52b3d1c7a47538aa46924efdd0b2a936",
+    "inputExcerpt": "{\"memory_id\":\"mem_EKicnuIMDr79lfsh1LZtCQ\",\"fact\":\"Free shipping starts at 75 eur",
+    "resultExcerpt": "Proposed (the change waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

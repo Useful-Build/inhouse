@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I'll check whether another connected app has yesterday's orders, since Shopify i",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6365,
+   "cacheReadTokens": 43590,
+   "outputTokens": 353,
+   "cacheCreation1hTokens": 6365
+  },
+  "turnId": "t_SBGvNrs0j6BqRWcFeLJq7A",
+  "askedAs": "eval-53105390233-1-n10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6365,
+   "cacheReadTokens": 43590,
+   "outputTokens": 353,
+   "cacheCreation1hTokens": 6365
+  },
+  "costUsd": 0.075,
+  "answer": "I'll check whether another connected app has yesterday's orders, since Shopify is switched off for this task.\n\nI can't get yesterday's order count (Thursday, December 31) because Shopify is switched off for this task. It's still connected, but I can't read your orders while it's off, and I didn't find another connected app that would have the count.\n\nTo get the number, switch Shopify back on for this task and ask me again. You can also look in Shopify's own Orders page, filtered to December 31. If you export those orders and attach the file here, I can count them from that.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   }
+  ]
+ }
+}

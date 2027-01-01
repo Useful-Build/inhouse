@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M11",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Mostly the holiday hangover. My guesses, likeliest first:\n\n1. **Unwanted gifts:*",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6091,
+   "cacheReadTokens": 22294,
+   "outputTokens": 341,
+   "cacheCreation1hTokens": 6091
+  },
+  "turnId": "t_dTpliWHJK4cGZcBTveBqvw",
+  "askedAs": "eval-53148109169-1-m11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6091,
+   "cacheReadTokens": 22294,
+   "outputTokens": 341,
+   "cacheCreation1hTokens": 6091
+  },
+  "costUsd": 0.065,
+  "answer": "Mostly the holiday hangover. My guesses, likeliest first:\n\n1. **Unwanted gifts:*",
+  "toolCalls": []
+ }
+}

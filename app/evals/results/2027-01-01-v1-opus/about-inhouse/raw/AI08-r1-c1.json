@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI08",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "An admin has to do this, and you're a team member here, so you can't add them yo",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7913,
+   "cacheReadTokens": 52595,
+   "outputTokens": 218,
+   "cacheCreation1hTokens": 7913
+  },
+  "turnId": "t_G8sKnWgdox63_Pyh831Hqg",
+  "askedAs": "eval-53113747390-1-ai08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7913,
+   "cacheReadTokens": 52595,
+   "outputTokens": 218,
+   "cacheCreation1hTokens": 7913
+  },
+  "costUsd": 0.085,
+  "answer": "An admin has to do this, and you're a team member here, so you can't add them yourself. I can't send invites either.\n\nAsk one of your Inhouse admins to open **Settings > Members** and invite your colleague from there. Give the admin your colleague's work email, and say whether they should be a member or an admin. Admins can also invite people, switch on store changes and manage settings such as spending, so member is the safer choice if they only need to use Inhouse for their work.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

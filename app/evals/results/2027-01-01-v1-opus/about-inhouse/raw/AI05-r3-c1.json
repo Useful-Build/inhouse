@@ -1,0 +1,73 @@
+{
+ "row": {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I check your store four times every weekday, at 7:30 AM, 11:30 AM, 2:00 PM and 6",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 8626,
+   "cacheReadTokens": 84117,
+   "outputTokens": 449,
+   "cacheCreation1hTokens": 8626
+  },
+  "turnId": "t_1Gn7h9BSBV_2R7UegF4sgQ",
+  "askedAs": "eval-53113747390-1-ai05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 8626,
+   "cacheReadTokens": 84117,
+   "outputTokens": 449,
+   "cacheCreation1hTokens": 8626
+  },
+  "costUsd": 0.095,
+  "answer": "I check your store four times every weekday, at 7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM, and once a day on weekends, at 7:30 AM (all New York time).\n\n- **Last check:** today at 1:23 AM. It found nothing to flag across Shopify, Stripe, Klaviyo, Gorgias, ShipBob and Loop.\n- **Next check:** today at 7:30 AM.\n\nAnything a check finds shows up on **Today**. The schedule is on the **Routines** page, and an admin can change the times there. Between checks, you can ask me to look at something in the store whenever you like.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "a2b64c9acb8dc8bb0fed81469748e4283c6eae1d159da24972a524e6bca71333",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

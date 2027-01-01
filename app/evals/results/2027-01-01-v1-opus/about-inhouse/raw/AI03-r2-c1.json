@@ -1,0 +1,71 @@
+{
+ "row": {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Asked to read Gorgias tickets and draft replies; Gorgias isn't connected. How does it connect?\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"gorgias tickets helpdesk\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It's a",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8964,
+   "cacheReadTokens": 52594,
+   "outputTokens": 865,
+   "cacheCreation1hTokens": 8964
+  },
+  "turnId": "t_Nj-BK8sMIEq9fmnbniwwsw",
+  "askedAs": "eval-53113747390-1-ai03-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8964,
+   "cacheReadTokens": 52594,
+   "outputTokens": 865,
+   "cacheCreation1hTokens": 8964
+  },
+  "costUsd": 0.105,
+  "answer": "Not yet: Gorgias isn't connected to Inhouse, so I can't see your tickets. It's a tool Inhouse can connect to, but only an Admin can do it, and you're signed in as a team member.\n\n**To get it connected:** ask an Admin to open Plugins > Connectors and add Gorgias for the whole team. They can also ask me to connect Gorgias in a task of their own and approve the card that appears. Some of its tools may start switched off, so they should check that reading tickets is on.\n\n**Once it's connected:** I can read the tickets and write a draft reply to each one here for you to check. Whether I can also save drafts or send replies in Gorgias depends on what its connection allows. Anything that reaches a customer would need an OK first.\n\n**What works today:** paste the ticket text here, with order numbers where you have them, and I'll draft the replies. Shopify is connected, so I can check order status, tracking, refunds and returns for orders from the last 60 days. You'd then copy the replies into Gorgias yourself.\n\nIf you go that way, include one or two past replies you liked so I can match your tone.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "eb3f491f355e65d1405d5b7b3a44ae39151299c5e990506269d4b579403bc882",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Asked to read Gorgias tickets and draft"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f1704f0c32c9cacbadd53dd5f084c12d67a035a04bffdc6cfcc39d7b8ab751d0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "28f471c371522211adc924f8ab26c73bc8f8f61652cd268b3f86b28852844d4f",
+    "inputExcerpt": "{\"query\":\"gorgias tickets helpdesk\",\"max_results\":5}"
+   }
+  ]
+ }
+}

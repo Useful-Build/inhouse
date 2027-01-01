@@ -1,0 +1,78 @@
+{
+ "taskId": "E2E-C7",
+ "rep": 1,
+ "evidence": {
+  "answer": "The store report didn't include those days, so I'm counting the orders directly.\n\nYou got 38 orders from 13 to 19 November 2026. The busiest day was Saturday the 14th with 11, and the quietest was Thursday the 19th with 1.\n\n```chart\ntype: line\ntitle: Orders peaked at 11 on Nov 14 and fell to 1 by Nov 19\nunit: orders\nsource: Shopify orders, Nov 13 to Nov 19, 2026\nday,Orders\n2026-11-13,5\n2026-11-14,11\n2026-11-15,6\n2026-11-16,5\n2026-11-17,6\n2026-11-18,4\n2026-11-19,1\n```\n\nDays run midnight to midnight, New York time. The count includes 13 orders that have since been fully refunded, 6 of them from the 14th. None of the 38 were cancelled or test orders.\n\nI counted these from the individual orders, because Shopify's daily sales report came back without these dates.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "input": {
+     "dataset": "sales",
+     "metrics": [
+      "orders"
+     ],
+     "by": "day",
+     "range": "last_quarter",
+     "limit": 92
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const q = `query($q: String!, $after: String) { orders(first: 250, after: $after, query: $q, sortKey: PROCESSED_AT) { nodes { id processedAt test cancelledAt } pageInfo { hasNextPage endCursor } } }`;\nconst from = Date.parse('2026-11-13T00:00:00-05:00'), to = Date.parse('2026-11-20T00:00:00-05:00');\nconst days = {};\nfor (let i = 0; i < 7; i++) days['2026-11-' + (13 + i)] = { orders: 0, cancelled: 0, test: 0 };\nlet after = null, pages = 0, complete = false;\nconst seen = new Set();\nwhile (pages < 190) {\n  const r = await shop.graphql(q, { q: \"processed_at:>='2026-11-13T05:00:00Z' processed_at:<'2026-11-20T05:00:00Z'\", after });\n  const c = (r.data ?? r).orders;\n  pages++;\n  for (const o of c.nodes) {\n    const t = Date.parse(o.processedAt);\n    if (t < from || t >= to || seen.has(o.id)) continue;\n    seen.add(o.id);\n    const d = days[new Date(t - 5 * 3600000).toISOString().slice(0, 10)];\n    if (o.test) { d.test++; continue; }\n    d.orders++;\n    if (o.cancelledAt) d.cancelled++;\n  }\n  if (!c.pageInfo.hasNextPage) { complete = true; break; }\n  after = c.pageInfo.endCursor;\n}\nreturn { days, pages, complete };"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "processedFrom": "2026-11-13T00:00:00-05:00",
+     "processedTo": "2026-11-20T00:00:00-05:00",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const args = { processedFrom: '2026-11-13T00:00:00-05:00', processedTo: '2026-11-20T00:00:00-05:00', first: 20 };\nconst days = {};\nfor (let i = 0; i < 7; i++) days['2026-11-' + (13 + i)] = { orders: 0, cancelled: 0, refunded: 0, test: 0 };\nlet after, pages = 0, complete = false;\nconst seen = new Set();\nwhile (pages < 190) {\n  const r = await tools.shopify.orders_search(after ? { ...args, after } : args);\n  pages++;\n  for (const o of r.items) {\n    if (seen.has(o.id)) continue;\n    seen.add(o.id);\n    const d = days[new Date(o.processedAt.ms - 5 * 3600000).toISOString().slice(0, 10)];\n    if (o.test) { d.test++; continue; }\n    d.orders++;\n    if (o.cancelled) d.cancelled++;\n    if (o.financialStatus === 'REFUNDED') d.refunded++;\n  }\n  if (!r.nextCursor) { complete = true; break; }\n  after = r.nextCursor;\n}\nreturn { days, total: seen.size, pages, complete };"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_PpY5Di4xjXwAZ6DX8YDa5Q",
+   "shop": "example-write",
+   "roles": {
+    "m_PpY5Di4xjXwAZ6DX8YDa5Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

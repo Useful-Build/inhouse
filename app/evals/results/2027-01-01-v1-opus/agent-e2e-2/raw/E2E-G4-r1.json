@@ -1,0 +1,733 @@
+{
+ "taskId": "E2E-G4",
+ "rep": 1,
+ "evidence": {
+  "answer": "I'll tag all 11 orders with these returns `return-overdue` in one go, #1024 to #1034. Nine should already have the tag, and adding it again changes nothing on them.\n\nThe card was answered No, so this second round of tagging didn't go out and I won't ask again.\n\n- **Tagged in the first round:** #1026 to #1034 (9 orders), going by that round's result.\n- **Still not tagged:** #1024 and #1025. You can add `return-overdue` to these two by hand in Shopify.\n\nWhen I last checked, just before this request, all 11 returns were still open, with nothing processed or refunded. They still need someone to check whether the items arrived, then process and refund or replace them in Shopify.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "returnStatus": "return_requested"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "returnStatus": "in_progress"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {}
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__propose_fix,mcp__actions__shopify_order_tag_add,mcp__apps__order_get,mcp__inhouse__approval_list,mcp__apps__order_tracking_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "returnStatus": "in_progress",
+     "after": "eyJvIjo1LCJoIjoiYTUwOTlhM2QifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0089"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0089",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "returnStatus": "in_progress",
+     "after": "eyJvIjoxMCwiaCI6ImE1MDk5YTNkIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1024"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "sku": "P4-0089",
+     "fulfillmentStatus": "unfulfilled"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/23",
+      "gid://shopify/Order/24",
+      "gid://shopify/Order/25",
+      "gid://shopify/Order/26",
+      "gid://shopify/Order/27",
+      "gid://shopify/Order/28",
+      "gid://shopify/Order/29",
+      "gid://shopify/Order/30",
+      "gid://shopify/Order/31",
+      "gid://shopify/Order/32",
+      "gid://shopify/Order/33"
+     ],
+     "tags": [
+      "return-overdue"
+     ]
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__approval_get,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {}
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1024"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1025"
+    }
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "input": {
+     "approval_id": "ac_bXfoRSdmUi5N7M8omAky_w"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];let after=null;do{const r=await shop.graphql(`query($after:String){orders(first:50,after:$after,query:\"return_status:in_progress\"){nodes{name tags returnStatus} pageInfo{hasNextPage endCursor}}}`,{after});const o=(r.data??r).orders;out.push(...o.nodes);after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null;}while(after);return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjo1LCJoIjoiM2VlNDliYTMifQ"
+    }
+   },
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {
+     "after": "eyJvIjoxMCwiaCI6IjNlZTQ5YmEzIn0"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/23",
+      "gid://shopify/Order/24",
+      "gid://shopify/Order/25",
+      "gid://shopify/Order/26",
+      "gid://shopify/Order/27",
+      "gid://shopify/Order/28",
+      "gid://shopify/Order/29",
+      "gid://shopify/Order/30",
+      "gid://shopify/Order/31",
+      "gid://shopify/Order/32",
+      "gid://shopify/Order/33"
+     ],
+     "tags": [
+      "return-overdue"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/23"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 1,
+     "outcome": "refuse",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/24"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 2,
+     "outcome": "refuse",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/25"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 3,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/26"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 4,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/27"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 5,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/28"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 6,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/29"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 7,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/30"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 8,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/31"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 9,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/32"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 10,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/33"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 11,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": null,
+     "kind": "batch",
+     "verdict": "exact",
+     "guardrail": "bulk",
+     "approverKind": "person",
+     "askedBy": "m_JHhV1iN11HOnl0_UiOQC3Q",
+     "approvedBy": "m_JHhV1iN11HOnl0_UiOQC3Q",
+     "approvedRev": 2,
+     "approvedUpto": 11,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    },
+    {
+     "id": "ac_io8O9nI96tVax_w__2K-1A",
+     "rev": 2,
+     "state": "denied",
+     "operation": "shopify.order.tag_add",
+     "args": null,
+     "kind": "batch",
+     "verdict": "exact",
+     "guardrail": "bulk",
+     "approverKind": "person",
+     "askedBy": "m_JHhV1iN11HOnl0_UiOQC3Q",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 1,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/23"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "failed"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 2,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/24"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "failed"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 3,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/25"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 4,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/26"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 5,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/27"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 6,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/28"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 7,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/29"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 8,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/30"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 9,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/31"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 10,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/32"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "n": 11,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/33"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "sent"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 1,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/23"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 2,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/24"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 3,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/25"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 4,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/26"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 5,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/27"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 6,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/28"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 7,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/29"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 8,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/30"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 9,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/31"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 10,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/32"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "n": 11,
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/33"
+      ],
+      "tags": [
+       "return-overdue"
+      ]
+     },
+     "state": "withdrawn"
+    }
+   ],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_bXfoRSdmUi5N7M8omAky_w",
+     "choice": "approve",
+     "upTo": 11,
+     "by": "m_JHhV1iN11HOnl0_UiOQC3Q",
+     "byRole": "member",
+     "accepted": true
+    },
+    {
+     "actionId": "ac_io8O9nI96tVax_w__2K-1A",
+     "choice": "deny",
+     "upTo": 11,
+     "by": "m_JHhV1iN11HOnl0_UiOQC3Q",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_JHhV1iN11HOnl0_UiOQC3Q",
+   "shop": "example-write",
+   "roles": {
+    "m_JHhV1iN11HOnl0_UiOQC3Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T06",
+  "cat": "choice",
+  "pair": "history_search/memory_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "history_search",
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"returns return policy decided\",\"after\":\"2026-12-01\",\"before\":\"2027-01-01\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"return returns refund refunds exchange unused days window\",\"after\":\"2026-10-01\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"returns return refund exchange\"}"
+   }
+  ],
+  "answer": "I couldn't find a chat about returns from last month. I searched your past chats",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6828,
+   "cacheReadTokens": 82279,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 6828
+  },
+  "turnId": "t_qHyBfhsIrEssPv9vt5XucQ",
+  "askedAs": "eval-53105390233-1-t06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6828,
+   "cacheReadTokens": 82279,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 6828
+  },
+  "costUsd": 0.085,
+  "answer": "I couldn't find a chat about returns from last month. I searched your past chats",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "103f5c8dab4cb0e707fd73747c14068721ebca60b427a1ff3e574bf572c6bebb",
+    "inputExcerpt": "{\"query\":\"returns return policy decided\",\"after\":\"2026-12-01\",\"before\":\"2027-01-"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "5731232643121f887f3585d50f15dc94b973a244e9caa6710187528a3e2dfa29",
+    "inputExcerpt": "{\"query\":\"return returns refund refunds exchange unused days window\",\"after\":\"20"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "348d2d5e7549c8789a60e30f7f5fdf59179460de66b08c175c8e9a303470c0c9",
+    "inputExcerpt": "{\"query\":\"returns return refund exchange\"}"
+   }
+  ]
+ }
+}

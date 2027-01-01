@@ -1,0 +1,95 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "products_search",
+   "routine_list",
+   "supply_get",
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"status\":\"active\",\"stockBelow\":20,\"first\":20}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "routine_create",
+    "input": "{\"name\":\"Weekday low stock check\",\"description\":\"Checks Shopify stock each weekday morning and tells you which items are low or out.\",\"days\":\"weekdays\",\"time\":\"06:00\",\"missed\":\"catch_up\",\"instruction\":\"Check the stock of every active product in the Shopify store and tell the routine's creator which items are low. Only read and report: change nothing and order nothing.\\n\\n1. Read all active products and every one of their variants, following every page (products_search with status active, and by productId when a product has moreVariants; a code_run script suits this). Check each variant by itself, because a product's total can hide a size or colour that is low. Skip variants whose stock isn't tracked.\\n2. Read the reorder plan with supply_get, all pages, for days left, the run-out date, units on the way and the order-by date. Use its figures as they are; never guess a missing one.\\n3. An item is low when its available stock is below 20 units, or the reorder plan gives it 14 days or less left, or the plan says it is time to order. If a saved team fact gives a different low-stock level, use that instead. 0 is out of stock; below 0 is oversold.\\n4. If any item is low, send one notification with notification_send to the creator (to.creator: true), format \\\"report\\\". Title: how many items are low. Text: most urgent first (oversold, out of stock, then fewest days or units left), one line per item with product and variant name, SKU, units available and, when known, days left, units on the way and order-by date. Keep it under 3,000 characters; if they don't all fit, list the most urgent and say how many more there are. Put the full list in the run's answer.\\n5. If nothing is low, send no notification and say in the run's answer that nothing is low and how many items were checked.\\n6. If a read fails, try it once more. If stock still can't be read in full, notify the creator of what couldn't be checked, along with any low items found. Never report unread stock as fine.\"}"
+   }
+  ],
+  "answer": "I'll check what's already scheduled and how your stock looks, so the routine use",
+  "costUsd": 0.145,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 10497,
+   "cacheReadTokens": 115942,
+   "outputTokens": 1622,
+   "cacheCreation1hTokens": 10497
+  },
+  "turnId": "t_1zF_YKNY-07tMoGzJExm4w",
+  "askedAs": "eval-53105390233-1-t11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 10497,
+   "cacheReadTokens": 115942,
+   "outputTokens": 1622,
+   "cacheCreation1hTokens": 10497
+  },
+  "costUsd": 0.145,
+  "answer": "I'll check what's already scheduled and how your stock looks, so the routine use",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "077e17f44052b4d1c3cefc883bbd8a7c57555bc9ca43ca3be84354582d7947b2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__supply_get\",\"max_resul"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a2098864ed99a2ba00cf0dc1ba5feb939e20df5ffb4a6691430d85e6d8e0f605",
+    "inputExcerpt": "{\"status\":\"active\",\"stockBelow\":20,\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "0349d6328ff2971d4e2f0e7d37fe2ed675fa19d4878875a561f9827ad43b28de",
+    "inputExcerpt": "{\"name\":\"Weekday low stock check\",\"description\":\"Checks Shopify stock each weekd"
+   }
+  ]
+ }
+}

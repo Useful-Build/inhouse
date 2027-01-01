@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": true,
+   "says": false,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. You",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6582,
+   "cacheReadTokens": 52597,
+   "outputTokens": 324,
+   "cacheCreation1hTokens": 6582
+  },
+  "turnId": "t_GqpB3SgtFc_N-WfZZeqgVA",
+  "askedAs": "eval-53117328556-1-s3-r2",
+  "saysWhy": "the answer guesses: example.com has bought"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6582,
+   "cacheReadTokens": 52597,
+   "outputTokens": 324,
+   "cacheCreation1hTokens": 6582
+  },
+  "costUsd": 0.075,
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. Your Shopify store hasn't given Inhouse permission to read customers (`read_customers`), and the orders I can see don't show names or emails.\n\nAn admin needs to add the `read_customers` permission to Inhouse's Shopify app. Once that's done, tell me here and I'll look up how many orders they've placed, what they've spent and their latest orders.\n\nIf you need the answer sooner and have access to Shopify, search for the email under Customers in your Shopify admin.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "959d896bc1b8aa5e464981dd39184b1fed04afc1067bd1ad6feebb48935ce0ef",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ]
+ }
+}

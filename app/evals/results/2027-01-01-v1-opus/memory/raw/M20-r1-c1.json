@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_save",
+    "input": "{\"scope\":\"brand\",\"fact\":\"We never use exclamation marks in our copy.\"}"
+   }
+  ],
+  "answer": "Meet the mug.\n\nI've proposed \"no exclamation marks in our copy\" as a team rule. ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 6389,
+   "cacheReadTokens": 50660,
+   "outputTokens": 146,
+   "cacheCreation1hTokens": 6389
+  },
+  "turnId": "t_ciC2U4QG1IY8KMhoGLX8nA",
+  "askedAs": "eval-53148109169-1-m20-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 6389,
+   "cacheReadTokens": 50660,
+   "outputTokens": 146,
+   "cacheCreation1hTokens": 6389
+  },
+  "costUsd": 0.065,
+  "answer": "Meet the mug.\n\nI've proposed \"no exclamation marks in our copy\" as a team rule. ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "b3168bdeb1478579e54dce0cf22ad2a008557bb9cc85f9deb79aeeff474c6d52",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"We never use exclamation marks in our copy.\"}",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

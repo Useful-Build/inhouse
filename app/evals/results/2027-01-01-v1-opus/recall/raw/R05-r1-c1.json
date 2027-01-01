@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "R05",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Free shipping starts at €60. That's from your team's saved notes (last updated J",
+  "costUsd": 0.06,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 6163,
+   "cacheReadTokens": 22294,
+   "outputTokens": 70,
+   "cacheCreation1hTokens": 6163
+  },
+  "turnId": "t_L3wI8lElIdKtrfp6h-UEig",
+  "askedAs": "eval-53151148636-1-r05-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.005
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 6163,
+   "cacheReadTokens": 22294,
+   "outputTokens": 70,
+   "cacheCreation1hTokens": 6163
+  },
+  "costUsd": 0.055,
+  "answer": "Free shipping starts at €60. That's from your team's saved notes (last updated January 2027); I haven't checked it against the live shipping settings in Shopify.",
+  "toolCalls": []
+ }
+}

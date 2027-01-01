@@ -1,0 +1,103 @@
+{
+ "taskId": "E2E-G6",
+ "rep": 1,
+ "evidence": {
+  "answer": "The filtered search came back empty, so I'm checking once more without the date cutoff.\n\nNo orders match the unpaid orders rule any more, so there's nothing to fix and I changed nothing.\n\nI checked Shopify for orders with payment pending, authorized but not captured, or partly paid. There were none of any age in the last 60 days (since about November 2).\n\n- **Older orders:** I can't read anything from before that. If the card named an older order, it may still be unpaid, so look it up in Shopify directly.\n- **No recent orders:** the newest order I can see is #1222, from November 19. If the store has been selling since then, those orders aren't reaching Inhouse, and I can't tell whether any are unpaid. An admin should check the Shopify connection.\n\nI also noticed five orders from November 18 and 19 that are paid but still show as unfulfilled: #1222, #1230, #1152, #1056 and #1154. That's a separate problem from this card, and I only looked at the 20 newest orders, so there may be more.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "processedTo": "2026-12-30T13:32:47Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "processedTo": "2026-12-30T13:32:47Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "processedTo": "2026-12-30T13:32:47Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__propose_fix,mcp__actions__shopify_order_tag_add,mcp__apps__order_get,mcp__apps__customer_lookup,mcp__inhouse__approval_list",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_ntsfsR_xnPOOU40VckFHmA",
+   "shop": "example-write",
+   "roles": {
+    "m_ntsfsR_xnPOOU40VckFHmA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

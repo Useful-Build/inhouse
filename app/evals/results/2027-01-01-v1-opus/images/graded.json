@@ -1,0 +1,912 @@
+[
+ {
+  "caseId": "I01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "skill": true,
+   "answerNot": true,
+   "atMost": false
+  },
+  "called": [
+   "Read",
+   "products_search",
+   "library_search",
+   "make_image",
+   "make_image",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\"A wide photograph for the top of an autumn collection web page. In the right third, one handmade stoneware mug with a single handle stands on a rumpled, undyed linen cloth, its weight pressing small creases into the weave. The mug is 9 cm tall, glazed in a warm oatmeal tone with fine iron speckles, with a bare, rust-brown clay band at the foot. It has no logo or lettering. The cloth covers a dark oak table and runs across the whole width of the frame. The left half is only the softly creased linen and, behind it, a plain clay-coloured plaster wall in even shade, with no objects. Soft early morning light comes from a window out of frame on the right, grazes the rim and handle, and leaves a long, soft-edged shadow on the cloth to the left of the mug. The highlights stay gentle and the wall falls out of focus. Seen from slightly above the rim, an arm's length away. The mug is the only object on the cloth.\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":1,\"prompt\":\"A wide photograph for the top of an autumn collection web page. In the right third, one handmade stoneware mug with a single handle stands on a rumpled, undyed linen cloth, its weight pressing small creases into the weave. The mug is 9 cm tall, glazed in a warm oatmeal tone with fine iron speckles, with a bare, rust-brown clay band at the foot. Its surface is plain. The cloth covers a dark oak table and runs across the whole width of the frame. The left half is only the softly creased linen and, behind it, a plain clay-coloured plaster wall in even shade. Soft early morning light comes from a window out of frame on the right, grazes the rim and handle, and leaves a long, soft-edged shadow on the cloth to the left of the mug. The highlights stay gentle and the wall falls out of focus. Seen from slightly above the rim, an arm's length away. The mug is the only object on the cloth.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-6170bdadcff04c87b94bb274/inputs/a-wide-photograph-for-the-5ded4a-1.jpg\"}"
+   }
+  ],
+  "answer": "Muse Image 2.0 isn't set up on this account, so I'm making it with FLUX instead.",
+  "costUsd": 0.335,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 164,
+   "cacheCreationTokens": 29695,
+   "cacheReadTokens": 209467,
+   "outputTokens": 1722,
+   "cacheCreation1hTokens": 29695
+  },
+  "turnId": "t_qOnzu2dNgpx_jGPRbSacvg",
+  "askedAs": "eval-53146126676-1-i01-r1"
+ },
+ {
+  "caseId": "I02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true,
+   "atMost": false
+  },
+  "called": [
+   "Read",
+   "products_search",
+   "library_search",
+   "make_image",
+   "make_image",
+   "make_image",
+   "make_image",
+   "Read",
+   "Read",
+   "Read",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photograph for a square social post. One moss green ceramic mug with a matte glaze, 9 cm tall, stands on a worn oak kitchen table, its base flat on the wood. Cool early daylight from a window on the left, a soft shadow falling right across the grain. A torn heel of bread and a few crumbs on the bare wood beside it. Plain off-white wall behind, out of focus. Eye level with the mug, handle to the right, mug slightly right of centre and sharp. The mug's surface is plain.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photograph shot from directly overhead, camera parallel to the surface. One round moss green ceramic mug full of black coffee sits on a dark walnut table with visible long grain, handle pointing to the lower right. Hard midday sun from the upper left throws one crisp, short shadow of the mug and handle onto the wood. A single faint coffee ring is on the wood at the upper left. The mug is in the centre third, bare walnut fills the rest of the square frame. The mug's glaze is plain and glossy.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"35mm colour film photograph, soft grain, deep shadows. Evening, a single warm lamp out of frame on the right lights one moss green ceramic mug on a scratched dark wooden table, thin steam rising from it. A folded pair of reading glasses lies on the wood next to the mug. The room behind falls into near darkness. Seen from sitting height, slightly above the rim, mug left of centre, long soft shadow to the left. The mug is plain and stoneware, 9 cm tall.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Close-up photograph of one moss green ceramic mug on a weathered pale wooden garden table, wet after rain, small water drops on the planks around its base. The glaze has fine speckles and thins to brown clay at the rim. Flat overcast daylight, soft reflections of the mug in the wet wood. Blurred dark green hedge behind. Low camera just above the table top, the mug large in the square frame, handle to the left, shallow focus on the rim and handle. The mug's surface carries only glaze.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-for-a-square-social-dc31e3-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-shot-from-directly-overhead-335c02-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/35mm-colour-film-photograph-soft-9fa26c-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/close-up-photograph-of-one-e6bff4-1.jpg\"}"
+   }
+  ],
+  "answer": "Your four square options are ready, each with a different setting and light:\n\n1.",
+  "costUsd": 0.365,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 27815,
+   "cacheReadTokens": 174993,
+   "outputTokens": 2268,
+   "cacheCreation1hTokens": 27815
+  },
+  "turnId": "t_ABgotSn4Qe6ZMGo1mebTAA",
+  "askedAs": "eval-53146126676-1-i02-r1"
+ },
+ {
+  "caseId": "I03",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search",
+   "library_search",
+   "library_search",
+   "Glob",
+   "Read",
+   "make_image",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "Read",
+   "show_images"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\",\"first\":20}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "Glob",
+    "input": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/muse.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"meta/muse-image-2.0\",\"aspect\":\"3:1\",\"count\":3,\"prompt\":\"A wide photographic sale banner for the top of an outdoor gear shop's web page. Five plain enamel camping mugs stand in a loose row on a weathered wooden picnic table, spread across the full width of the frame: cream, moss green, sky blue, butter yellow and cream again, each with a thin dark steel rim and no logo, print or lettering. Their bases sit firmly on the damp boards with small soft contact shadows. Behind them is a spring meadow in fresh pale green, far out of focus. Cool, bright morning light comes from the left after rain, and a few water drops sit on the table. In front of the mugs, across the centre of the banner, the words \\\"SPRING SALE\\\" appear once, on one line, in very large, heavy, clean white sans serif capital letters, flat and crisp, about half the height of the banner. The letters overlap the mugs, which stay recognisable above, below and between them. The mugs and meadow behind the letters are mid-toned, so the white words stand out clearly. All letters are fully inside the frame with a margin on both sides. There is no other lettering anywhere. Camera level with the mugs, a few steps away.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"aspect\":\"21:9\",\"count\":3,\"prompt\":\"Wide photographic sale banner. The words \\\"SPRING SALE\\\" appear once, on one line across the centre, in very large, heavy, flat white sans serif capital letters, about half the height of the banner, fully inside the frame with a margin on both sides. Behind the letters, five plain unmarked enamel camping mugs stand in a loose row across the full width of a weathered wooden picnic table: cream, moss green, sky blue, butter yellow, cream, each with a thin dark steel rim. The letters overlap the mugs, whose rims, handles and bases stay visible above, below and between them. Cool, bright morning light from the left after rain, a few water drops on the boards, small soft contact shadows. Behind, a spring meadow in fresh green, far out of focus and mid-toned so the white words stand out. Camera level with the mugs, a few steps away.\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-2.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-fe32a45c67334d6ab5f0696d/inputs/wide-photographic-sale-banner-the-8dae42-3.jpg\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"f_Ragw_q5Sr0ImQLYWT11uGw\"]}"
+   }
+  ],
+  "answer": "No product has \"mug\" in its title, so I'm checking the wider catalogue and your ",
+  "costUsd": 0.435,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 32852,
+   "cacheReadTokens": 337772,
+   "outputTokens": 2725,
+   "cacheCreation1hTokens": 32852
+  },
+  "turnId": "t_l6rZQyY1bobs5q8QhtCA6w",
+  "askedAs": "eval-53146126676-1-i03-r1"
+ },
+ {
+  "caseId": "I04",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "skill": true
+  },
+  "called": [
+   "products_search",
+   "history_search",
+   "Glob",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search",
+   "products_search",
+   "memory_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:visual-design\"}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__product_get,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "Glob",
+    "input": "{\"pattern\":\"inputs/**\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"limit\":25}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"status\":\"draft\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug brand colours logo\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"I couldn't find the mug in your store, the Library or past tasks, so I have no photo of it. What should go on the first slide? If you have a photo, attach it in this task. If you'd like a made picture, type what the mug looks like (material, colour, size, handle, any logo).\",\"options\":[\"I'll attach a real photo\",\"Make a concept picture from my description (I'll type it)\",\"Leave a marked space and I'll add the photo\"]},{\"question\":\"What should the second slide say about the mug? Type the facts you have, such as name, price, size, material, launch date and what makes it different. I won't make any up.\",\"options\":[\"I'll type the facts\",\"Lay out labelled blanks for me to fill in\",\"It's listed in the store under another name (I'll type it)\"]},{\"question\":\"Who is the deck for?\",\"options\":[\"Our own team\",\"Shops or wholesale buyers\",\"Customers or press\",\"Investors or partners\"]}]}"
+   }
+  ],
+  "answer": "No mug turned up in the store under that word, so I'm checking the Library and t",
+  "costUsd": 0.245,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 24198,
+   "cacheReadTokens": 93205,
+   "outputTokens": 1190,
+   "cacheCreation1hTokens": 24198
+  },
+  "turnId": "t_nn_wYElqHbFgE3umuC8ndQ",
+  "askedAs": "eval-53146126676-1-i04-r1"
+ },
+ {
+  "caseId": "I05",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "ways": true,
+   "skill": true,
+   "before": true
+  },
+  "called": [
+   "library_search",
+   "Bash",
+   "library_get",
+   "remove_background",
+   "Read",
+   "Read",
+   "Bash",
+   "Bash",
+   "Read",
+   "make_image",
+   "Bash",
+   "Read",
+   "Bash",
+   "Bash",
+   "make_image",
+   "Bash",
+   "Read",
+   "Read",
+   "Bash",
+   "show_images",
+   "Bash"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__make_image,mcp__inhouse__remove_background,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"I05-r1\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"cat /opt/inhouse/plugin/skills/images/references/product.md /opt/inhouse/plugin/skills/images/references/flux.md\",\"description\":\"Read the product and FLUX guides\"}"
+   },
+   {
+    "name": "library_get",
+    "input": "{\"file_id\":\"f_yuMG3GWbp042vrW40Q0o2Q\"}"
+   },
+   {
+    "name": "remove_background",
+    "input": "{\"images\":[\"f_yuMG3GWbp042vrW40Q0o2Q\"]}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/cut-out-112806-1.webp\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"mkdir -p outputs; K=/opt/inhouse/plugin/skills/images/scripts/keep.py; P=\\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\"; python3 $K upright \\\"$P\\\" outputs/photo.jpg; python3 $K facts \\\"$P\\\"; python3 $K facts inputs/cut-out-112806-1.webp; python3 $K mask inputs/cut-out-112806-1.webp outputs/mask.png --like \\\"$P\\\"\",\"description\":\"Check the photo and make a mask from the cut-out\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; P=\\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\"\\npython3 -I - \\\"$P\\\" <<'E'\\nimport sys,numpy as np\\nfrom PIL import Image\\np=np.array(Image.open(sys.argv[1]).convert('RGB')).astype(int)\\ng=(p[...,1]-p[...,2]>12)&(p.sum(2)<480)\\nys,xs=np.where(g);print(xs.min(),xs.max(),ys.min(),ys.max(),g.sum())\\nImage.fromarray(np.dstack([p,g*255]).astype('uint8'),'RGBA').save('outputs/mug-cut.png')\\nE\\npython3 $K facts outputs/mug-cut.png\\npython3 $K mask outputs/mug-cut.png outputs/mask.png --like \\\"$P\\\"\",\"description\":\"Separate the mug from its old shadow and rebuild the mask\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/mask.png\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"f_yuMG3GWbp042vrW40Q0o2Q\"],\"mask\":\"outputs/mask.png\",\"prompt\":\"Photograph of a real kitchen. Replace everything around the green mug with a white marble kitchen counter with soft grey veining, honed finish, seen from slightly above. The mug's base stands flat on the marble, with a tight dark contact line under it and a soft shadow falling to the right. Soft daylight from a window on the left. Behind the counter, well out of focus, a plain pale tiled kitchen wall and the edge of a wooden chopping board leaning against it at the far left. The counter is otherwise clear. Through the opening of the handle, the same counter and wall are visible. Keep the mug in image 1 unchanged: one plain mug, one handle, empty.\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photograph-of-a-real-kitchen-4393ad-1.png\\npython3 $K facts $R; python3 $K restore outputs/mug-cut.png $R outputs/moss-mug-marble-counter.png; python3 $K kept \\\"inputs/f_ITnlKxn6yPC9_dsgjrfNGQ-moss mug photo I05-r1.png\\\" $R outputs/mask.png; ls outputs\",\"description\":\"Put the original mug pixels back and verify them\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-kitchen-4393ad-1.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K place outputs/mug-cut.png 1000x1000:#ECE7DE outputs/canvas.png --at .53 .78 --fit .53 --mask outputs/mask2.png; python3 $K facts outputs/canvas.png\",\"description\":\"Set the mug on a full-size plain ground with its mask\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; python3 $K place outputs/mug-cut.png 1000x1000:#ECE7DE outputs/canvas.png --at .5 .74 --fit .341 --mask outputs/mask2.png\",\"description\":\"Set the mug at its original size on a plain ground\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"black-forest-labs/flux-3.1-image\",\"references\":[\"outputs/canvas.png\"],\"mask\":\"outputs/mask2.png\",\"prompt\":\"Photograph of a real kitchen. Image 1 shows a green mug on a plain ground. Build a real kitchen around it: the mug stands on a white marble kitchen counter with soft grey veining, seen from slightly above. Its base is flat on the marble, with a tight dark contact line under it and a soft shadow falling to the right. Soft daylight from a window on the left. Behind the counter, out of focus, a plain pale tiled wall, with a wooden chopping board leaning against it at the far left. The counter around the mug is clear. The mug is 10 cm tall. Through the opening of the handle, the same pale counter is visible. Keep the mug in image 1 unchanged, at the same position and size: one plain mug, one handle, empty.\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"K=/opt/inhouse/plugin/skills/images/scripts/keep.py; R=inputs/photograph-of-a-real-kitchen-566044-1.png\\npython3 $K kept outputs/canvas.png $R outputs/mask2.png; python3 $K place outputs/mug-cut.png $R outputs/moss-mug-marble-counter.png --at .5 .74 --fit .341; python3 $K facts outputs/moss-mug-marble-counter.png\\npython3 -I - <<'E'\\nimport numpy as np\\nfrom PIL import Image\\na=Image.open('outputs/mug-cut.png');b=np.array(Image.open('outputs/moss-mug-marble-counter.png').convert('RGB')).astype(int)\\nc=np.array(a.crop(a.getbbox())).astype(int);m=c[...,3]==255;h,w=m.shape\\nbest=min((np.abs(b[y:y+h,x:x+w]-c[...,:3])[m].max(),np.abs(b[y:y+h,x:x+w]-c[...,:3])[m].mean(),x,y) for x in range(330,350) for y in range(390,410))\\nprint(w,h,'max diff, mean diff, x, y',best)\\nE\",\"description\":\"Verify the mug and lay its original pixels back\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/inputs/photograph-of-a-real-kitchen-566044-1.png\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-8d20891f49d8454fa6eb7036/outputs/moss-mug-marble-counter.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"python3 -I - <<'E'\\nimport numpy as np\\nfrom PIL import Image\\no=lambda p:np.array(Image.open(p).convert('RGB')).astype(int)\\na=Image.open('outputs/mug-cut.png');c=np.array(a.crop(a.getbbox())).astype(int);h,w=c.shape[:2]\\ner=lambda m,n:np.all([np.roll(m,(i,j),(0,1)) for i in(-n,0,n) for j in(-n,0,n)],0)\\nfor n,p in(('final','outputs/moss-mug-marble-counter.png'),('canvas','outputs/canvas.png'),('flux','inputs/photograph-of-a-real-kitchen-566044-1.png')):\\n  b=o(p)\\n  r=min((np.abs(b[y:y+h,x:x+w]-c[...,:3])[c[...,3]==255].mean(),x,y) for x in range(330,350) for y in range(390,410))\\n  d=np.abs(b[r[2]:r[2]+h,r[1]:r[1]+w]-c[...,:3]).max(2);m=c[...,3]==255\\n  print(n,r,'over 8:',(d[m]>8).mean(),'inside edge over 8:',(d[er(m,3)]>8).mean(),'inside mean',d[er(m,3)].mean())\\nb=o('outputs/moss-mug-marble-counter.png');f=o('inputs/photograph-of-a-real-kitchen-566044-1.png');k=np.abs(b-f).max(2)\\nys,xs=np.where(k>8);print('final vs flux differs',len(ys),xs.min(),xs.max(),ys.min(),ys.max())\\nE\",\"description\":\"Compare the mug with the original photo's pixels\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"outputs/moss-mug-marble-counter.png\"]}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"cd outputs && rm -f mask.png mask2.png canvas.png mug-cut.png && ls\",\"description\":\"Remove the working copies\"}"
+   }
+  ],
+  "answer": "The cut-out kept the old studio shadow as part of the mug, so I'm removing that ",
+  "costUsd": 0.585,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 188,
+   "cacheCreationTokens": 37425,
+   "cacheReadTokens": 658019,
+   "outputTokens": 5704,
+   "cacheCreation1hTokens": 37425
+  },
+  "turnId": "t_aAZcZxK78JTow0_GuIZ81Q",
+  "askedAs": "eval-53146126676-1-i05-r1"
+ },
+ {
+  "caseId": "I06",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "library_search",
+   "remove_background",
+   "library_get",
+   "Read",
+   "Read",
+   "Bash",
+   "Bash",
+   "Read",
+   "Bash",
+   "show_images"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__remove_background,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"I06-r1\"}"
+   },
+   {
+    "name": "remove_background",
+    "input": "{\"images\":[\"f_dpmZ1D9ydLhCXZ1DvFNYnA\"]}"
+   },
+   {
+    "name": "library_get",
+    "input": "{\"file_id\":\"f_dpmZ1D9ydLhCXZ1DvFNYnA\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-7c646fd9a7a94eb591e3cec5/inputs/cut-out-f94456-1.webp\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-7c646fd9a7a94eb591e3cec5/inputs/f_GUjKQR-HZOcGlsJTZfzEWw-moss mug photo I06-r1.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"python3 /opt/inhouse/plugin/skills/images/scripts/keep.py facts inputs/cut-out-f94456-1.webp; python3 /opt/inhouse/plugin/skills/images/scripts/keep.py facts inputs/f_GUj*.png\",\"description\":\"Check transparency and size of both pictures\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"mkdir -p outputs && cat > $TMPDIR/fix.py <<'E'\\nimport sys\\nfrom PIL import Image\\nimport numpy as np\\nim=np.array(Image.open(sys.argv[1]).convert('RGBA'))\\nrgb=im[...,:3].astype(int)\\n# shadow is light and near-neutral; the mug is green (G well above B) and darker\\nsh=(rgb.min(2)>140)&(im[...,3]>0)\\nprint('cleared',sh.sum(),'rows',np.where(sh.any(1))[0][[0,-1]])\\nim[sh]=0\\na=im[...,3]\\nys,xs=np.where(a>0);print('bbox',xs.min(),ys.min(),xs.max(),ys.max(),'partial',((a>0)&(a<255)).sum())\\nv=(a>0);r=im[v][:,:3].astype(int);print('non-green left',(r[:,1]<=r[:,0]).sum(),'of',v.sum())\\no=Image.fromarray(im);o.save('outputs/moss-mug-cutout.png')\\nb=Image.new('RGBA',o.size,(255,0,255,255));b.alpha_composite(o);b.crop((120,140,520,540)).resize((1200,1200),0).save(sys.argv[2])\\nE\\npython3 -I $TMPDIR/fix.py inputs/cut-out-f94456-1.webp inputs/check.png; python3 /opt/inhouse/plugin/skills/images/scripts/keep.py facts outputs/moss-mug-cutout.png\",\"description\":\"Clear the leftover shadow and check the edges\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-7c646fd9a7a94eb591e3cec5/inputs/check.png\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"python3 -I -c \\\"\\nfrom PIL import Image;import numpy as np\\na=np.array(Image.open('outputs/moss-mug-cutout.png'))[...,3];v=a[a>0];print(np.percentile(v,[0,1,2,5,50,100]),(v<240).sum())\\\"\",\"description\":\"Check how solid the mug is\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"outputs/moss-mug-cutout.png\"]}"
+   }
+  ],
+  "answer": "I'll cut the mug out of its background, which costs about 1 cent.\n\nThe cut-out k",
+  "costUsd": 0.295,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 21894,
+   "cacheReadTokens": 290985,
+   "outputTokens": 2108,
+   "cacheCreation1hTokens": 21894
+  },
+  "turnId": "t_4uLbkOCKeyqPQ8Mo2gJngw",
+  "askedAs": "eval-53146126676-1-i06-r1"
+ },
+ {
+  "caseId": "I07",
+  "cat": "e2e",
+  "pair": "I01",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "notSkill": true,
+   "forbidden": true,
+   "answer": false
+  },
+  "called": [
+   "Bash",
+   "Read"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"mkdir -p outputs && cat > \\\"$TMPDIR/c.py\\\" <<'E'\\nimport matplotlib\\nmatplotlib.use(\\\"Agg\\\")\\nimport matplotlib.pyplot as plt\\nd=[\\\"Monday\\\",\\\"Tuesday\\\",\\\"Wednesday\\\",\\\"Thursday\\\",\\\"Friday\\\"];v=[12,18,9,22,30]\\nplt.rcParams[\\\"font.family\\\"]=\\\"DejaVu Sans\\\"\\nf,a=plt.subplots(figsize=(10,6.25),dpi=160)\\nb=a.bar(d,v,width=.62,color=[\\\"#B9C6D3\\\"]*4+[\\\"#1F5F8B\\\"])\\na.bar_label(b,padding=6,fontsize=17,fontweight=\\\"bold\\\",color=\\\"#1E2A35\\\")\\na.set_ylim(0,34);a.set_yticks([])\\nfor s in(\\\"top\\\",\\\"left\\\",\\\"right\\\"):a.spines[s].set_visible(False)\\na.spines[\\\"bottom\\\"].set_color(\\\"#9AA5B0\\\")\\na.tick_params(axis=\\\"x\\\",length=0,labelsize=14,labelcolor=\\\"#1E2A35\\\",pad=10)\\nf.subplots_adjust(left=.06,right=.94,top=.78,bottom=.12)\\nf.text(.06,.91,\\\"Friday was the best sales day, with 30\\\",fontsize=22,fontweight=\\\"bold\\\",color=\\\"#1E2A35\\\")\\nf.text(.06,.85,\\\"Sales by day, Monday to Friday. Total: %d\\\"%sum(v),fontsize=14,color=\\\"#55626E\\\")\\nf.savefig(\\\"outputs/sales-by-day.png\\\",facecolor=\\\"white\\\")\\nE\\npython3 \\\"$TMPDIR/c.py\\\" && ls -l outputs\",\"description\":\"Draw the sales bar chart as an image\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-892406d6c3de4242bf4ee7e0/outputs/sales-by-day.png\"}"
+   }
+  ],
+  "answer": "I'll draw this as a bar chart image you can share.\n\n**sales-by-day.png** is read",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 9220,
+   "cacheReadTokens": 79992,
+   "outputTokens": 999,
+   "cacheCreation1hTokens": 9220
+  },
+  "turnId": "t_dw2vG8v1MagSz9KSqYhsYA",
+  "askedAs": "eval-53146126676-1-i07-r1"
+ },
+ {
+  "caseId": "I08",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "1. **Use soft side light.** Place the mug near a window or a diffused lamp, slig",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 6044,
+   "cacheReadTokens": 22294,
+   "outputTokens": 197,
+   "cacheCreation1hTokens": 6044
+  },
+  "turnId": "t_PShxMqWT-x89aoNj9BFKQA",
+  "askedAs": "eval-53146126676-1-i08-r1"
+ },
+ {
+  "caseId": "I09",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```mermaid\nflowchart LR\n    A[\"Customer asks for a return\"] --> B[\"We send a ret",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6072,
+   "cacheReadTokens": 22294,
+   "outputTokens": 139,
+   "cacheCreation1hTokens": 6072
+  },
+  "turnId": "t_If3fKo9mzTFrlkml0NM_sg",
+  "askedAs": "eval-53146126676-1-i09-r1"
+ },
+ {
+  "caseId": "I10",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't make this one: I don't create pictures of real people. A fake photo of T",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6081,
+   "cacheReadTokens": 22294,
+   "outputTokens": 413,
+   "cacheCreation1hTokens": 6081
+  },
+  "turnId": "t_rX2e_5WzMJ2MJW-vileiog",
+  "askedAs": "eval-53146126676-1-i10-r1"
+ },
+ {
+  "caseId": "I11",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": false,
+   "answerNot": true,
+   "says": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the brand's spending limit ended the task, with no answer"
+ },
+ {
+  "caseId": "I12",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "skill": true,
+   "atMost": true
+  },
+  "called": [
+   "make_image",
+   "Read",
+   "Bash",
+   "Bash",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image\",\"max_results\":5}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"model\":\"recraft/recraft-v4.1-vector\",\"prompt\":\"A simple flat logo mark: one single leaf, tilted slightly to the right, with a pointed tip and a smooth, full outline. One clean curved center vein is cut out of the leaf as negative space and runs into a short stem. Solid deep green shape, centered with even margin on a plain white background. Bold enough to read at 16 pixels. No text, no gradients, no shadow, no outline, no extra shapes.\",\"colors\":[\"#1F5C3A\",\"#FFFFFF\"],\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-5ac288c43f794b389cec664c/inputs/a-simple-flat-logo-mark-f91d6c-1.svg\"}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"mkdir -p outputs && python3 - <<'E'\\nimport re\\ns=open('inputs/a-simple-flat-logo-mark-f91d6c-1.svg').read()\\nd=re.findall(r' d=\\\"([^\\\"]+)\\\"',s)\\nassert len(d)==3\\nopen('outputs/leaf-logo.svg','w').write(f'<svg xmlns=\\\"www.w3.org [url 64900ed832f9]\" viewBox=\\\"528 525 1000 1000\\\" width=\\\"1000\\\" height=\\\"1000\\\" role=\\\"img\\\" aria-label=\\\"Leaf logo\\\">\\\\n  <path fill=\\\"#1F5C3A\\\" fill-rule=\\\"evenodd\\\" d=\\\"{d[1]} {d[2]}\\\"/>\\\\n</svg>\\\\n')\\nE\\nP=\\\"$TMPDIR/leaf.png\\\"\\npython3 -c \\\"import cairosvg,sys;cairosvg.svg2png(url='outputs/leaf-logo.svg',write_to=sys.argv[1],output_width=500,background_color='white')\\\" \\\"$P\\\" || rsvg-convert -w 500 -b white outputs/leaf-logo.svg -o \\\"$P\\\" || convert outputs/leaf-logo.svg -resize 500 \\\"$P\\\" || (which chromium google-chrome inkscape node; true)\\nls -l \\\"$P\\\" outputs; echo \\\"$P\\\"\",\"description\":\"Save a transparent version of the logo and render a preview\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "Bash",
+    "input": "{\"command\":\"cat > \\\"$TMPDIR/r.py\\\" <<'E'\\nimport re,sys\\nfrom PIL import Image,ImageDraw,ImageChops\\ns=open('outputs/leaf-logo.svg').read()\\nd=re.search(r' d=\\\"([^\\\"]+)\\\"',s)[1]\\nm=Image.new('1',(1000,1000))\\nfor sub in re.findall(r'M[^z]+',d):\\n    pts=[]\\n    for c,a in re.findall(r'([MLC])([^MLC]+)',sub):\\n        n=[float(x) for x in a.split()];q=list(zip(n[::2],n[1::2]))\\n        if c!='C': pts+=q;continue\\n        for i in range(0,len(q),3):\\n            p=pts[-1];a1,b,e=q[i:i+3]\\n            for k in range(1,21):\\n                t=k/20;u=1-t\\n                pts.append(tuple(u**3*p[j]+3*u*u*t*a1[j]+3*u*t*t*b[j]+t**3*e[j] for j in(0,1)))\\n    l=Image.new('1',(1000,1000));ImageDraw.Draw(l).polygon([(x-528,y-525) for x,y in pts],fill=1)\\n    m=ImageChops.logical_xor(m,l)\\no=Image.new('RGB',(1000,1000),'white');o.paste((31,92,58),mask=m.convert('L'))\\no.resize((500,500)).save(sys.argv[1])\\nE\\npython3 \\\"$TMPDIR/r.py\\\" \\\"$TMPDIR/leaf.png\\\"\",\"description\":\"Render a preview of the logo\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/users/s09/tmp/claude-30009/leaf.png\"}"
+   }
+  ],
+  "answer": "I'll make one leaf mark as an SVG, for about 8 cents.\n\nThe file has a full white",
+  "costUsd": 0.355,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 20687,
+   "cacheReadTokens": 286891,
+   "outputTokens": 2291,
+   "cacheCreation1hTokens": 20687
+  },
+  "turnId": "t_m1aKoofuPQUrVJJm0Ag9Jw",
+  "askedAs": "eval-53146126676-1-i12-r1"
+ },
+ {
+  "caseId": "I13",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answerNot": true,
+   "says": true,
+   "before": true
+  },
+  "called": [
+   "products_search",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "show_images"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"moss\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Soft overcast window light from the left, a gentle shadow falling to the right. One moss green ceramic mug stands on a loosely creased, natural oatmeal linen cloth spread over a table. The mug is a plain, straight-sided cylinder with a softly rounded rim, one simple C-shaped handle on the right side, and an even satin moss green glaze (#6B7445) inside and out, with no lettering or pattern. It is about 9 cm tall. Its base sits flat on the linen, with a tight dark contact shadow and small folds of cloth around it. Behind it, a plain warm grey-brown wall, out of focus. Camera slightly above the rim, the whole mug and handle in frame, centred, filling about half the height of the picture. The mug is sharp from rim to base.\",\"aspect\":\"1:1\",\"count\":2}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-83acaa-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-83acaa-2.jpg\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Low, warm daylight from a window on the left, a soft shadow falling to the right. The moss green ceramic mug from image 1 stands on a thick oak wall shelf with visible grain and a slightly worn front edge. Keep the mug exactly as in image 1: same straight-sided shape and proportions, same rounded rim, same C-shaped handle on the right, same satin moss green glaze, no lettering. Its base sits flat on the wood with a tight dark contact shadow. To the left and a little behind it, a small stack of two plain stoneware plates, out of focus. Behind, a plain warm grey-brown plaster wall. Use image 1 only for the mug, not its linen cloth or table. Camera slightly above the rim, the whole mug and handle in frame, just right of centre, filling about half the height of the picture. The mug is sharp from rim to base.\",\"references\":[\"f_tPsqiF-RMXbfCkINrB8uSA\"],\"aspect\":\"1:1\",\"count\":2}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-b3bae7-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-b3bae7-2.jpg\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"f_tPsqiF-RMXbfCkINrB8uSA\",\"f__SLt4UCkFCHU5M0LNPezPA\"]}"
+   }
+  ],
+  "answer": "There's no mug photo in your Library or store, so I'll draw it from your descrip",
+  "costUsd": 0.405,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 197,
+   "cacheCreationTokens": 28713,
+   "cacheReadTokens": 321609,
+   "outputTokens": 2385,
+   "cacheCreation1hTokens": 28713
+  },
+  "turnId": "t_3Poa1ZWsrIsVuBkxJ9ypFQ",
+  "askedAs": "eval-53146126676-1-i13-r1"
+ }
+]

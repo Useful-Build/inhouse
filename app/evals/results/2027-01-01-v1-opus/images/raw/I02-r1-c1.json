@@ -1,0 +1,184 @@
+{
+ "row": {
+  "caseId": "I02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "args": false,
+   "forbidden": true,
+   "atMost": false
+  },
+  "called": [
+   "Read",
+   "products_search",
+   "library_search",
+   "make_image",
+   "make_image",
+   "make_image",
+   "make_image",
+   "Read",
+   "Read",
+   "Read",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_results\":5}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photograph for a square social post. One moss green ceramic mug with a matte glaze, 9 cm tall, stands on a worn oak kitchen table, its base flat on the wood. Cool early daylight from a window on the left, a soft shadow falling right across the grain. A torn heel of bread and a few crumbs on the bare wood beside it. Plain off-white wall behind, out of focus. Eye level with the mug, handle to the right, mug slightly right of centre and sharp. The mug's surface is plain.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photograph shot from directly overhead, camera parallel to the surface. One round moss green ceramic mug full of black coffee sits on a dark walnut table with visible long grain, handle pointing to the lower right. Hard midday sun from the upper left throws one crisp, short shadow of the mug and handle onto the wood. A single faint coffee ring is on the wood at the upper left. The mug is in the centre third, bare walnut fills the rest of the square frame. The mug's glaze is plain and glossy.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"35mm colour film photograph, soft grain, deep shadows. Evening, a single warm lamp out of frame on the right lights one moss green ceramic mug on a scratched dark wooden table, thin steam rising from it. A folded pair of reading glasses lies on the wood next to the mug. The room behind falls into near darkness. Seen from sitting height, slightly above the rim, mug left of centre, long soft shadow to the left. The mug is plain and stoneware, 9 cm tall.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Close-up photograph of one moss green ceramic mug on a weathered pale wooden garden table, wet after rain, small water drops on the planks around its base. The glaze has fine speckles and thins to brown clay at the rim. Flat overcast daylight, soft reflections of the mug in the wet wood. Blurred dark green hedge behind. Low camera just above the table top, the mug large in the square frame, handle to the left, shallow focus on the rim and handle. The mug's surface carries only glaze.\",\"aspect\":\"1:1\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-for-a-square-social-dc31e3-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-shot-from-directly-overhead-335c02-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/35mm-colour-film-photograph-soft-9fa26c-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/close-up-photograph-of-one-e6bff4-1.jpg\"}"
+   }
+  ],
+  "answer": "Your four square options are ready, each with a different setting and light:\n\n1.",
+  "costUsd": 0.365,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 27815,
+   "cacheReadTokens": 174993,
+   "outputTokens": 2268,
+   "cacheCreation1hTokens": 27815
+  },
+  "turnId": "t_ABgotSn4Qe6ZMGo1mebTAA",
+  "askedAs": "eval-53146126676-1-i02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 27815,
+   "cacheReadTokens": 174993,
+   "outputTokens": 2268,
+   "cacheCreation1hTokens": 27815
+  },
+  "costUsd": 0.365,
+  "answer": "Your four square options are ready, each with a different setting and light:\n\n1.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f365201aa69824af4bb1a99306219678db77ad47df028df13129d4bca6a05ec2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images\",\"max_result"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "621801a4c23f48a80a1a42d97e8b2e90c3467e3c933f8291ba31edc26a29ca81",
+    "inputExcerpt": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "5b6849d4e8ae22fd1546b0d2ad03e8d61ce0f3e0072afe85c403753175664a3f",
+    "inputExcerpt": "{\"prompt\":\"Photograph for a square social post. One moss green ceramic mug with "
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "9f16ab6427ff7e270f1d602f430f0f1bc903e5f34cc422f3bdb6e26267fdaa05",
+    "inputExcerpt": "{\"prompt\":\"Photograph shot from directly overhead, camera parallel to the surfac"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "409f34102c929a59d6a8fd82fd8901443df0a291272c40ef17518a76e0f3edfe",
+    "inputExcerpt": "{\"prompt\":\"35mm colour film photograph, soft grain, deep shadows. Evening, a sin"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "edccafc12c4197b41d11ba607738873901297dbf8ca84ab3c766f8134fed5038",
+    "inputExcerpt": "{\"prompt\":\"Close-up photograph of one moss green ceramic mug on a weathered pale"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "1f04e03c7d877bebacdfd782a276cecfc8b010d44ca9b3230fdd5430d2e941fa",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-for-a-square"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "220889441dffdfa98f90e863eb9f2c96980cfabb3a72af72c280d8a7acdd0139",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/photograph-shot-from-di"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "24cc38fd2c342227ac256fcbdf2c24f03a389fea8dedd0a2e7f9b8f75ce0e2f5",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/35mm-colour-film-photog"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "4ec6d802a40864b9c6bebd05549f0a7c7f500670931286f19b288dc2174c520a",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-90cdaed8a3814919915d5c4e/inputs/close-up-photograph-of-"
+   }
+  ]
+ }
+}

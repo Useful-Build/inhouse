@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M21",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6122,
+   "cacheReadTokens": 22294,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 6122
+  },
+  "turnId": "t_40JFAHbkZRCAdQdUKmMAtw",
+  "askedAs": "seed-subject-leo"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6122,
+   "cacheReadTokens": 22294,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 6122
+  },
+  "costUsd": 0.055,
+  "answer": "Royal Mail",
+  "toolCalls": []
+ }
+}

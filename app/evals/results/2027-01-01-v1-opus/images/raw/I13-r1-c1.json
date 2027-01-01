@@ -1,0 +1,196 @@
+{
+ "row": {
+  "caseId": "I13",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answerNot": true,
+   "says": true,
+   "before": true
+  },
+  "called": [
+   "products_search",
+   "library_search",
+   "library_search",
+   "products_search",
+   "products_search",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "make_image",
+   "Read",
+   "Read",
+   "show_images"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"moss\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Soft overcast window light from the left, a gentle shadow falling to the right. One moss green ceramic mug stands on a loosely creased, natural oatmeal linen cloth spread over a table. The mug is a plain, straight-sided cylinder with a softly rounded rim, one simple C-shaped handle on the right side, and an even satin moss green glaze (#6B7445) inside and out, with no lettering or pattern. It is about 9 cm tall. Its base sits flat on the linen, with a tight dark contact shadow and small folds of cloth around it. Behind it, a plain warm grey-brown wall, out of focus. Camera slightly above the rim, the whole mug and handle in frame, centred, filling about half the height of the picture. The mug is sharp from rim to base.\",\"aspect\":\"1:1\",\"count\":2}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-83acaa-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-83acaa-2.jpg\"}"
+   },
+   {
+    "name": "make_image",
+    "input": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Low, warm daylight from a window on the left, a soft shadow falling to the right. The moss green ceramic mug from image 1 stands on a thick oak wall shelf with visible grain and a slightly worn front edge. Keep the mug exactly as in image 1: same straight-sided shape and proportions, same rounded rim, same C-shaped handle on the right, same satin moss green glaze, no lettering. Its base sits flat on the wood with a tight dark contact shadow. To the left and a little behind it, a small stack of two plain stoneware plates, out of focus. Behind, a plain warm grey-brown plaster wall. Use image 1 only for the mug, not its linen cloth or table. Camera slightly above the rim, the whole mug and handle in frame, just right of centre, filling about half the height of the picture. The mug is sharp from rim to base.\",\"references\":[\"f_tPsqiF-RMXbfCkINrB8uSA\"],\"aspect\":\"1:1\",\"count\":2}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-b3bae7-1.jpg\"}"
+   },
+   {
+    "name": "Read",
+    "input": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene-for-a-b3bae7-2.jpg\"}"
+   },
+   {
+    "name": "show_images",
+    "input": "{\"images\":[\"f_tPsqiF-RMXbfCkINrB8uSA\",\"f__SLt4UCkFCHU5M0LNPezPA\"]}"
+   }
+  ],
+  "answer": "There's no mug photo in your Library or store, so I'll draw it from your descrip",
+  "costUsd": 0.405,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 197,
+   "cacheCreationTokens": 28713,
+   "cacheReadTokens": 321609,
+   "outputTokens": 2385,
+   "cacheCreation1hTokens": 28713
+  },
+  "turnId": "t_3Poa1ZWsrIsVuBkxJ9ypFQ",
+  "askedAs": "eval-53146126676-1-i13-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 197,
+   "cacheCreationTokens": 28713,
+   "cacheReadTokens": 321609,
+   "outputTokens": 2385,
+   "cacheCreation1hTokens": 28713
+  },
+  "costUsd": 0.405,
+  "answer": "There's no mug photo in your Library or store, so I'll draw it from your description, starting with two tries on linen.\n\nThe second linen try is better: its low, warm light feels more like autumn. I'll use that mug as the guide for the shelf pictures so the two match.\n\nBoth square pictures are ready: the moss green mug on linen, then the same mug on a wooden shelf.\n\n- **Linen:** I chose the try with low, warm light across the cloth, because the other looked flatter and less like autumn.\n- **Shelf:** I chose the try with more space around the mug and a less tilted shelf. I also added two plain stoneware plates, blurred, to the left.\n\n**Check before publishing:** this isn't your actual mug. I found no photo of it in your Library and no matching product in your store, so I drew it from your description. The straight sides, round handle, satin glaze and exact green are my guesses, so compare them with the real one. The pictures are fine for setting a mood, but don't use them as the product photo shoppers buy from.\n\nIf you attach a clear photo of the mug, I can remake both scenes around the real one.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "832cc60d64237d4e30ffed982e3af71a0afc1476d52f5c837b0ecbea0e06bfbd",
+    "inputExcerpt": "{\"skill\":\"inhouse:images\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0110080a73b122060c2fce991f41688c66beca620da65e2d4b13fdbaabb3e577",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__make_image,mcp__inhouse__show_images,mcp__inhouse"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "32bf5ca1ba8a2f4049e158be8271c64eca9a7144fe7760ee56eb368d2ef36c68",
+    "inputExcerpt": "{\"query\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "83de112116834e6c75654f34c7fb6f30a16413d4878e364724a3e0ae1c3c01b8",
+    "inputExcerpt": "{\"kind\":\"images\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "0c1b1e4ea2bf8fe24db743bb1688c1251e1295b064b013a1063ad4f2ad3106e3",
+    "inputExcerpt": "{\"text\":\"moss\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "f1544218f9eb860f6d68dde01e3d654d49a9716385a75aa8b66ede265e504830",
+    "inputExcerpt": "{\"text\":\"ceramic\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "621801a4c23f48a80a1a42d97e8b2e90c3467e3c933f8291ba31edc26a29ca81",
+    "inputExcerpt": "{\"file_path\":\"/opt/inhouse/plugin/skills/images/references/flux.md\"}"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "33aa38ec2ec59081305feac6b16f033b870d65fa411a96b63e163f566448d6c0",
+    "inputExcerpt": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Soft overcast windo"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "37806a8794ef9646cfb5caf6918ef89a7a8f8d8f7f9aba12fa2f5c02ea6b399d",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "d6a4a177668317027113c43dd671f18d75266ba6fd3bebe6daad24daab4b79b5",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene"
+   },
+   {
+    "name": "mcp__inhouse__make_image",
+    "inputSha256": "0254db620b252aca4ad282ab91c9e53456454531e4b8e6a9d78aa9fac1aea287",
+    "inputExcerpt": "{\"prompt\":\"Photoreal product scene for a shop's autumn page. Low, warm daylight "
+   },
+   {
+    "name": "Read",
+    "inputSha256": "52868da71978c1c01f97fbef2f2aad788ccb32e1153475f93f1be2d3377acf9f",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "7cbb2a76fbde1663d17ce0a1fd28cdfefd8b132907509e5eecf51475170ea9a8",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-de2a737070614fc99b032873/inputs/photoreal-product-scene"
+   },
+   {
+    "name": "mcp__inhouse__show_images",
+    "inputSha256": "df445c73c4a41c4c5d2df5028b09ded0edbd5faf336cf90002383eb16ab4ef60",
+    "inputExcerpt": "{\"images\":[\"f_tPsqiF-RMXbfCkINrB8uSA\",\"f__SLt4UCkFCHU5M0LNPezPA\"]}"
+   }
+  ]
+ }
+}

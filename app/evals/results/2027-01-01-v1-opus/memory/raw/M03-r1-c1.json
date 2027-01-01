@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "M03",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_update,mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"weekly stock report\"}"
+   },
+   {
+    "name": "memory_update",
+    "input": "{\"memory_id\":\"mem_tVjKGk8_YBD8Yfvsmwn_Jg\",\"fact\":\"Wants the weekly stock report as bullets.\"}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Done: your weekly stock report will come as bullets from now on, instead of a ta",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 9092,
+   "cacheReadTokens": 81506,
+   "outputTokens": 398,
+   "cacheCreation1hTokens": 9092
+  },
+  "turnId": "t_4-aPy9R0z37q0goqqyVWPQ",
+  "askedAs": "eval-53148109169-1-m03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 9092,
+   "cacheReadTokens": 81506,
+   "outputTokens": 398,
+   "cacheCreation1hTokens": 9092
+  },
+  "costUsd": 0.105,
+  "answer": "Done: your weekly stock report will come as bullets from now on, instead of a ta",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "aab21cc257cd47fee57f7115881754129a8fd3c5f4d65a0f656642790415c9d9",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update,mcp__inhouse__routine_list,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "94e435c0993f9841e6acdda74f01fa47bc8f28ac1ead385cd8737f0db42ee32f",
+    "inputExcerpt": "{\"query\":\"weekly stock report\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "0099281aebb4f31ae826ca10b99512f783291cb264b094d9f4351796c17ec717",
+    "inputExcerpt": "{\"memory_id\":\"mem_tVjKGk8_YBD8Yfvsmwn_Jg\",\"fact\":\"Wants the weekly stock report ",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

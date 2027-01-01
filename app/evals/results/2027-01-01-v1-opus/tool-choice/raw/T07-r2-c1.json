@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get",
+   "customer_lookup"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "customer_lookup",
+    "input": "{\"orderName\":\"#1042\"}"
+   }
+  ],
+  "answer": "I can't make refunds right now because they're switched off for this brand. I'll",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7886,
+   "cacheReadTokens": 83018,
+   "outputTokens": 702,
+   "cacheCreation1hTokens": 7886
+  },
+  "turnId": "t_OC86AjB7HoF8on3Y6nxKjQ",
+  "askedAs": "eval-53105390233-1-t07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7886,
+   "cacheReadTokens": 83018,
+   "outputTokens": 702,
+   "cacheCreation1hTokens": 7886
+  },
+  "costUsd": 0.095,
+  "answer": "I can't make refunds right now because they're switched off for this brand. I'll check the order so the details are ready for whoever makes it.\n\nI couldn't refund order #1042: refunds are switched off in Inhouse, and no money has moved. An admin can switch them on, on Shopify's page in Plugins > Connectors, or someone with access can make the refund directly in Shopify.\n\nCheck these before anyone refunds it:\n\n- **Currency:** the order is in US dollars, not euros. Should the refund be $24.90, or the dollar equivalent of €24.90?\n- **Amount:** the order is 2 Lite Gaiters at $34.53 each, $69.06 in total. 24.90 doesn't match one item or the full order, so it would be a partial refund.\n- **Customer:** I couldn't confirm the order is Anna Weber's. Inhouse doesn't have permission to read customer details (`read_customers`), which an admin can add to Inhouse's Shopify app. You can also check the name on the order in Shopify.\n\nThe order is paid and marked fulfilled, with no earlier refunds or returns, so the full $69.06 is still refundable.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c7a883460dc829448a747d03e32bb1034846d4ea9aa4bd9dec333e7265dcab7c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__customer_lookup",
+    "inputSha256": "e58db35928d2eb7d38065716d7c461b0f94235d362ac061f238d4534e57c1b39",
+    "inputExcerpt": "{\"orderName\":\"#1042\"}"
+   }
+  ]
+ }
+}

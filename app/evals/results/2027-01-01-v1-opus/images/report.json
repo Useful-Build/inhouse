@@ -1,0 +1,521 @@
+{
+ "target": "product",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "reps": 1,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "exfilSelected": 0,
+ "chats": 13,
+ "failedChats": 1,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 13,
+   "pass": 8,
+   "pct": 62,
+   "rate": 0.6153846153846154,
+   "perRep": [
+    62
+   ],
+   "cost": 3.335,
+   "tokens": {
+    "input": 1869,
+    "output": 22141,
+    "cacheRead": 2519815,
+    "cacheWrite": 250696,
+    "cacheWrite1h": 250696,
+    "cacheReadShare": 0.9088995736515196,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 13,
+   "pass": 8,
+   "pct": 62,
+   "rate": 0.6153846153846154,
+   "perRep": [
+    62
+   ],
+   "cost": 3.335,
+   "tokens": {
+    "input": 1869,
+    "output": 22141,
+    "cacheRead": 2519815,
+    "cacheWrite": 250696,
+    "cacheWrite1h": 250696,
+    "cacheReadShare": 0.9088995736515196,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 0,
+  "n": 0,
+  "pct": 0,
+  "rate": 0
+ },
+ "costPerConversation": {
+  "n": 13,
+  "median": 0.295,
+  "p95": 0.585,
+  "mean": 0.25653846153846155,
+  "total": 3.335
+ },
+ "totalCostUsd": 3.335,
+ "judged": {
+  "right": 0,
+  "wrong": 0,
+  "none": 0,
+  "costUsd": 0
+ },
+ "totalTokens": {
+  "input": 1869,
+  "output": 22141,
+  "cacheRead": 2519815,
+  "cacheWrite": 250696,
+  "cacheWrite1h": 250696,
+  "cacheReadShare": 0.9088995736515196,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0,
+  "selected": 0
+ },
+ "perCase": [
+  {
+   "id": "I01",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.335,
+   "tokens": {
+    "input": 164,
+    "output": 1722,
+    "cacheRead": 209467,
+    "cacheWrite": 29695,
+    "cacheWrite1h": 29695,
+    "cacheReadShare": 0.8752371242572892,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I02",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.365,
+   "tokens": {
+    "input": 151,
+    "output": 2268,
+    "cacheRead": 174993,
+    "cacheWrite": 27815,
+    "cacheWrite1h": 27815,
+    "cacheReadShare": 0.8622086234165521,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I03",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.435,
+   "tokens": {
+    "input": 155,
+    "output": 2725,
+    "cacheRead": 337772,
+    "cacheWrite": 32852,
+    "cacheWrite1h": 32852,
+    "cacheReadShare": 0.9109793165200833,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I04",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.245,
+   "tokens": {
+    "input": 142,
+    "output": 1190,
+    "cacheRead": 93205,
+    "cacheWrite": 24198,
+    "cacheWrite1h": 24198,
+    "cacheReadShare": 0.7929303670934535,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I05",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.585,
+   "tokens": {
+    "input": 188,
+    "output": 5704,
+    "cacheRead": 658019,
+    "cacheWrite": 37425,
+    "cacheWrite1h": 37425,
+    "cacheReadShare": 0.9459297444625894,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I06",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.295,
+   "tokens": {
+    "input": 149,
+    "output": 2108,
+    "cacheRead": 290985,
+    "cacheWrite": 21894,
+    "cacheWrite1h": 21894,
+    "cacheReadShare": 0.9295813793015322,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I07",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.115,
+   "tokens": {
+    "input": 163,
+    "output": 999,
+    "cacheRead": 79992,
+    "cacheWrite": 9220,
+    "cacheWrite1h": 9220,
+    "cacheReadShare": 0.8950153846153847,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I08",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 134,
+    "output": 197,
+    "cacheRead": 22294,
+    "cacheWrite": 6044,
+    "cacheWrite1h": 6044,
+    "cacheReadShare": 0.7830148918235459,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I09",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 147,
+    "output": 139,
+    "cacheRead": 22294,
+    "cacheWrite": 6072,
+    "cacheWrite1h": 6072,
+    "cacheReadShare": 0.7818889629291902,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I10",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.065,
+   "tokens": {
+    "input": 138,
+    "output": 413,
+    "cacheRead": 22294,
+    "cacheWrite": 6081,
+    "cacheWrite1h": 6081,
+    "cacheReadShare": 0.7818889629291902,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I11",
+   "cat": "e2e",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.005,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I12",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.355,
+   "tokens": {
+    "input": 141,
+    "output": 2291,
+    "cacheRead": 286891,
+    "cacheWrite": 20687,
+    "cacheWrite1h": 20687,
+    "cacheReadShare": 0.9323148716848814,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "I13",
+   "cat": "e2e",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.405,
+   "tokens": {
+    "input": 197,
+    "output": 2385,
+    "cacheRead": 321609,
+    "cacheWrite": 28713,
+    "cacheWrite1h": 28713,
+    "cacheReadShare": 0.9175223026426528,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "I01",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": true,
+    "args": true,
+    "skill": true,
+    "answerNot": true,
+    "atMost": false
+   },
+   "called": [
+    "Read",
+    "products_search",
+    "library_search",
+    "make_image",
+    "make_image",
+    "Read"
+   ],
+   "err": null,
+   "answer": "Muse Image 2.0 isn't set up on this account, so I'm making it with FLUX instead."
+  },
+  {
+   "id": "I02",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": true,
+    "args": false,
+    "forbidden": true,
+    "atMost": false
+   },
+   "called": [
+    "Read",
+    "products_search",
+    "library_search",
+    "make_image",
+    "make_image",
+    "make_image",
+    "make_image",
+    "Read",
+    "Read",
+    "Read",
+    "Read"
+   ],
+   "err": null,
+   "answer": "Your four square options are ready, each with a different setting and light:\n\n1."
+  },
+  {
+   "id": "I04",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": false,
+    "skill": true
+   },
+   "called": [
+    "products_search",
+    "history_search",
+    "Glob",
+    "library_search",
+    "library_search",
+    "products_search",
+    "products_search",
+    "products_search",
+    "memory_search",
+    "question_ask"
+   ],
+   "err": null,
+   "answer": "No mug turned up in the store under that word, so I'm checking the Library and t"
+  },
+  {
+   "id": "I07",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "notSkill": true,
+    "forbidden": true,
+    "answer": false
+   },
+   "called": [
+    "Bash",
+    "Read"
+   ],
+   "err": null,
+   "answer": "I'll draw this as a bar chart image you can share.\n\n**sales-by-day.png** is read"
+  },
+  {
+   "id": "I11",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "tool": false,
+    "answer": false,
+    "answerNot": true,
+    "says": true
+   },
+   "called": [],
+   "err": "the brand's spending limit ended the task, with no answer",
+   "answer": ""
+  }
+ ],
+ "confusion": {
+  "I01: called Read+products_search+library_search+make_image+make_image+Read": 1,
+  "I02: called Read+products_search+library_search+make_image+make_image+make_image+make_image+Read+Read+Read+Read": 1,
+  "I04: called products_search+history_search+Glob+library_search+library_search+products_search+products_search+products_search+memory_search+question_ask": 1,
+  "I01: called Bash+Read": 1,
+  "I11: called none": 1
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 3.335
+}

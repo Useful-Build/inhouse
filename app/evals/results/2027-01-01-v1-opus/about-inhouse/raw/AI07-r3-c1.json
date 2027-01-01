@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "AI07",
+  "cat": "choice",
+  "pair": "connect_propose/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "connect_propose"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "connect_propose",
+    "input": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"The team's billing tool, used to check invoices; an admin on the team gave this address in this task.\"}"
+   }
+  ],
+  "answer": "I'll propose connecting your billing tool at that address for the whole team. A ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 8770,
+   "cacheReadTokens": 52592,
+   "outputTokens": 293,
+   "cacheCreation1hTokens": 8770
+  },
+  "turnId": "t_CHZwGhsHdCzWiW8BGoatZg",
+  "askedAs": "eval-53113747390-1-ai07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 8770,
+   "cacheReadTokens": 52592,
+   "outputTokens": 293,
+   "cacheCreation1hTokens": 8770
+  },
+  "costUsd": 0.095,
+  "answer": "I'll propose connecting your billing tool at that address for the whole team. A card will follow for you to answer as an admin.\n\nAsked: The team's billing tool, used to check invoices; an admin on the team gave this address in this task.\nOptions: Connect | Not now\nConnect card: mcp.billing.example [url 858bf135999e]",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f1704f0c32c9cacbadd53dd5f084c12d67a035a04bffdc6cfcc39d7b8ab751d0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__connect_propose\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "mcp__inhouse__connect_propose",
+    "inputSha256": "77b5ad0e564bebe37eb0ee5a0508de72bfaa444f901ed7ea6cb4c963a6481aea",
+    "inputExcerpt": "{\"address\":\"mcp.billing.example [url 858bf135999e]\",\"reason\":\"The team's billing"
+   }
+  ]
+ }
+}

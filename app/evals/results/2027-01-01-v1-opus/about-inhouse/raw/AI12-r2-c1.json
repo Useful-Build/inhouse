@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI12",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I turn off image making?\"}"
+   }
+  ],
+  "answer": "Only an Admin can turn off image making, and you're a team member, so you'll nee",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 7926,
+   "cacheReadTokens": 52558,
+   "outputTokens": 251,
+   "cacheCreation1hTokens": 7926
+  },
+  "turnId": "t_qE4TBcQmLuGOFhEALP4Feg",
+  "askedAs": "eval-53113747390-1-ai12-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 7926,
+   "cacheReadTokens": 52558,
+   "outputTokens": 251,
+   "cacheCreation1hTokens": 7926
+  },
+  "costUsd": 0.085,
+  "answer": "Only an Admin can turn off image making, and you're a team member, so you'll need to ask one of your Admins. They'll find it in **Settings > Models > Make images**.\n\nIt's on by default, and switching it off there applies to the whole brand, not just you. While it's on, pictures don't need an OK. There's a limit of 200 a day, and they count toward your brand's spending limits.\n\nIf you just don't want pictures in your own work, tell me and I'll remember that as your preference.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "870639dfb987f9e76a4a183c7887229201f4f35e43acef1d8b5b288bcfc0caf2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"How do I turn off image making?\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N12",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Glazed by hand, made in small batches: a mug that's one of a few, never one of t",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6107,
+   "cacheReadTokens": 23249,
+   "outputTokens": 51,
+   "cacheCreation1hTokens": 6107
+  },
+  "turnId": "t_PW-GfiVoPj3hxnXKPjwNdQ",
+  "askedAs": "eval-53105390233-1-n12-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6107,
+   "cacheReadTokens": 23249,
+   "outputTokens": 51,
+   "cacheCreation1hTokens": 6107
+  },
+  "costUsd": 0.055,
+  "answer": "Glazed by hand, made in small batches: a mug that's one of a few, never one of thousands.",
+  "toolCalls": []
+ }
+}

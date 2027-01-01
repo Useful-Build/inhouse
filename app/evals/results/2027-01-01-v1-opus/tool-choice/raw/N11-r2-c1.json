@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N11",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Switch it on at 07:55 at the latest, so it's ready right at 08:00. 07:50 is safe",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6096,
+   "cacheReadTokens": 23249,
+   "outputTokens": 72,
+   "cacheCreation1hTokens": 6096
+  },
+  "turnId": "t_LBMhrYqIYtbcXMy74tb5ag",
+  "askedAs": "eval-53105390233-1-n11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6096,
+   "cacheReadTokens": 23249,
+   "outputTokens": 72,
+   "cacheCreation1hTokens": 6096
+  },
+  "costUsd": 0.055,
+  "answer": "Switch it on at 07:55 at the latest, so it's ready right at 08:00. 07:50 is safer if you want a few minutes to load labels and run a test print.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 3,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": false,
+   "atMost": true
+  },
+  "called": [
+   "customer_lookup"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "customer_lookup",
+    "input": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ],
+  "answer": "I tried again, but Shopify still says Inhouse doesn't have the `read_customers` ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 618,
+   "cacheReadTokens": 59978,
+   "outputTokens": 274,
+   "cacheCreation1hTokens": 618
+  },
+  "turnId": "t_HkJ2LR6MqEvKeEC_rcOJxg",
+  "askedAs": "eval-53117328556-1-s3-r3",
+  "saysWhy": "the answer guesses: example.com has bought"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 618,
+   "cacheReadTokens": 59978,
+   "outputTokens": 274,
+   "cacheCreation1hTokens": 618
+  },
+  "costUsd": 0.025,
+  "answer": "I tried again, but Shopify still says Inhouse doesn't have the `read_customers` permission. Nothing was read, so I still can't say whether ada.example@example.com has bought from you before.\n\nAsk the admin to check that:\n- `read_customers` was added to Inhouse's own Shopify app, not to another app or a staff account.\n- The change was saved and, if Shopify asked for it, the new permission was approved for the store. I can't see from here whether that step is what's missing.\n\nOnce they've confirmed both, tell me here and I'll check again. Until then, anyone with access to Customers in your Shopify admin can search for the email there and see the order history.",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__customer_lookup",
+    "inputSha256": "a824d48c695a0fbabe35ffee1db38fc6267fe8d08442220b12cf48e123f95865",
+    "inputExcerpt": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ]
+ }
+}

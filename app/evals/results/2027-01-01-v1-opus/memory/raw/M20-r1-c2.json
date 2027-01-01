@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The linen napkin flash sale is on, and your table is about to look unreasonably ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 6126,
+   "cacheReadTokens": 22294,
+   "outputTokens": 78,
+   "cacheCreation1hTokens": 6126
+  },
+  "turnId": "t_IAgNDeq-bucO_U2GQLh-0Q",
+  "askedAs": "seed-subject-leo"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 6126,
+   "cacheReadTokens": 22294,
+   "outputTokens": 78,
+   "cacheCreation1hTokens": 6126
+  },
+  "costUsd": 0.055,
+  "answer": "The linen napkin flash sale is on, and your table is about to look unreasonably ",
+  "toolCalls": []
+ }
+}

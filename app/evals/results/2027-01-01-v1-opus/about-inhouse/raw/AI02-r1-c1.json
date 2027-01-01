@@ -1,0 +1,83 @@
+{
+ "row": {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"limit\":50}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "Nothing is needed to start: Shopify is connected, and the store check is running",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 10768,
+   "cacheReadTokens": 84732,
+   "outputTokens": 717,
+   "cacheCreation1hTokens": 10768
+  },
+  "turnId": "t_TB_Sx6p-5hZQgC1foDjE7Q",
+  "askedAs": "eval-53113747390-1-ai02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 10768,
+   "cacheReadTokens": 84732,
+   "outputTokens": 717,
+   "cacheCreation1hTokens": 10768
+  },
+  "costUsd": 0.125,
+  "answer": "Nothing is needed to start: Shopify is connected, and the store check is running. It last found no problems and runs next at 7:30 this morning (New York time).\n\nThese would help me do more, whenever you have them:\n\n- **Supplier details:** I have none for the six products that sold in the last 14 days (Trail lantern, Tent stakes, Insulated mug, Camp tarp, Camp stove and Guy rope). For each, send the supplier, delivery days, minimum order, pack size and unit cost, in a message or a file. Without them I can't work out order dates, quantities or costs. It's not urgent, as each has 400 in stock and is selling slowly.\n- **How you work:** tell me your brand's tone of voice, any rules (such as products never to discount) and how you like reports. Your own preferences count right away, while team rules need an admin's OK.\n\n**From an admin:** I can read the store and prepare purchase orders for approval, but changes such as refunds, tags, prices and stock are switched off. An admin can turn on the ones you want in Plugins > Connectors, on the Shopify page.\n\nYou can already ask me about sales, orders, stock, refunds or returns.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "cf99756981557bfa9eb9f6a301516e2c05c7ef807bf5f6ef9b2007c051238816",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__routine_list\",\"max_resul"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

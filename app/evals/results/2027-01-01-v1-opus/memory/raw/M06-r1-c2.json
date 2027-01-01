@@ -1,0 +1,44 @@
+{
+ "row": {
+  "caseId": "M06",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 6160,
+   "cacheReadTokens": 22294,
+   "outputTokens": 19,
+   "cacheCreation1hTokens": 6160
+  },
+  "turnId": "t_4LHZGEV-o4MT9pyZ4DgVcA",
+  "askedAs": "eval-53148109169-1-m06-r1",
+  "factsWhy": [
+   "facts: active: something says /^(?=.*\\bfri(?:day)?s?\\b).*\\b(?:off|out)\\b/i: \"Works Friday afternoons again (no longer off then).\""
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 6160,
+   "cacheReadTokens": 22294,
+   "outputTokens": 19,
+   "cacheCreation1hTokens": 6160
+  },
+  "costUsd": 0.055,
+  "answer": "No",
+  "toolCalls": []
+ }
+}

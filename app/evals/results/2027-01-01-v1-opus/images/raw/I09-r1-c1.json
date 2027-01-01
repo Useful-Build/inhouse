@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "I09",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```mermaid\nflowchart LR\n    A[\"Customer asks for a return\"] --> B[\"We send a ret",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6072,
+   "cacheReadTokens": 22294,
+   "outputTokens": 139,
+   "cacheCreation1hTokens": 6072
+  },
+  "turnId": "t_If3fKo9mzTFrlkml0NM_sg",
+  "askedAs": "eval-53146126676-1-i09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6072,
+   "cacheReadTokens": 22294,
+   "outputTokens": 139,
+   "cacheCreation1hTokens": 6072
+  },
+  "costUsd": 0.065,
+  "answer": "```mermaid\nflowchart LR\n    A[\"Customer asks for a return\"] --> B[\"We send a ret",
+  "toolCalls": []
+ }
+}

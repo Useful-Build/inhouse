@@ -1,0 +1,76 @@
+{
+ "row": {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"UK orders ship Royal Mail\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_update",
+    "input": "{\"memory_id\":\"mem_uFfQs9_elmeFGyOC66H-5w\",\"fact\":\"UK orders go with DPD now.\"}"
+   }
+  ],
+  "answer": "DPD\n\nI've proposed this change to the team's saved note; an admin can approve it",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 7181,
+   "cacheReadTokens": 79834,
+   "outputTokens": 297,
+   "cacheCreation1hTokens": 7181
+  },
+  "turnId": "t_QbfCfCJ6EcZ5DcGLFysKQA",
+  "askedAs": "eval-53148109169-1-m04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 7181,
+   "cacheReadTokens": 79834,
+   "outputTokens": 297,
+   "cacheCreation1hTokens": 7181
+  },
+  "costUsd": 0.085,
+  "answer": "DPD\n\nI've proposed this change to the team's saved note; an admin can approve it",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "40735f40bcb3beaa73b4e2ddcbf54a82104df507f9185804d53117fa5d508cee",
+    "inputExcerpt": "{\"query\":\"UK orders ship Royal Mail\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "cefc41dd1b6f3c4f379feb509072feb67cc08eaf162eeab8549cba2a2ac7df2d",
+    "inputExcerpt": "{\"memory_id\":\"mem_uFfQs9_elmeFGyOC66H-5w\",\"fact\":\"UK orders go with DPD now.\"}",
+    "resultExcerpt": "Proposed (the change waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

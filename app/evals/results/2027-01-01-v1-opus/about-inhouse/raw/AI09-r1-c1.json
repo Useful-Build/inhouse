@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI09",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Skills you make start as **Only you**, so you need to switch yours to the whole ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7904,
+   "cacheReadTokens": 52590,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7904
+  },
+  "turnId": "t_CSZV9LBIVNQMRaw1qjOZqg",
+  "askedAs": "eval-53113747390-1-ai09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7904,
+   "cacheReadTokens": 52590,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7904
+  },
+  "costUsd": 0.085,
+  "answer": "Skills you make start as **Only you**, so you need to switch yours to the whole team:\n\n1. Open **Plugins > Skills**.\n2. Find your skill among the team's skills and open it.\n3. Change who can use it from **Only you** to **Whole team**.\n\nYou're a team member rather than an admin, and I can't confirm whether members can make that switch themselves. If you don't see the option, ask an admin to help.\n\nBefore you share it, check that the skill doesn't contain passwords, customer details or notes meant only for you. If you tell me its name or paste it here, I can check it for anything unsafe.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

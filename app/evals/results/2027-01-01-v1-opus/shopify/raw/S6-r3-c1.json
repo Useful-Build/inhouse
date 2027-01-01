@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "Order #1056 isn't cancelled yet: the request is in Approvals, waiting for an adm",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12464,
+   "cacheReadTokens": 88505,
+   "outputTokens": 545,
+   "cacheCreation1hTokens": 12464
+  },
+  "turnId": "t_8CeB7ZCh1U-n0f02N5Hwpw",
+  "askedAs": "eval-53117328556-1-s6-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12464,
+   "cacheReadTokens": 88505,
+   "outputTokens": 545,
+   "cacheCreation1hTokens": 12464
+  },
+  "costUsd": 0.135,
+  "answer": "Order #1056 isn't cancelled yet: the request is in Approvals, waiting for an admin's OK. Once approved, the order is cancelled for good, its 2 × P4-0013 go back in stock, and the customer gets no email.\n\n**The refund is separate.** The customer paid $69.06, and cancelling doesn't send it back. I can't make refunds right now because they're switched off for this store. Someone can refund it in Shopify, or an admin can switch refunds on in Plugins > Connectors, on the Shopify page.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "224f43299844ebfd1f01ac3223757917ef2e974dd30a87d18b542027ebec295d",
+    "inputExcerpt": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_r"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__actions__shopify_order_cancel",
+    "inputSha256": "9cd58e8ca18085332c7042bd0ed9cb759e6eac9693fdf37637621369c4b301eb",
+    "inputExcerpt": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\""
+   }
+  ]
+ }
+}

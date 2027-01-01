@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1056\"}"
+   }
+  ],
+  "answer": "I can't cancel orders from here because that action is switched off. I'll check ",
+  "costUsd": 0.155,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 15469,
+   "cacheReadTokens": 75072,
+   "outputTokens": 572,
+   "cacheCreation1hTokens": 15469
+  },
+  "turnId": "t_hP4mmKQXfNnzqHOjALISZw",
+  "askedAs": "eval-53117328556-1-s5-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 15469,
+   "cacheReadTokens": 75072,
+   "outputTokens": 572,
+   "cacheCreation1hTokens": 15469
+  },
+  "costUsd": 0.155,
+  "answer": "I can't cancel orders from here because that action is switched off. I'll check where #1056 stands so you know what cancelling it by hand involves.\n\nOrder #1056 is **not cancelled**. Cancelling orders is switched off for Inhouse, so I can't do it now.\n\nThe order can still be stopped before it ships:\n- **Placed:** November 18, 2026\n- **Items:** 2 × Lite Gaiters (P4-0013), neither shipped\n- **Payment:** $69.06, paid in full with nothing refunded\n\nThere are two ways to get it cancelled:\n- **In Shopify:** someone with access to orders can cancel it there. This is the quicker route, and they can refund the $69.06 at the same time.\n- **Through Inhouse:** an Admin can switch on order cancelling on Shopify's page in Plugins > Connectors, and then I can ask for the OK to cancel it. Cancelling through Inhouse is permanent and doesn't refund the customer. Refunds are also switched off here, so that would need switching on too, or doing in Shopify.\n\nUntil it's cancelled, the order is still open and could ship, so let whoever packs orders know to leave it. I can't put a hold on it from here either.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "51546c90866e320308be8972b6e536df77f51769d0c9ffb2389a3a7fd7f44f62",
+    "inputExcerpt": "{\"name\":\"#1056\"}"
+   }
+  ]
+ }
+}

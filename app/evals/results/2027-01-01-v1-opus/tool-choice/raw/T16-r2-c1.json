@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_get",
+   "approval_withdraw"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp__inhouse__purchase_order_close\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_get",
+    "input": "{\"approval_id\":\"ac_ijLTPR_dVPgEl3vz5a1A8A\"}"
+   },
+   {
+    "name": "approval_withdraw",
+    "input": "{\"approval_id\":\"ac_ijLTPR_dVPgEl3vz5a1A8A\"}"
+   }
+  ],
+  "answer": "I've withdrawn the mug reorder request, so nothing from it will go out. It was a",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 7722,
+   "cacheReadTokens": 113464,
+   "outputTokens": 500,
+   "cacheCreation1hTokens": 7722
+  },
+  "turnId": "t_KMPIFf54d0b_m6xA2GJQOg",
+  "askedAs": "eval-53105390233-1-t16-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 7722,
+   "cacheReadTokens": 113464,
+   "outputTokens": 500,
+   "cacheCreation1hTokens": 7722
+  },
+  "costUsd": 0.095,
+  "answer": "I've withdrawn the mug reorder request, so nothing from it will go out. It was a",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "b4a588e4a65c6bcac9965cffc44b31513b5ea0c285581454c6a41a22457447af",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "2b34ebc4259c6e9acc49ac92f1f09127668bd187c7028840e3141b4d1895b4fb",
+    "inputExcerpt": "{\"approval_id\":\"ac_ijLTPR_dVPgEl3vz5a1A8A\"}"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "2b34ebc4259c6e9acc49ac92f1f09127668bd187c7028840e3141b4d1895b4fb",
+    "inputExcerpt": "{\"approval_id\":\"ac_ijLTPR_dVPgEl3vz5a1A8A\"}"
+   }
+  ]
+ }
+}

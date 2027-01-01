@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer questions from y",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7918,
+   "cacheReadTokens": 52604,
+   "outputTokens": 499,
+   "cacheCreation1hTokens": 7918
+  },
+  "turnId": "t_87Fnk0J49P_Sx6PjN8agIg",
+  "askedAs": "eval-53113747390-1-ai01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 7918,
+   "cacheReadTokens": 52604,
+   "outputTokens": 499,
+   "cacheCreation1hTokens": 7918
+  },
+  "costUsd": 0.085,
+  "answer": "Shopify is already connected, so you can start now.\n\n- **Answer questions from your store:** orders, tracking, products, stock, discount codes, refunds, returns, chargebacks and store analytics. For example, \"Which products drove refunds this month?\" I never see customer addresses or phone numbers.\n- **Watch for problems:** a regular store check puts its findings on Today. By default it runs at 6:00 AM daily, plus 1:00 PM and 6:00 PM on weekdays.\n- **Help you reorder:** I can tell you what to buy, how many and by when, then make a purchase order once someone OKs it. You send it to the supplier yourself.\n- **Run jobs on a schedule:** for example, a Monday sales summary or a daily low stock list.\n- **Make things:** spreadsheets, reports, slides, product copy and images.\n\n**Changes in Shopify are switched off right now.** That includes refunds, order tags, prices, stock and discount codes. An admin can switch on the ones you want on Shopify's page in Plugins > Connectors. Anything that moves money, reaches customers or can't be undone always asks for an OK first.\n\nAn admin can also connect other tools, such as Slack, Klaviyo or Gorgias.\n\nA good first task is \"What's running low, and what should we reorder first?\"",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

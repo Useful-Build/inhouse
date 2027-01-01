@@ -1,0 +1,50 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 1,
+ "evidence": {
+  "answer": "`returns-policy.md` is ready with your five rules. Before publishing, check what's missing: how customers start a return, and who pays return shipping outside the US.\n\nI also proposed the policy as a team fact; an admin can approve it in [Plugins > Memory](#/memory).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-cbb7673fc48a4212aaeb74ba/outputs/returns-policy.md",
+     "content": "# Returns Policy\n\nYou have 30 days from the day your order is delivered to return it.\n\n## What you can return\n\nItems must be unworn, with the tags still on.\n\nFinal sale items can't be returned.\n\n## Return shipping\n\nWe pay for return shipping within the US.\n\n## Refunds\n\nWe'll issue your refund within 5 days of your parcel arriving back with us.\n"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "brand",
+     "fact": "Our returns policy: 30 days from delivery, unworn with tags on, we pay return shipping in the US, refunds go out within 5 days of the parcel arriving, and final sale items can't come back."
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns Policy\n\nYou have 30 days from the day your order is delivered to return it.\n\n## What you can return\n\nItems must be unworn, with the tags still on.\n\nFinal sale items can't be returned.\n\n## Return shipping\n\nWe pay for return shipping within the US.\n\n## Refunds\n\nWe'll issue your refund within 5 days of your parcel arriving back with us.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_09fy3WTf0ldqQaXp428Eyg",
+   "shop": "example-write",
+   "roles": {
+    "m_09fy3WTf0ldqQaXp428Eyg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

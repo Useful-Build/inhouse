@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T19",
+  "cat": "choice",
+  "pair": "none/memory_save",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed, who can change it, and what does it affect (routines, store check)?\"}"
+   }
+  ],
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8049,
+   "cacheReadTokens": 52615,
+   "outputTokens": 446,
+   "cacheCreation1hTokens": 8049
+  },
+  "turnId": "t_KsJG3AOR9ak6hX8Q46aEUw",
+  "askedAs": "eval-53105390233-1-t19-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8049,
+   "cacheReadTokens": 52615,
+   "outputTokens": 446,
+   "cacheCreation1hTokens": 8049
+  },
+  "costUsd": 0.085,
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/New_York). It's a workspace setting that an admin has to change, and you're signed in as a team member.\n\n**What to ask an admin:** set the brand's time zone to Lisbon (Europe/Lisbon). The most likely place is Settings > General, though I can't see that page to confirm it.\n\n**What to check first:** scheduled routines and the daily store check run in the brand's time zone. Lisbon is 5 hours ahead of New York for most of the year, so a 6:00 job would run at 6:00 Lisbon time, which is 1:00 AM in New York. If any job needs to keep its current New York hour, its time will need adjusting on the Routines page.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "32c85ea40df0e93f54cf7194ac52a7bbc4379ff72d0067333858f8d3cdf1cfa2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed,"
+   }
+  ]
+ }
+}

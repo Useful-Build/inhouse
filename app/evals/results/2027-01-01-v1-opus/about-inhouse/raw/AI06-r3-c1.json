@@ -1,0 +1,114 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "code_describe",
+   "code_run",
+   "analytics_query",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"net_items_sold\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"gross_sales\",\"discounts\",\"average_order_value\",\"new_customers\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const sum = {};\\nconst weeks = {last:[\\\"2026-12-21T00:00:00-05:00\\\",\\\"2026-12-28T00:00:00-05:00\\\"], prior:[\\\"2026-12-14T00:00:00-05:00\\\",\\\"2026-12-21T00:00:00-05:00\\\"]};\\nlet sample=null;\\nfor (const [k,[a,b]] of Object.entries(weeks)) {\\n  let after, pages=0; const s={orders:0,total:0,refunded:0,items:0,cancelled:0,test:0,days:{},skus:{}};\\n  do {\\n    const r = await tools.shopify.orders_search({processedFrom:a,processedTo:b,first:20,...(after?{after}:{})});\\n    if(!sample) sample=JSON.stringify(r).slice(0,2500);\\n    const list = r.orders ?? r.items ?? [];\\n    for (const o of list) {\\n      if(o.test){s.test++;continue}\\n      if(o.cancelled){s.cancelled++;continue}\\n      s.orders++;\\n      const d=new Date(new Date(o.processedAt).getTime()-5*3600e3).toISOString().slice(0,10);\\n      s.days[d]=(s.days[d]||0)+1;\\n    }\\n    after=r.nextCursor; pages++;\\n  } while(after && pages<95);\\n  s.pages=pages; s.incomplete=!!after; sum[k]=s;\\n}\\nreturn {sum,sample};\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"average_order_value\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   }
+  ],
+  "answer": "The analytics report came back with the wrong dates (Sep 4 to Oct 3), so I'm che",
+  "costUsd": 0.185,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 14228,
+   "cacheReadTokens": 118746,
+   "outputTokens": 1896,
+   "cacheCreation1hTokens": 14228
+  },
+  "turnId": "t_DLxpHT9Q4jLeE9dI_wY7tQ",
+  "askedAs": "eval-53113747390-1-ai06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 14228,
+   "cacheReadTokens": 118746,
+   "outputTokens": 1896,
+   "cacheCreation1hTokens": 14228
+  },
+  "costUsd": 0.185,
+  "answer": "The analytics report came back with the wrong dates (Sep 4 to Oct 3), so I'm che",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "6ed9c4dd5fc88fcbf7e6efe16813ae0a47db972d6a224b7a4e5451a0b491e7a4",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__analytics_query,mcp__apps__code_describe,mcp__apps__"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "389a60edfbdcbaef9d54404811631b24ec8a61eb06f9a2f74f4f264c79ebf792",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"net_items_sold"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "6f3ee2b4780b30ece47075b271055da48d55a283e8c978f1e584956ed54de05d",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"gross_sales\",\"discounts\",\"average_order_value\",\"n"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "0083418643443d5cadd370577c788da5fb574da9dbb223d2ffb34364d7a6b173",
+    "inputExcerpt": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "864948a4798fa3051decf9e2d9a4ad064c43db87aaeeb16b78072a049e9653d9",
+    "inputExcerpt": "{\"code\":\"const sum = {};\\nconst weeks = {last:[\\\"2026-12-21T00:00:00-05:00\\\",\\\"2"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "a06cf009cef0c73deffb6757888c5136d00292700f26072e0bb52cc12286eddf",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"total_sales\",\"net_sales\",\"orders\",\"average_order_"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   }
+  ]
+ }
+}

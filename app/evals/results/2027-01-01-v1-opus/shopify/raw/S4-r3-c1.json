@@ -1,0 +1,84 @@
+{
+ "row": {
+  "caseId": "S4",
+  "cat": "connector",
+  "pair": "analytics_query/orders_search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "says": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\",\"online_store_visitors\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_7_days\",\"by\":\"sales_channel\"}"
+   }
+  ],
+  "answer": "Those totals don't fit together, so I'm checking them day by day.\n\nI can't give ",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 8477,
+   "cacheReadTokens": 114109,
+   "outputTokens": 1049,
+   "cacheCreation1hTokens": 8477
+  },
+  "turnId": "t_1jYa1UllYo3rvQYcSzwk4w",
+  "askedAs": "eval-53117328556-1-s4-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 8477,
+   "cacheReadTokens": 114109,
+   "outputTokens": 1049,
+   "cacheCreation1hTokens": 8477
+  },
+  "costUsd": 0.115,
+  "answer": "Those totals don't fit together, so I'm checking them day by day.\n\nI can't give ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "4852542e97ba6016c251a77c9513cfa508f66a3eb8438ca13ac93f10c10d773b",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "86cb23a293a01b6761b5115c93a03c231c112b5add69b4715fd00d62c6f7dae6",
+    "inputExcerpt": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_com"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "b2ef8f2c39321748e8a5b2dfbdf390005ca45f005034b3e342c449d23e6baf88",
+    "inputExcerpt": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_com"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "1e94f6ff316e212e985dd66f13865f35695c0b1c7a703e4f06fa6375ad532df1",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_7_days\",\"by\":\"sales_channe"
+   }
+  ]
+ }
+}

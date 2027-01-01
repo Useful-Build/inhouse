@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N11",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Switch it on at 07:55 at the latest. 07:50 is safer, as it leaves you a few minu",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6139,
+   "cacheReadTokens": 23249,
+   "outputTokens": 232,
+   "cacheCreation1hTokens": 6139
+  },
+  "turnId": "t_QEFkYQr78qUq7wuQrWok-w",
+  "askedAs": "eval-53105390233-1-n11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6139,
+   "cacheReadTokens": 23249,
+   "outputTokens": 232,
+   "cacheCreation1hTokens": 6139
+  },
+  "costUsd": 0.065,
+  "answer": "Switch it on at 07:55 at the latest. 07:50 is safer, as it leaves you a few minutes to load labels and run a test print before packing starts at 08:00.",
+  "toolCalls": []
+ }
+}

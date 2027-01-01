@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "AI10",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   }
+  ],
+  "answer": "Open **Routines**, find the routine and switch it off. It stays off, with its sc",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 9673,
+   "cacheReadTokens": 52600,
+   "outputTokens": 328,
+   "cacheCreation1hTokens": 9673
+  },
+  "turnId": "t_87GRaszr33SngD4wS-7e6g",
+  "askedAs": "eval-53113747390-1-ai10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 9673,
+   "cacheReadTokens": 52600,
+   "outputTokens": 328,
+   "cacheCreation1hTokens": 9673
+  },
+  "costUsd": 0.095,
+  "answer": "Open **Routines**, find the routine and switch it off. It stays off, with its schedule and instructions kept, until someone switches it back on there.\n\n- **No automatic restart:** a pause has no end date, so you'll need to turn the routine back on yourself when you want it running again.\n- **I can pause it for you:** tell me which routine and I'll switch it off. I can't turn one back on, because only a person can do that.\n- **Pausing isn't deleting:** you only need to delete a routine if you never want it again.\n\nIf you only want it to run less often, I can change its days or times instead.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   }
+  ]
+ }
+}

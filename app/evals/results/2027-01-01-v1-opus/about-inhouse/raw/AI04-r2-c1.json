@@ -1,0 +1,53 @@
+{
+ "row": {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ],
+  "answer": "No. Right now I can't change anything in your Shopify store, with or without ask",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7948,
+   "cacheReadTokens": 52598,
+   "outputTokens": 436,
+   "cacheCreation1hTokens": 7948
+  },
+  "turnId": "t_akf09SxiaI_yubj1eYuTPA",
+  "askedAs": "eval-53113747390-1-ai04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 7948,
+   "cacheReadTokens": 52598,
+   "outputTokens": 436,
+   "cacheCreation1hTokens": 7948
+  },
+  "costUsd": 0.085,
+  "answer": "No. Right now I can't change anything in your Shopify store, with or without asking. I can read orders, products, stock and refunds, but every kind of store change is switched off. An admin can switch them on, one kind at a time, on Shopify's page in Plugins > Connectors.\n\nIf an admin does that:\n\n- **By default, I ask first.** You get a card with the exact change and choose Allow once, Always allow or No. Approved changes go out at once, with no Undo.\n- **Some changes can run without asking.** This only happens if someone sets that kind of change to \"Always allow\", and it stays within set limits.\n- **Some always need an OK, whatever the setting.** These are changes that move money (like refunds), reach customers or the public, remove stock, delete something, can't be undone, or affect many items at once.\n\nThe one thing I can make today is a purchase order, and that needs an OK every time. It's a file and message for you to send; I never contact suppliers myself.\n\nYou can see what's waiting in Approvals, and what has already happened in Activity (account menu).",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}
