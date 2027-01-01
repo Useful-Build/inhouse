@@ -54,9 +54,10 @@ describe("the hub's write tools, read whole", () => {
   it('a tool that moves real money is read as one, and a field a newer hub adds leaves the whole list readable', async () => {
     await copiedConnection(env.DB, null)
     const { connections } = await read([
-      { ...tool(0, 0), spends: { makes: 'other', money: true } }, { ...tool(0, 1), spends: { makes: 'other', money: true, laterField: 1 } }, { ...tool(0, 2), spends: { makes: 'other', maybe: true } },
+      { ...tool(0, 0), spends: { makes: 'other', money: true } }, { ...tool(0, 1), spends: { makes: 'other', money: true, laterField: 1 } }, { ...tool(0, 2), spends: { makes: 'other', maybe: true }, bulk: true, uncounted: true },
     ])
     expect(connections[0]!.writeTools.map(t => t.spends)).toEqual([{ makes: 'other', money: true }, { makes: 'other', money: true }, { makes: 'other', maybe: true }])
+    expect(connections[0]!.writeTools.map(t => [t.bulk, t.uncounted])).toEqual([[undefined, undefined], [undefined, undefined], [true, true]])
   })
 
   it('a tool that only reads is carried as one; a hub from before the mark says nothing, and neither does this', async () => {

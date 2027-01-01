@@ -156,7 +156,7 @@ function wordsOf(f: ResolveFacts, a: McpCallArgs): { title: string; lines: strin
   const { c, t } = named(f, a)
   const does = t.calls && callDoes(t.calls, a.arguments)
   const title = does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`
-  const records = t.bulk === true ? recordsIn(a.arguments) : null
+  const records = t.bulk === true && t.uncounted !== true ? recordsIn(a.arguments) : null
   return {
     title: records === null ? title : MCP_CARD.counted(title, records),
     lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments, t.calls?.inside),

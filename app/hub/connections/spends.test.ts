@@ -135,8 +135,9 @@ describe('its level', () => {
     const by = new Map(out.map(t => [t.name, t]))
     for (const n of ['CreateAutomation', 'UpdateAutomation', 'EditAutomation']) expect(by.get(n)!.spends, n).toEqual({ makes: 'other', maybe: true })
     for (const n of ['RunAutomation', 'RerunPullRequestReview']) expect(by.get(n)!.spends, n).toEqual({ makes: 'other' })
-    expect(by.get('BulkUpdateIssue')!.bulk).toBe(true)
-    expect(by.get('DeleteTeamResource')!.bulk).toBeUndefined()
+    expect([by.get('BulkUpdateIssue')!.bulk, by.get('BulkUpdateIssue')!.uncounted]).toEqual([true, undefined])
+    // Still bulk to the product, which keeps it asking and offers no level: only its number is left off.
+    expect([by.get('DeleteTeamResource')!.bulk, by.get('DeleteTeamResource')!.uncounted]).toEqual([true, true])
     // It still always asks: no number on the card is not a looser level.
     expect(confirmed(asks, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'DeleteTeamResource', defHash: asks.tools.find(t => t.name === 'DeleteTeamResource')!.defHash, mode: 'write' }] }, LINEAR_MANIFEST)).toEqual({ ok: false, code: 'invalid_args', detail: 'bulk' })
   })

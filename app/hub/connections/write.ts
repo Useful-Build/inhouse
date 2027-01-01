@@ -28,7 +28,7 @@ import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
 import { callable, classedRead } from './snapshot'
 import { manifestOf, shownNow } from './defaults'
-import { callsOf, countsRecords, loadManifests, reviewsTool, spendOf } from '../connectors/mcp/manifests/index'
+import { callsOf, isBulk, isUncounted, loadManifests, reviewsTool, spendOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
@@ -147,7 +147,8 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       ...(reads ? { reads: true as const } : {}),
       ...(reviewsTool(manifest, t.name) ? { reviewed: true as const } : {}),
       ...(calls !== null ? { calls } : {}),
-      ...(countsRecords(manifest, t.name) ? { bulk: true as const } : {}),
+      ...(isBulk(manifest, t.name) ? { bulk: true as const } : {}),
+      ...(isUncounted(manifest, t.name) ? { uncounted: true as const } : {}),
       ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}), ...(spend.billed ? { billed: true as const } : {}), ...(spend.maybe ? { maybe: true as const } : {}) } } : {}),
     })
   }

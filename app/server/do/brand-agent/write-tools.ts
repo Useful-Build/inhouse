@@ -53,6 +53,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(), money: z.literal(true).optional(), billed: z.literal(true).optional(), maybe: z.literal(true).optional() }).optional(),
       reviewed: z.literal(true).optional(),
       bulk: z.literal(true).optional(),
+      uncounted: z.literal(true).optional(),
       calls: z.object({
         by: z.string().max(128), inside: z.string().max(128), does: z.record(z.string(), z.string().max(60)), minor: z.record(z.string(), z.string().max(128)),
         ofCharge: z.array(z.string().max(128)), digits: z.record(z.string(), z.int().min(0).max(4)),
@@ -116,7 +117,7 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<HubWriteTool
       paused: false,
       live: true,
       trusted: first.trusted,
-      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.reads === true ? { reads: true as const } : {}), ...(t.spends !== undefined ? { spends: t.spends } : {}), ...(t.reviewed === true ? { reviewed: true as const } : {}), ...(t.bulk === true ? { bulk: true as const } : {}), ...(t.calls !== undefined ? { calls: t.calls } : {}) })),
+      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.reads === true ? { reads: true as const } : {}), ...(t.spends !== undefined ? { spends: t.spends } : {}), ...(t.reviewed === true ? { reviewed: true as const } : {}), ...(t.bulk === true ? { bulk: true as const } : {}), ...(t.uncounted === true ? { uncounted: true as const } : {}), ...(t.calls !== undefined ? { calls: t.calls } : {}) })),
     })
   }
   return { connections: out, ...partial }
