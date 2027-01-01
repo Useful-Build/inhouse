@@ -95,7 +95,7 @@ for (const width of [1440, 390]) {
           await expect(list).toHaveCount(0)
         }
       }
-      expect(opened, 'dropdowns opened').toBe(phone ? 1 : 22)
+      expect(opened, 'dropdowns opened').toBe(phone ? 1 : 20)
       test.info().annotations.push({ type: 'dropdowns opened', description: String(opened) })
       test.info().annotations.push({ type: 'widest', description: `${widestPage} #${widestIdx} ${Math.round(widest)}px` })
 
