@@ -77,7 +77,7 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
  * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`; for a turn
  * from history, its summary's helper counts and its trace's helpers) join the row's
- * words ("3 helpers looked into it", "Stopped · 3 helpers" on a stopped turn), stand before them as their characters, and
+ * words ("3 helpers looked into it", "Stopped · 3 helpers" on a stopped turn), stand before them as their houses, and
  * open first, in their final states. Their row comes before the turn ends: as the answer's words start (Chats.tsx `helpersFold`).
  *
  * Before the words, the working line's dots as they end (WorkDots.tsx): a check, or low with an amber one for a turn that
@@ -129,11 +129,18 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
         className={cn('-ml-1.5 h-7 gap-2.5 pr-1 pl-1.5 text-base hover:bg-fill-hover', phone && TAP)}>
         {/* A turn with helpers shows them and says so, from the helper chunk (helpers-part.ts). */}
         {helpers && (frames.length > 0 || counted !== undefined)
-          ? <helpers.CrewStack frames={frames} counted={counted} stopped={stopped} />
-          : <WorkDots state={cut || stopped || fromHistory?.outcome === 'failed' ? 'stopped' : 'done'} still={!fresh || dotsEnded} />}
-        <span data-steps-label className="ellipsis min-w-0 tabular-nums">
-          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted, stopped)}
-        </span>
+          ? (
+            <>
+              <helpers.CrewStack frames={frames} counted={counted} stopped={stopped} />
+              <helpers.SettledWords frames={frames} counted={counted} stopped={stopped} worked={workedLabel(workedMs)} workedMs={workedMs} />
+            </>
+          )
+          : (
+            <>
+              <WorkDots state={cut || stopped || fromHistory?.outcome === 'failed' ? 'stopped' : 'done'} still={!fresh || dotsEnded} />
+              <span data-steps-label className="ellipsis min-w-0 tabular-nums">{workedLabel(workedMs)}</span>
+            </>
+          )}
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}
       {failed && unread && (

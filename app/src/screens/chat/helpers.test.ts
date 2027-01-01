@@ -2,13 +2,13 @@
 //  1. the line counts "1 helpers";
 //  2. the line says none is back when one ended, or still counts once all are;
 //  3. the steps row leaves out the helpers, counts a failed one as fine, or says they looked into it on a stopped turn;
-//  4. a helper row's second line shows seconds for a helper that ended, or loses a done one's finding;
+//  4. a helper row's words lose a done one's steps and time, or why one stopped;
 //  5. a reopened turn (its saved trace, no frames) loses its helpers, reads one that didn't finish as done, or words its
 //     steps row otherwise than a turn this tab saw end;
 //  6. a working helper's seconds follow the browser's clock against the server's (a clock ahead shows a new helper at
 //     "30s"; one behind shows none until it catches up).
 import { describe, expect, it } from 'vitest'
-import { HELPER_THINKING, helperLine, helpersAsked, helpersCounted, helpersOf, helpersOfTrace, helpersSettled, type HelperInfo } from './helpers'
+import { HELPER_THINKING, helperLine, helpersAsked, helpersCounted, helpersOf, helpersOfTrace, helpersSettled, poseOf, type HelperInfo } from './helpers'
 import type { HelperFrame } from './view'
 import { THINKING } from './status'
 import { frameClock } from '../../state/frame-clock'
@@ -31,14 +31,14 @@ const C = working('Compare last 4 weeks', 1)
 describe('the status line while helpers work', () => {
   it('closed, names every helper in the order they started', () => {
     // The rows name them; the sentence over them counts how many were asked.
-    expect(helpersAsked([A, B, C])).toBe('Inhouse asked 3 helpers to look into this')
-    expect(helpersAsked([A])).toBe('Inhouse asked 1 helper to look into this')
+    expect(helpersAsked([A, B, C])).toBe('3 helpers are looking into it')
+    expect(helpersAsked([A])).toBe('1 helper is looking into it')
   })
   it('open, counts the ones still working', () => {
     // Said as how many are back, whether or not they finished, then that all are.
-    expect(helpersAsked([ended(A, 'done', 15), B, C])).toBe('1 of 3 helpers have reported back')
+    expect(helpersAsked([ended(A, 'done', 15), B, C])).toBe('1 of 3 helpers has reported back')
     expect(helpersAsked([ended(A, 'done', 15), ended(B, 'failed', 11), C])).toBe('2 of 3 helpers have reported back')
-    expect(helpersAsked([ended(A, 'done', 15), ended(B, 'failed', 11), ended(C, 'done', 21)])).toBe('Everyone reported back. Putting it together')
+    expect(helpersAsked([ended(A, 'done', 15), ended(B, 'failed', 11), ended(C, 'done', 21)])).toBe('Putting it together')
   })
 })
 
@@ -59,6 +59,13 @@ describe('the steps row once the turn ended', () => {
   })
 })
 
+describe("a helper's pose", () => {
+  it.each([
+    ['thinking', working('x')], ['thinking', { ...working('x'), stepCount: 2 }], ['working', working('x', 0, 'Reading a file')],
+    ['done', ended(A, 'done', 5)], ['stopped', ended(A, 'failed', 5)], ['stopped', ended(working('x', 0, 'Reading a file'), 'stopped', 5)],
+  ] as const)('is %s', (pose, h) => { expect(poseOf(h)).toBe(pose) })
+})
+
 describe("a helper row's second line", () => {
   it('a working helper: its newest step and its seconds, from its first whole second', () => {
     expect(helperLine(working('x', 0, 'Looking at your Shopify'), T0 + 7400, SAME)).toEqual({ text: 'Looking at your Shopify', secs: '7s' })
@@ -72,19 +79,19 @@ describe("a helper row's second line", () => {
     expect(HELPER_THINKING).toBe(THINKING)
   })
   it('an ended helper: done with its length (at least a second), or how it ended with none', () => {
-    expect(helperLine(ended(A, 'done', 15), T0 + 99_000, SAME)).toEqual({ text: 'Done', secs: null })
+    expect(helperLine(ended(A, 'done', 15), T0 + 99_000, SAME)).toEqual({ text: 'Done', secs: '15s' })
     expect(helperLine(ended(A, 'done', 0), T0, SAME)).toEqual({ text: 'Done', secs: null })
-    expect(helperLine({ ...ended(A, 'done', 15), summary: 'Refunds are mostly sizing.' }, T0 + 99_000, SAME))
-      .toEqual({ text: 'Refunds are mostly sizing.', secs: null })
+    expect(helperLine({ ...ended(A, 'done', 15), stepCount: 4, summary: 'Refunds are mostly sizing.' }, T0 + 99_000, SAME)).toEqual({ text: 'Done, 4 steps', secs: '15s' })
+    expect(helperLine({ ...ended(A, 'done', 15), stepCount: 1 }, T0 + 99_000, SAME).text).toBe('Done, 1 step')
     expect(helperLine(ended(B, 'failed', 11), T0 + 99_000, SAME)).toEqual({ text: "Didn't finish", secs: null })
     expect(helperLine({ ...ended(B, 'failed', 11), reason: 'Stripe stopped answering' }, T0 + 99_000, SAME))
-      .toEqual({ text: "Didn't finish: Stripe stopped answering", secs: null })
+      .toEqual({ text: 'Stripe stopped answering', secs: null })
     expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 19 }, T0 + 99_000, SAME))
       .toEqual({ text: 'Stopped after 19 steps', secs: null })
     expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 1 }, T0 + 99_000, SAME))
       .toEqual({ text: 'Stopped after 1 step', secs: null })
     expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 19, reason: 'Stripe stopped answering' }, T0 + 99_000, SAME))
-      .toEqual({ text: 'Stopped after 19 steps: Stripe stopped answering', secs: null })
+      .toEqual({ text: 'Stripe stopped answering', secs: null })
     expect(helperLine(ended(C, 'stopped', 9), T0 + 99_000, SAME)).toEqual({ text: 'Stopped', secs: null })
     expect(helperLine({ ...ended(C, 'stopped', 9), stepCount: 4 }, T0 + 99_000, SAME)).toEqual({ text: 'Stopped after 4 steps', secs: null })
   })
@@ -129,7 +136,7 @@ describe('a reopened turn, from its saved trace', () => {
   it('has its helpers in start order, done, failed, or stopped when the turn ended first', () => {
     const hs = helpersOfTrace(trace)
     expect(hs.map(h => [h.name, h.state])).toEqual([['Read refund reasons', 'done'], ['Pull Klaviyo flows', 'failed'], ['Compare last 4 weeks', 'stopped']])
-    expect(hs.map(h => helperLine(h, T0, SAME))).toEqual([{ text: 'Done', secs: null }, { text: "Didn't finish", secs: null }, { text: 'Stopped', secs: null }])
+    expect(hs.map(h => helperLine(h, T0, SAME))).toEqual([{ text: 'Done', secs: '15s' }, { text: "Didn't finish", secs: null }, { text: 'Stopped', secs: null }])
   })
   it("words its steps row from its summary's counts as a turn seen here", () => {
     const hs = helpersOfTrace(trace)
@@ -151,7 +158,6 @@ describe('a reopened turn, from its saved trace', () => {
       ['Read refund reasons', 'done', 'Refunds are mostly sizing.'],
       ['Compare last 4 weeks', 'failed', null],
     ])
-    expect(helperLine(failed[0]!, T0, SAME)).toEqual({ text: 'Refunds are mostly sizing.', secs: null })
     expect(helpersOfTrace({ ...withSummary, outcome: 'stopped' })[1]!.state).toBe('stopped')
     expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 })).toBe("2 helpers looked into it · 1 couldn't finish")
     expect(helpersCounted('Worked for 46s', { count: 2, failed: 1 }, true)).toBe('Stopped · 2 helpers')
@@ -173,7 +179,7 @@ describe('a reopened turn, from its saved trace', () => {
     ]
     const hs = helpersOf(frames)
     expect(hs.map(h => [h.state, h.summary ?? null])).toEqual([['done', 'Refunds are mostly sizing.'], ['done', null]])
-    expect(helperLine(hs[0]!, T0, SAME).text).toBe('Refunds are mostly sizing.')
+    expect(helperLine(hs[0]!, T0, SAME).text).toBe('Done')
     expect(helperLine(hs[1]!, T0, SAME).text).toBe('Done')
   })
   it('carries step counts and failure reasons from live frames and saved traces without changing old traces', () => {
@@ -188,7 +194,7 @@ describe('a reopened turn, from its saved trace', () => {
     const stopped = helpersOf([...frames, { ms: 2000, ev: { type: 'turn.finished', turnId: 't', outcome: 'stopped' } }])[0]!
     expect(helperLine(stopped, T0 + 2_000, SAME).text).toBe('Stopped after 19 steps')
     const failed = helpersOf([...frames, { ms: 2000, ev: { type: 'helper.ended', turnId: 't', helperId: 'a', outcome: 'failed', steps: 19, reason: 'Stripe stopped answering' } }])[0]!
-    expect(helperLine(failed, T0 + 2_000, SAME).text).toBe('Stopped after 19 steps: Stripe stopped answering')
+    expect(helperLine(failed, T0 + 2_000, SAME).text).toBe('Stripe stopped answering')
 
     const reopened = helpersOfTrace({
       durationMs: 10_000,
@@ -199,7 +205,7 @@ describe('a reopened turn, from its saved trace', () => {
       ],
     })
     expect(reopened.map(h => helperLine(h, T0, SAME).text)).toEqual([
-      'Stopped after 19 steps: Stripe stopped answering',
+      'Stripe stopped answering',
       'Stopped after 5 steps',
     ])
   })

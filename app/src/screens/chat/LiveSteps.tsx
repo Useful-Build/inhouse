@@ -10,6 +10,7 @@
 // time a helper starts: the usual line shows until it's in), until the answer's words come.
 import { Suspense, useEffect, useState } from 'react'
 import { useChunk } from '@/lib/lazy-route'
+import { cn } from '@/lib/utils'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
@@ -37,7 +38,7 @@ export function StatusLine({ line, start, steps, count = null, frames, turnId, o
   const closed = useKeptOpen(`helpers-closed:${turnId}`)
   const state = <StateLine line={line} start={start} steps={steps} count={count} className={className} />
   return frames?.some(f => f.ev.type === 'helper.started') && helpersTurn(line)
-    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} writing={line.kind === 'writing'} clock={start !== null && <Elapsed start={start} />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
+    ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} clock={start !== null && <Elapsed start={start} bare />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
     : state
 }
 
@@ -74,8 +75,8 @@ function StateLine({ line, start, steps, count, className }: { line: Exclude<Sta
   )
 }
 
-/** "· 12s": how long the task has run, from its first whole second, ticking on each second of it. */
-function Elapsed({ start }: { start: number }) {
+/** "· 12s" (`bare`: "12s"): how long the task has run, from its first whole second, ticking on each second of it. */
+function Elapsed({ start, bare = false }: { start: number; bare?: boolean }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     let id: ReturnType<typeof setTimeout>
@@ -89,5 +90,5 @@ function Elapsed({ start }: { start: number }) {
     return () => clearTimeout(id)
   }, [start])
   const ms = Math.max(0, now - start)
-  return ms < 1000 ? null : <span data-elapsed="" className="flex-none text-muted-foreground tabular-nums">· {elapsedText(ms)}</span>
+  return ms < 1000 ? null : <span data-elapsed="" className={cn('flex-none text-muted-foreground tabular-nums', bare && 'text-sm')}>{bare ? '' : '· '}{elapsedText(ms)}</span>
 }

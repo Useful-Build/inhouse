@@ -248,25 +248,15 @@
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
   --app-toast-error: #db6e5a;                          /* the error glyph on the ink toast: the dark theme's terracotta, so it reads on the near-black */
-  /* The helper crew (src/screens/chat/HelperFace.tsx): a head colour per job, the same in light and dark, then the face and
-   * what it draws around itself. */
-  --app-crew-store: #ff879c;
-  --app-crew-money: #ffe16a;
-  --app-crew-talk: #8cc5ff;
-  --app-crew-ship: #ffba73;
-  --app-crew-read: #85e8a8;
-  --app-crew-web: #d5dde7;
-  --app-crew-math: #ffa6db;
-  --app-crew-home: #70e4d9;
-  --app-crew-ink: #141413;
-  --app-crew-edge: rgba(20, 20, 19, .1);
-  --app-crew-shine: #ffffff;
-  --app-crew-tongue: #ff8fa3;
-  --app-crew-sweat: #bfe4ff;
-  --app-crew-shadow: rgba(20, 20, 19, .12);
-  --app-crew-bubble: #ffffff;
-  --app-crew-bubble-edge: rgba(20, 20, 19, .14);
-  --app-crew-spark: #f2b300;
+  /* A helper (src/screens/chat/HelperFace.tsx): the logo's house as an outline. Its light comes on when it's done; one that
+   * stopped is grey. */
+  --app-helper-wall: #ffffff;
+  --app-helper-line: #1f44a8;
+  --app-helper-window: #1f44a8;
+  --app-helper-light: #a9c4ff;
+  --app-helper-wall-off: #ececf0;
+  --app-helper-line-off: #a3a3ad;
+  --app-helper-window-off: #6f6f79;
   /* Turrell Skyspace background relief (Option B Obsidian & Slate Ink) */
   --app-cove-wall: #f3f3f5;
   --app-cove-top: rgba(224, 229, 240, .68);
@@ -380,10 +370,12 @@
   --app-success-tint: #15281f;
   --app-success-text: #9ad9b8;
   --app-toast-error: #a83a26;         /* on the light toast: the light theme's terracotta */
-  --app-crew-shadow: rgba(0, 0, 0, .55);
-  --app-crew-bubble: #2a2a2f;
-  --app-crew-bubble-edge: rgba(255, 255, 255, .1);
-  --app-crew-spark: #ffd84d;
+  --app-helper-wall: #f3f6ff;
+  --app-helper-line: #7fa3fb;
+  --app-helper-light: #9dbbff;
+  --app-helper-wall-off: #4a4a53;
+  --app-helper-line-off: #85858f;
+  --app-helper-window-off: #b4b4be;
   --app-cove-wall: #0d0d0f;
   --app-cove-top: rgba(100, 128, 198, .20);
   --app-cove-mid: rgba(74, 94, 148, .10);
@@ -1569,90 +1561,70 @@
   }
 }
 
-/* The helper crew (src/screens/chat/HelperFace.tsx), in the face's own units: one still pose per state, and one loop on it
- * (done and stopped play once, then hold the pose). A change of state eases into the new pose for .25s before its loop starts
- * (--settle). As with the dots, a state's styles with no animation are a frame to keep: its still pose. */
+/* A helper's house (src/screens/chat/HelperFace.tsx), in the logo's 64-unit grid: one still pose per state, which is what
+ * reduced motion and a house already ended show, and its move on top of it. Its eyes only ever close for a blink. */
 .helper-face {
-  --settle: 0s;
-  &[data-moved] { --settle: .25s; }
-  .hf-body, .hf-shadow, .hf-eyes, .hf-eye, .hf-bubble, .hf-dot, .hf-star, .hf-sweat { transform-box: view-box; }
-  .hf-body { transform-origin: 512px 772px; }
-  .hf-shadow { transform-origin: 512px 790px; }
-  .hf-eye { transform-origin: 371px 441px; }
-  .hf-eye + .hf-eye { transform-origin: 654px 441px; }
-  .hf-bubble { transform-origin: 750px 120px; }
-  .hf-body, .hf-eyes, .hf-eye { transition: transform .25s ease-out; }
-  .hf-star, .hf-sweat { opacity: 0; }
+  overflow: visible;
+  .hf-house, .hf-gaze, .hf-lit { transform-box: view-box; }
+  .hf-house { transform-origin: 32px 60px; }
+  .hf-house, .hf-gaze { transition: transform .35s var(--ease-out); }
+  .hf-wall { fill: var(--app-helper-wall); transition: fill .3s; }
+  .hf-line { fill: none; stroke: var(--app-helper-line); stroke-width: 4.4; stroke-linejoin: round; transition: stroke .3s; }
+  .hf-lit { fill: var(--app-helper-light); transform: scale(0); transform-origin: 34.5px 40px; opacity: 0; }
+  .hf-eye { fill: var(--app-helper-window); transform-box: fill-box; transform-origin: 50% 60%; transition: fill .3s, transform .28s var(--ease-out); }
 }
 
-/* Thinking: looks up and darts to the side, dots hopping in a bubble. */
+/* Thinking: looks around, up to one side and then the other. */
 .helper-face[data-state='thinking'] {
-  .hf-body { transform: translateY(-6px) rotate(3deg); animation: hf-ponder 3.4s ease-in-out infinite; }
-  .hf-eyes { transform: translate(16px, -18px); animation: hf-dart 3.4s ease-in-out infinite; }
-  .hf-eye { animation: hf-blink-dart 3.4s infinite; }
-  .hf-bubble { animation: hf-bubble-in .25s ease-out backwards, hf-swell 3.4s ease-in-out .25s infinite; }
-  .hf-dot { animation: hf-hop 1.2s ease-in-out infinite; }
-  .hf-dot:nth-of-type(2) { animation-delay: .18s; }
-  .hf-dot:nth-of-type(3) { animation-delay: .36s; }
+  .hf-house { transform: rotate(3deg); animation: hf-tilt 3.4s cubic-bezier(.6, 0, .2, 1) infinite; }
+  .hf-gaze { transform: translate(6px, -7px); animation: hf-look 3.4s cubic-bezier(.6, 0, .2, 1) infinite; }
+  .hf-eye { animation: hf-blink 3.4s infinite; }
 }
-@keyframes hf-ponder { 0%, 38%, 83%, 100% { transform: translateY(-6px) rotate(3deg); } 43%, 78% { transform: translateY(-8px) rotate(-2deg); } }
-@keyframes hf-dart { 0%, 38%, 83%, 100% { transform: translate(16px, -18px); } 43%, 78% { transform: translate(-12px, -20px); } }
-@keyframes hf-blink-dart { 0%, 39%, 43%, 100% { transform: scaleY(1); } 41% { transform: scaleY(.08); } }
-@keyframes hf-bubble-in { from { transform: scale(0); } }
-@keyframes hf-swell { 50% { transform: scale(1.04); } }
-@keyframes hf-hop { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 25% { transform: translateY(-14px); opacity: 1; } }
+@keyframes hf-tilt { 0%, 32%, 100% { transform: rotate(3deg); } 46%, 84% { transform: rotate(-3deg); } }
+@keyframes hf-look { 0%, 32%, 100% { transform: translate(6px, -7px); } 46%, 84% { transform: translate(-6px, -7px); } }
+@keyframes hf-blink { 0%, 92%, 97%, 100% { transform: scaleY(1); } 94.5% { transform: scaleY(.08); } }
 
-/* Working: eyes down and narrowed, scanning, with a busy bob. */
+/* Working: eyes down, reading line by line, with a small bob. */
 .helper-face[data-state='working'] {
-  .hf-body { animation: hf-bob .9s ease-in-out var(--settle) infinite; }
-  .hf-shadow { animation: hf-shrink .9s ease-in-out var(--settle) infinite; }
-  .hf-eyes { transform: translate(0, 18px); animation: hf-scan 1.8s ease-in-out var(--settle) infinite; }
-  .hf-eye { transform: scaleY(.8); animation: hf-blink 3.1s var(--settle) infinite; }
+  .hf-house { animation: hf-bob .98s ease-in-out infinite; }
+  .hf-gaze { transform: translate(0, 4px); animation: hf-read 2.1s infinite; }
+  .hf-eye { transform: scaleY(.74); animation: hf-blink-low 4.3s infinite; }
 }
-@keyframes hf-bob { 50% { transform: translateY(-10px) rotate(1.2deg); } }
-@keyframes hf-shrink { 50% { transform: scale(.95); } }
-@keyframes hf-scan { 0%, 100% { transform: translate(0, 18px); } 25% { transform: translate(-15px, 18px); } 75% { transform: translate(15px, 18px); } }
-@keyframes hf-blink { 0%, 90%, 94%, 100% { transform: scaleY(.8); } 92% { transform: scaleY(.08); } }
+@keyframes hf-bob { 50% { transform: translateY(-1.8px) scaleY(1.02); } }
+@keyframes hf-read {
+  0%, 14% { transform: translate(-6px, 4px); }
+  18%, 32% { transform: translate(-2px, 4px); }
+  36%, 50% { transform: translate(2px, 4px); }
+  54%, 72% { transform: translate(6px, 4px); }
+  82%, 100% { transform: translate(-6px, 4px); }
+}
+@keyframes hf-blink-low { 0%, 92%, 97%, 100% { transform: scaleY(.74); } 94.5% { transform: scaleY(.08); } }
 
-/* Done: a jump with sparkles, once, then still with happy eyes. */
+/* Done: looks up at the person, hops once, and light spreads from the windows until the house is lit. Then it rests. */
 .helper-face[data-state='done'] {
-  .hf-body { animation: hf-jump 3.2s; }
-  .hf-shadow { animation: hf-jump-shadow 3.2s; }
-  .hf-star { animation: hf-spark 3.2s; }
-  .hf-star + .hf-star { animation-delay: .1s; }
-  .hf-star + .hf-star + .hf-star { animation-delay: .2s; }
+  .hf-house { animation: hf-hop .78s .06s; }
+  .hf-lit { transform: scale(1); opacity: 1; animation: hf-light .62s .2s cubic-bezier(.3, .7, .2, 1) backwards; }
+  .hf-gaze { animation: hf-look-up .9s; }
+  .hf-eye { animation: hf-wide .9s, hf-blink 6.4s 1.4s infinite; }
 }
-@keyframes hf-jump {
-  0%, 36%, 100% { transform: translateY(0) scale(1, 1); }
-  5% { transform: translateY(0) scale(1.08, .9); }
-  15% { transform: translateY(-96px) scale(.95, 1.06); }
-  25% { transform: translateY(0) scale(1.07, .93); }
-  31% { transform: translateY(0) scale(.99, 1.01); }
+@keyframes hf-hop {
+  12% { transform: scale(1.09, .86); }
+  36% { transform: translateY(-14px) scale(.94, 1.08); }
+  56% { transform: scale(1.08, .89); }
+  70% { transform: translateY(-4px) scale(.99, 1.02); }
+  86% { transform: scale(1.02, .98); }
 }
-@keyframes hf-jump-shadow { 0%, 5%, 25%, 100% { transform: scale(1); } 15% { transform: scale(.68); } }
-@keyframes hf-spark { 0%, 10% { opacity: 0; transform: scale(.2); } 18% { opacity: 1; transform: scale(1.1); } 30% { opacity: 1; transform: scale(.9); } 42%, 100% { opacity: 0; transform: scale(.5); } }
+@keyframes hf-light { 0% { transform: scale(0); opacity: 0; } 12% { opacity: 1; } }
+@keyframes hf-look-up { 0%, 30% { transform: translateY(-5px); } }
+@keyframes hf-wide { 0% { transform: none; } 22%, 62% { transform: scale(1.14, 1.16); } }
 
-/* Stopped: a jitter, once, then it droops with a sweat drop and stays down. */
+/* Stopped: grey, and it leans. */
 .helper-face[data-state='stopped'] {
-  .hf-body { transform: translateY(14px) rotate(-7deg); animation: hf-jitter 4s; }
-  .hf-eyes { transform: translate(-8px, 20px); animation: hf-look-down 4s; }
-  .hf-eye { transform: scaleY(.6); animation: hf-droop 4s; }
-  .hf-smile { opacity: 0; animation: hf-smile-out 4s; }
-  .hf-wobble { animation: hf-wobble-in 4s; }
-  .hf-sweat { animation: hf-sweat 4s; }
+  .hf-house { transform: translateY(3px) rotate(-7deg); }
+  .hf-wall { fill: var(--app-helper-wall-off); }
+  .hf-line { stroke: var(--app-helper-line-off); }
+  .hf-eye { fill: var(--app-helper-window-off); transform: scaleY(.6); }
 }
-@keyframes hf-jitter {
-  0%, 12% { transform: translateY(0) rotate(0); }
-  3% { transform: rotate(-5deg); }
-  6% { transform: rotate(5deg); }
-  9% { transform: rotate(-3deg); }
-  22%, 100% { transform: translateY(14px) rotate(-7deg); }
-}
-@keyframes hf-look-down { 0%, 12% { transform: translate(0, 0); } 22%, 100% { transform: translate(-8px, 20px); } }
-@keyframes hf-droop { 0%, 12% { transform: scaleY(1); } 22%, 100% { transform: scaleY(.6); } }
-@keyframes hf-smile-out { 0%, 12% { opacity: 1; } 18%, 100% { opacity: 0; } }
-@keyframes hf-wobble-in { 0%, 12% { opacity: 0; } 18%, 100% { opacity: 1; } }
-@keyframes hf-sweat { 0%, 20% { opacity: 0; transform: translateY(0); } 28% { opacity: 1; } 70% { opacity: 1; transform: translateY(46px); } 80%, 100% { opacity: 0; transform: translateY(56px); } }
 
 .helper-face[data-still] * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .helper-face * { animation: none !important; transition: none !important; } }
