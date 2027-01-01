@@ -242,7 +242,7 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await start(fx, '#/settings/team-modes')
   // Read again until it holds: a switch that was just turned on fades to its colour.
   const colours = (state: 'checked' | 'unchecked') => main(page).locator(`[role="switch"][data-state="${state}"]`).evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))])
-  // Four task models, six of the seven image models (Recraft Vector starts off) and Make images.
+  // Three task models, six of the seven image models (Recraft Vector starts off) and Make images.
   await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(10)
   await expect.poll(async () => (await colours('checked')).length, { message: 'one colour on Models' }).toBe(1)
   const on = await colours('checked')

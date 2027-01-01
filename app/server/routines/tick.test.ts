@@ -11,6 +11,8 @@ import { runNow } from './store.ts'
 import { noticeReader } from '../notices/read.ts'
 import { renderNotice } from '../notices/render.ts'
 import { asksDeps } from '../do/brand-agent/compose.ts'
+import { CATALOG } from '../model/catalog.ts'
+import type { CatalogModel } from '../model/catalog.ts'
 import { POKE_ID, TICK_ID } from './tick.ts'
 import { MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
 
@@ -657,7 +659,6 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
   })
 
   it("a resume whose asking turn is gone: in the system routine's run chat on the floor, in a team routine's or a person's chat on the brand's model", async () => {
-    await setSetting('g:mode', 'Fast')
     const h = harness()
     const sys = await sysRoutine()
     const team = await teamRoutine()
@@ -667,9 +668,16 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
       if ('refused' in s) throw new Error('refused')
       return [s.model, s.pickerId]
     }
-    expect(await resumeOn((await slotsOf(sys.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-6', 'sonnet'])
-    expect(await resumeOn((await slotsOf(team.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-6', 'sonnet'])
-    expect(await resumeOn('c_a_person_chat')).toEqual(['claude-sonnet-5-6', 'sonnet'])
+    // No mode ships on a model below the floor, so Opus is listed below Sonnet here: Smart, the default, is then under it.
+    const catalog = CATALOG as CatalogModel[], shipped = [...catalog]
+    catalog.reverse()
+    try {
+      expect(await resumeOn((await slotsOf(sys.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-6', 'sonnet'])
+      expect(await resumeOn((await slotsOf(team.id))[0]!.chat_id)).toEqual(['claude-opus-5-6', 'opus'])
+      expect(await resumeOn('c_a_person_chat')).toEqual(['claude-opus-5-6', 'opus'])
+    } finally {
+      catalog.splice(0, catalog.length, ...shipped)
+    }
   })
 
   it.each([

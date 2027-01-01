@@ -5,6 +5,7 @@ import type { FileRefusalReason } from '../../../shared/contract/attachments'
 import type { StoredMessage } from '../../agent/types'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
+import { RETIRED } from '../../../shared/modes'
 import { SEND_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
 import { FILE_REFUSAL, RATE_LIMITED, REASON } from '../../../shared/contract/error-codes'
 import { keptTypesText } from '../../../shared/files/kept-types'
@@ -39,10 +40,11 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
 
 /**
  * A failed turn's words. `cheaper`: the cheaper mode the server named for a turn stopped at the cap (a person's chat turn on a
- * model with something cheaper below it); absent, nothing is suggested (S-45 round 1: never a model that isn't there).
+ * model with something cheaper below it); absent, nothing is suggested: never a model that isn't there. The name is kept with
+ * the turn, so an old one may name the mode that is gone: that counts as absent.
  */
 export function failureText(reason: TurnFailure, cheaper: string | undefined): string {
-  if (reason === FAIL.capReached && cheaper !== undefined) {
+  if (reason === FAIL.capReached && cheaper !== undefined && cheaper !== RETIRED.label) {
     return `There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like ${cheaper}, and ask again, or an admin can raise the monthly spending limit in Settings.`
   }
   return FAILURE_TEXT[reason] ?? RUN_FAILED
