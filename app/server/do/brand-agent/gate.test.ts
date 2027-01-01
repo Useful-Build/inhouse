@@ -1209,7 +1209,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
       await h.core.releaseModelCall(a.turnId, id, { usage: U(micro), cut: false })
     }
     const message = { type: 'assistant', parent_tool_use_id: null, error: 'invalid_request', message: { stop_reason: 'refusal', content: [{ type: 'text', text: "API Error: Opus 5.6's safeguards flagged this message." }] } }
-    h.push(a.turnId, ev.started(), { type: 'sdk', truncated: false, message }, ev.finished('success', true), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    h.push(a.turnId, ev.started(), { type: 'sdk', truncated: false, message }, { type: 'sdk', truncated: false, message: { type: 'result', subtype: 'success', is_error: true, stop_reason: 'refusal' } }, ev.finished('success', true), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
     await settle()
     expect(h.events(a.runId).filter(e => e.type === 'part')).toMatchObject([{ part: { type: 'text', text: 'The AI model declined this request. Try rephrasing it, or start a new task.' } }])
     expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'sdk_error' })

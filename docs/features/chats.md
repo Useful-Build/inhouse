@@ -1121,9 +1121,10 @@ Chat: the model service refuses or can't measure a step
             later." and nothing about the account. A step, or its count, at a spend limit ends at once and isn't sent again;
             at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
             answer right now. Write to Inhouse support at ...", alone, without the engine's "API Error: 400". A request the
-            model itself declines never moves to another model: it's asked once more on the same one, then the task says "The AI
-            model declined this request. Try rephrasing it, or start a new task." above "Your Inhouse agent couldn't finish
-            this answer.", and the steps so far are charged. Any other rate limit is sent again by the engine. A count that's rate
+            model itself declines never moves to another model: it's asked once more on the same one. When that ends the turn,
+            the task says "The AI model declined this request. Try rephrasing it, or start a new task." above "Your Inhouse
+            agent couldn't finish this answer.", and the steps so far are charged; a turn that goes on and answers says
+            nothing about it. Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
             for one refused before the model ran: the model service's own error, or a 401, 402, 404, 413 or 429 from it or

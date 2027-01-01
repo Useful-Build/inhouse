@@ -59,11 +59,15 @@ describe('mapSdkMessage (failure 3)', () => {
     expect(said(`API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`)).toEqual([{ kind: 'text', text: GATEWAY_SPEND_LIMIT_MESSAGE }])
     for (const other of ['API Error: 400 This task is too long for the model to read.', 'API Error: 529 Overloaded', `He said: API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`]) expect(said(other)).toEqual([{ kind: 'text', text: other }])
   })
-  it("a request the model declined shows as a plain sentence, never the engine's words; an answer's own words stay", () => {
+  it("a decline shows as a plain sentence only when it ended the turn, and the engine's own text about it never does", () => {
+    const SENTENCE = { kind: 'text', text: 'The AI model declined this request. Try rephrasing it, or start a new task.' }
     const engine = "API Error: Opus 5.6's safeguards flagged this message (https://www.anthropic.com/legal/aup). Claude Code can't respond to this message with Opus 5.6."
     const said = (error: string | undefined, stop_reason: string | null) => mapSdkMessage({ type: 'assistant', parent_tool_use_id: null, ...(error === undefined ? {} : { error }), message: { stop_reason, content: [{ type: 'text', text: engine }] } }, false)
-    expect(said('invalid_request', 'refusal')).toEqual([{ kind: 'text', text: 'The AI model declined this request. Try rephrasing it, or start a new task.' }])
+    expect(said('invalid_request', 'refusal')).toEqual([])
     for (const [error, stop] of [['invalid_request', 'stop_sequence'], [undefined, 'refusal'], [undefined, null]] as const) expect(said(error, stop)).toEqual([{ kind: 'text', text: engine }])
+    const ended = (is_error: boolean, stop_reason: string) => mapSdkMessage({ type: 'result', subtype: 'success', is_error, stop_reason, result: engine }, false)
+    expect(ended(true, 'refusal')).toEqual([SENTENCE])
+    for (const [isError, stop] of [[false, 'end_turn'], [true, 'stop_sequence'], [false, 'refusal']] as const) expect(ended(isError, stop)).toEqual([])
   })
   it("a save for the whole team says it proposes a rule, one for the person that it saves a memory", () => {
     const label = (input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_save', input }] } }, false)
