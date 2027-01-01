@@ -267,6 +267,21 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     },
 
     /**
+     * Read before each removal of a run that takes `ownerId`'s own connections: either person's role can change while the
+     * run goes. `owner`: they may hold connections again. `actor`: whoever removes is no longer an Admin, and isn't the
+     * owner taking their own (an Admin who demotes themselves finishes it).
+     */
+    async removalStop(actorId: string, ownerId: string): Promise<'owner' | 'actor' | null> {
+      const r = await first<{ owner_out: number; actor_admin: number }>(db, stmt(
+        `SELECT EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND (status = 'removed' OR role = 'member')) AS owner_out,
+                EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER}) AS actor_admin`,
+        ownerId, actorId,
+      ))
+      if (!r!.owner_out) return 'owner'
+      return r!.actor_admin || actorId === ownerId ? null : 'actor'
+    },
+
+    /**
      * The personal connections whose removal the copy never saw finish, of people who may hold none (removed, or a Member):
      * every row but a `removed` one. `absent` counts: a remove that stopped after the hub's tombstone leaves the hub's
      * list, so the sync marks the row absent, with no history line and its cards and grants still there.

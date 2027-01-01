@@ -186,6 +186,12 @@ describe('it asks every time', () => {
     expect(take).not.toHaveBeenCalled()
   })
 
+  it('on a tool whose review says it only may spend: the card says may, not that it spends', async () => {
+    tools = [connection({ spends: { makes: 'other', maybe: true } })]
+    const c = await card({ name: 'Weekly triage' })
+    expect(ActionCardSchema.parse(c).spend).toEqual({ makes: 'other', maybe: true })
+  })
+
   it('a tool that doesn\'t spend keeps "Always allow this tool" on its card', async () => {
     tools = [connection({ spends: undefined })]
     const c = await card({ text: 'hello' })

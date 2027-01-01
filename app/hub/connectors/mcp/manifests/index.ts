@@ -80,6 +80,8 @@ export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =
 
 /** Whether the review says the tool changes many records in one call. */
 export const isBulk = (m: McpManifest | null, tool: string): boolean => m?.bulk?.includes(tool) === true
+/** A bulk tool whose card may say how many records its call holds. */
+export const countsRecords = (m: McpManifest | null, tool: string): boolean => isBulk(m, tool) && m?.uncounted?.includes(tool) !== true
 
 /** Whether the tool always asks, whatever level it is given: it spends, or it changes many records at once. */
 export const alwaysAsks = (m: McpManifest | null, tool: string): boolean => spendOf(m, tool) !== null || isBulk(m, tool)

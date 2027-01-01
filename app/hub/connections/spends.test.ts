@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { KLAVIYO_MANIFEST } from '../connectors/mcp/manifests/klaviyo'
+import { LINEAR_MANIFEST } from '../connectors/mcp/manifests/linear'
 import { PAYPAL_MANIFEST } from '../connectors/mcp/manifests/paypal'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
@@ -122,6 +123,22 @@ describe('its level', () => {
       for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toEqual({ ok: false, code: 'invalid_args', detail: 'bulk' })
       for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
     }
+  })
+
+  it('Linear\'s automation changes only may spend, a run spends, and a removal of team resources says no number', async () => {
+    const names = ['CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview', 'BulkUpdateIssue', 'DeleteTeamResource']
+    const list = await readList({ tools: names.map(n => tool(n, false)), excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, LINEAR_MANIFEST)
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    const out = writeToolsOf(asks, LINEAR_MANIFEST)
+    for (const t of out) expect(WriteToolInfoSchema.safeParse(t).success, t.name).toBe(true)
+    const by = new Map(out.map(t => [t.name, t]))
+    for (const n of ['CreateAutomation', 'UpdateAutomation', 'EditAutomation']) expect(by.get(n)!.spends, n).toEqual({ makes: 'other', maybe: true })
+    for (const n of ['RunAutomation', 'RerunPullRequestReview']) expect(by.get(n)!.spends, n).toEqual({ makes: 'other' })
+    expect(by.get('BulkUpdateIssue')!.bulk).toBe(true)
+    expect(by.get('DeleteTeamResource')!.bulk).toBeUndefined()
+    // It still always asks: no number on the card is not a looser level.
+    expect(confirmed(asks, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'DeleteTeamResource', defHash: asks.tools.find(t => t.name === 'DeleteTeamResource')!.defHash, mode: 'write' }] }, LINEAR_MANIFEST)).toEqual({ ok: false, code: 'invalid_args', detail: 'bulk' })
   })
 
   it('the list says which tools the review names, and what each kind of Stripe\'s general write does', async () => {

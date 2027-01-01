@@ -173,7 +173,8 @@ async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, 
  * counting toward the brand's cap. Whose a connection is comes from the hub's list; one the hub lists but can't read now is theirs only when the
  * copy says so, and so is one the hub no longer lists whose removal stopped half way (`unfinishedRemovals`): the hub's
  * remove is safe to repeat, and clears an index entry left behind. Called after the member change committed, so nothing
- * here can undo it: a failure is logged at error level.
+ * here can undo it: a failure is logged at error level. Both people's roles are read again before each removal
+ * (`removalStop`), and the run ends where one no longer allows it.
  * `retry`: the later pass of route C's read finished what the first left behind.
  */
 export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string, retry = false): Promise<void> {
@@ -196,6 +197,16 @@ export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string,
   for (const left of await storesOf(c).members.unfinishedRemovals()) if (left.owner === ownerId && !named.has(left.account_id)) owned.push(left.account_id)
   for (const id of owned) {
     try {
+      const stop = await storesOf(c).members.removalStop(actor.memberId, ownerId)
+      if (stop === 'owner') {
+        console.warn({ event: 'owned_connections_kept', memberId: ownerId, requestId: c.requestId, why: 'owner_admin_again' })
+        return
+      }
+      if (stop === 'actor') {
+        // The next Admin load of the list finishes it (`removeLeftConnections`).
+        console.error({ event: 'owned_connections_left', memberId: ownerId, requestId: c.requestId, code: 'actor_not_admin' })
+        return
+      }
       const r = await removeOne(c, actor, id, true, retry)
       // A 404: gone already (another remove got there first), which is what this wanted.
       if ('failed' in r && r.failed.status !== 404) {

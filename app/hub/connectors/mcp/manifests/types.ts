@@ -53,6 +53,8 @@ export type McpManifest = {
    * asks, exactly as a tool in `spends` does, and its card says how many records the call holds.
    */
   bulk?: readonly string[]
+  /** Of `bulk`: a tool whose list doesn't say how many records change (one entry can be a folder), so its card says no number. */
+  uncounted?: readonly string[]
   /**
    * By the server's tool name: a tool that takes many kinds of call, what each one does and which of its inputs is money in
    * the currency's smallest unit (shared/spend.ts). Only how the approval card reads, never what goes out.

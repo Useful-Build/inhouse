@@ -134,8 +134,8 @@ export const SPEND_TEXT_MAX = { what: 300, model: 80 } as const
  * A spend, from the tool's own quote (or, with none, from the call's own arguments): outside text, cleaned and capped,
  * shown as plain values and never as the app's words. `price` only while the quote still stands: past `until` a waiting
  * card must not show it. Without one, `quote` says why when there was a quote: `old`, it was used or is out of date;
- * `lost`, the call names a quote the server holds no answer for. `maybe`: no review says the tool spends, the call only
- * carries what reads as a quote's id.
+ * `lost`, the call names a quote the server holds no answer for. `maybe`: the call may spend and isn't sure to: no
+ * review says the tool spends and the call carries what reads as a quote's id, or the review says it only may.
  */
 export const ActionSpendSchema = z.object({
   makes: z.enum(SPEND_MAKES),
