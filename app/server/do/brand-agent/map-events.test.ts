@@ -69,6 +69,11 @@ describe('mapSdkMessage (failure 3)', () => {
     expect(ended(true, 'refusal')).toEqual([SENTENCE])
     for (const [isError, stop] of [[false, 'end_turn'], [true, 'stop_sequence'], [false, 'refusal']] as const) expect(ended(isError, stop)).toEqual([])
   })
+  it('a decline says nothing when another limit ended the turn, and asks nobody to rephrase a request no person typed', () => {
+    const end = (subtype: string, typed?: boolean) => mapSdkMessage({ type: 'result', subtype, is_error: true, stop_reason: 'refusal' }, false, typed)
+    expect(end('error_max_turns')).toEqual([])
+    expect(end('success', false)).toEqual([{ kind: 'text', text: 'The AI model declined this request.' }])
+  })
   it("a save for the whole team says it proposes a rule, one for the person that it saves a memory", () => {
     const label = (input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_save', input }] } }, false)
     expect(label({ scope: 'brand', text: 'Orders ship on Tuesdays.' })).toMatchObject([{ label: 'Proposing a team rule' }])

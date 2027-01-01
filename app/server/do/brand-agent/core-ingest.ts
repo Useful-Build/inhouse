@@ -26,6 +26,7 @@ import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
 import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
+import { isServerTurnSource } from '../../../shared/server-turn-text.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
 import { setShortTitle } from '../../db/chats.ts'
 
@@ -392,7 +393,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
     this.recordTaskProgress(t, ev.message, ev.truncated, now)
     for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r, now)
-    const blocks = mapSdkMessage(ev.message, ev.truncated)
+    const blocks = mapSdkMessage(ev.message, ev.truncated, !isServerTurnSource(t.source) && t.owner_id !== 'm_system')
     if (blocks.length === 0) return
     let parts = t.parts_n
     let steps = t.steps_n

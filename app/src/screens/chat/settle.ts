@@ -15,16 +15,19 @@ const NOTHING: Arrangement = { results: [], drafts: [] }
 
 /**
  * Called before a settle, for after it: whoever was on something in the grid that's gone, or folded away now, is put on the
- * same control of the same picture, or on the first result when that one doesn't show.
+ * same control of the same picture, or on the first result when that one doesn't show. Only focus that shows (the
+ * keyboard's) is moved: after a mouse press, moving it would open that control's tooltip out of nowhere.
  */
 function keepFocus(): () => void {
   const was = document.activeElement
+  // Read now: once the grid changes, the focus may already be gone from it.
+  const byKeyboard = was?.matches(':focus-visible') ?? false
   const under = was?.closest('.pictures')?.parentElement
   const tile = was?.closest<HTMLElement>('.picture-tile')
   const control = tile ? [...tile.querySelectorAll('button')].findIndex(b => b === was) : -1
   const shows = (e: Element | null | undefined) => (e?.getClientRects().length ?? 0) > 0
   return () => {
-    if (!under || shows(was)) return
+    if (!under || !byKeyboard || shows(was)) return
     const same = [...under.querySelectorAll<HTMLElement>('[data-picture-file]')].find(t => t.dataset.pictureFile === tile?.dataset.pictureFile)?.querySelectorAll('button')[control]
     const to = shows(same) ? same : under.querySelector<HTMLElement>('.picture-open')
     to?.focus({ preventScroll: true })

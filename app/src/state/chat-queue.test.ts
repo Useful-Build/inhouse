@@ -162,6 +162,8 @@ describe('a queued message whose send has not answered', () => {
     await settle()
     expect(l.ui().queued[cid]?.map(q => [q.text, q.paused])).toEqual([[NEXT, true]])
     expect(texts(l).filter(t => t === "Your Inhouse agent couldn't finish this answer.")).toHaveLength(1)
+    // Its chip has Send now, so the failed line offers no second way to send it.
+    expect(l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error')).toMatchObject({ part: { retryQuestion: '' } })
     l.ui().sendQueuedNow(l.ui().queued[cid]![0]!.id)
     await run(60_000)
     expect(waiting(l)).toEqual([])

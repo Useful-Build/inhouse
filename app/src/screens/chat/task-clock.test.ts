@@ -3,7 +3,7 @@
 // known (the send's turn arriving) moving it; a reload counting from the reload instead of the message; a task that
 // follows another counting from the moment its message was queued; a new task showing the age of another one, whose
 // frames were replayed first or that ended before it in the same chat; ever counting back.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../../shared/testing/prop-runs'
 import type { ChatEvent } from '../../../shared/contract/runs'
@@ -179,4 +179,16 @@ describe('elapsedText', () => {
   test.each([[999, '0s'], [1000, '1s'], [59_999, '59s'], [60_000, '1m 0s'], [65_000, '1m 5s'], [3_600_000, '1h 0m'], [3_725_000, '1h 2m']])('%i ms', (ms, text) => {
     expect(elapsedText(ms)).toBe(text)
   })
+})
+
+test("a deleted task's clock is forgotten, so brought back it counts from its message again", async () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+  vi.stubGlobal('window', { addEventListener: () => {} })
+  vi.resetModules()
+  const { useUi } = await import('../../state/store')
+  const { taskStart: start } = await import('./task-clock')
+  expect(start('c_deleted', { anchor: T1, at: 1000 }, 5000)).toBe(1000)
+  useUi.getState().deleteChats(['c_deleted'])
+  expect(start('c_deleted', { anchor: T1, at: 2000 }, 5000)).toBe(2000)
+  vi.unstubAllGlobals()
 })
