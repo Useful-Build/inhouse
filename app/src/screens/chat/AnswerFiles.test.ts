@@ -4,11 +4,13 @@
 //  - the line miscounts, says "1 images", calls a video or a sheet an image, or shows when nothing is deleted;
 //  - an answer whose every file is deleted shows nothing at all, so nobody knows it had any;
 //  - a restore puts the picture somewhere else, or an answer with nothing deleted is drawn another way than before;
-//  - a picture that's there but can't be read loses its file row.
+//  - a picture that's there but can't be read loses its file row;
+//  - a choice that is the first thing to draw shows its results before they can be, or makes an answer opened later wait;
+//  - pictures made for a page show above it as results, or can't be reached from the task at all.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
 import { placesOf, type AnswerCall } from './made-images'
 
@@ -34,8 +36,8 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
 
 /** An answer's own part, as the task draws it. */
-const answer = async (saved: TurnFile[], calls: AnswerCall[] = []) => {
-  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: saved, places: placesOf(saved, calls), live: false, phone: false, shownFileId: null, canWrite: true, onRetry: () => {} }))); await vi.dynamicImportSettled() })
+const answer = async (saved: TurnFile[], calls: AnswerCall[] = [], live = false) => {
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: saved, places: placesOf(saved, calls), live, phone: false, shownFileId: null, canWrite: true, onRetry: () => {} }))); await vi.dynamicImportSettled() })
 }
 const line = () => host.querySelector('[data-files-deleted]')?.textContent ?? null
 const sheet: TurnFile = { turnId: 't_1', fileId: 'f_demoWeeklyNumbersCsv01', name: 'week.csv', bytes: 9, contentType: 'text/csv' }
@@ -81,4 +83,41 @@ test("a picture that exists but can't be read keeps its file row, beside the lin
   expect([...host.querySelectorAll('[data-file-card]')]).toHaveLength(1)
   expect(host.querySelector('[data-file-card]')!.textContent).toContain(files[0]!.name)
   expect(line()).toBe('1 image deleted')
+})
+
+test('the pictures made for a page are drafts in a row under its card, and pictures the agent chose stay above the cards', async () => {
+  vi.spyOn(agent, 'taskFileUrl').mockImplementation(id => `/${id}`)
+  const order = () => [...host.querySelectorAll('[data-file-card], [data-drafts], ol[aria-label="Images"]')].map(e => (e.hasAttribute('data-file-card') ? 'card' : e.hasAttribute('data-drafts') ? 'drafts' : 'images'))
+  const material = files.slice(0, 2).map(f => ({ ...f, pick: 0 }))
+  await answer([...material, sheet])
+  expect(order()).toEqual(['card', 'drafts'])
+  expect(host.querySelector('[data-drafts]')!.textContent).toContain('Show 2 drafts')
+  act(() => root.unmount())
+  root = createRoot(host)
+  await answer([...material, { ...files[2]!, pick: 1 }, sheet])
+  expect(order()).toEqual(['images', 'drafts', 'card'])
+})
+
+describe('a choice with nothing drawn before it', () => {
+  const own = [{ ...chart, turnId: 't_1', pick: 1 }, { ...files[0]!, image: undefined, pick: 2 }]
+  const shown = () => [...host.querySelectorAll('ol[aria-label="Images"] img')].map(i => i.getAttribute('alt'))
+  let decoded: (() => void)[]
+  beforeEach(() => { decoded = []; HTMLImageElement.prototype.decode = () => new Promise(r => { decoded.push(r) }) })
+
+  test('the results wait until they can all be drawn, and come in together', async () => {
+    await answer([], [], true)
+    await answer(own, [], true)
+    expect([shown(), decoded.length]).toEqual([[], 2])
+    await act(async () => { decoded[0]!() })
+    expect(shown()).toEqual([])
+    await act(async () => { decoded[1]!() })
+    expect(shown()).toEqual(own.map(f => f.name))
+    expect(host.querySelectorAll('ol[aria-label="Images"] > .animate-step-in')).toHaveLength(2)
+  })
+
+  test.each([true, false])('an answer opened with its choice made shows it at once (still coming: %s)', async live => {
+    await answer(own, [], live)
+    expect([shown(), decoded.length]).toEqual([own.map(f => f.name), 0])
+    expect(host.querySelector('.animate-step-in')).toBeNull()
+  })
 })

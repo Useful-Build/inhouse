@@ -312,12 +312,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }), ...(ev.pixels === undefined ? {} : { pixels: ev.pixels }), ...(ev.pick === undefined ? {} : { pick: ev.pick }) }] }
-    // The files and what was chosen of each, as a reload reads them (what the grid makes of it is its own). One deleted
-    // meanwhile stays so: no event of a run says that.
     case 'images.chosen': {
       const results = new Map(ev.results.map(f => [f.fileId, f]))
       const had = new Set(v.files.map(f => f.fileId))
-      return { ...v, files: [...v.files.map(f => ({ ...f, ...(results.get(f.fileId) ?? (ev.drafts.includes(f.fileId) ? { pick: 0 } : {})) })), ...ev.results.filter(f => !had.has(f.fileId))] }
+      // One that's in the Library's trash stays marked: no event of a run says that.
+      const files = v.files.map(f => (results.has(f.fileId) ? { ...f, ...results.get(f.fileId) } : ev.drafts.includes(f.fileId) ? { ...f, pick: 0 } : f))
+      return { ...v, files: [...files, ...ev.results.filter(f => !had.has(f.fileId))] }
     }
     case 'images': {
       const { type: _, turnId, ...call } = ev
@@ -426,13 +426,18 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
 /**
  * The files these turns saved, each once: the history's (what a reload read), then those only the live events named, in
  * the order they came. A block of the thread can hold more than one turn's parts. Reading either source gives the same
- * chips, so an answer's files are the same before and after a reload.
+ * chips, so an answer's files are the same before and after a reload. What the agent chose of them is the live word once
+ * this view has heard a choice of the turn: the history may have been read before it.
  */
 export function filesOfTurns(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, turnIds: ReadonlySet<string>): TurnFile[] {
+  const chosen = new Set(v?.files.filter(f => (f.pick ?? 0) > 0).map(f => f.turnId))
+  const live = new Map(v?.files.filter(f => chosen.has(f.turnId)).map(f => [f.fileId, f]))
   return eachFileOnce([...(stored ?? []), ...(v?.files ?? [])]).filter(f => turnIds.has(f.turnId)).map(f => {
     // A deck's preview: the live word if one came (it may follow a reload that read the deck without it), else the history's.
     const pages = v?.previews[f.fileId] ?? f.previewPages
-    return pages === f.previewPages ? f : { ...f, previewPages: pages }
+    const { pick = f.pick, pixels = f.pixels } = live.get(f.fileId) ?? f
+    return pages === f.previewPages && pick === f.pick && pixels === f.pixels ? f
+      : { ...f, ...(pages === undefined ? {} : { previewPages: pages }), ...(pick === undefined ? {} : { pick }), ...(pixels === undefined ? {} : { pixels }) }
   })
 }
 
@@ -458,10 +463,12 @@ function filesMayCome(v: ChatView | undefined, turnId: string): boolean {
 /**
  * What of these turns' files and image calls the chat draws under them: all but the pictures made for a file, and of
  * their calls only what `quietCall` keeps, turn by turn (made-images.ts `quietCalls`), so one turn's file never hides
- * another's pictures. `saved`: every file of the task, for a picture one answer missed and another fetched (`placesOf`).
+ * another's pictures. One of them the agent chose is drawn, and its drafts are once their file is there. `saved`: every file of the task, for a picture one answer missed and another fetched (`placesOf`).
  */
 export function drawnOf(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): { files: TurnFile[]; calls: AnswerCall[]; saved: TurnFile[] } {
   const files = filesOfTurns(v, stored, turnIds)
   const quiet = new Set([...turnIds].flatMap(id => quietCalls(files.filter(f => f.turnId === id), imageCallsOf(v, summaries, new Set([id])), filesMayCome(v, id))))
-  return { files: files.filter(f => f.image === undefined || !quiet.has(f.image.call)), calls: imageCallsOf(v, summaries, turnIds).flatMap(c => (quiet.has(c.call) ? quietCall(c) : [c])), saved: [...(stored ?? []), ...(v?.files ?? [])] }
+  const filed = new Set(files.filter(f => f.image === undefined).map(f => f.turnId))
+  const drawn = (f: TurnFile) => f.image === undefined || !quiet.has(f.image.call) || (f.pick !== undefined && (f.pick > 0 || filed.has(f.turnId)))
+  return { files: files.filter(drawn), calls: imageCallsOf(v, summaries, turnIds).flatMap(c => (quiet.has(c.call) ? quietCall(c) : [c])), saved: [...(stored ?? []), ...(v?.files ?? [])] }
 }

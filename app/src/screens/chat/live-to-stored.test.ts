@@ -8,6 +8,7 @@
 //  - a mermaid fence shows as its source in a code block while live, or as nothing (its box appears only at the swap);
 //  - the stored note stays inert, or keeps the live words' marker;
 //  - live words load a picture or link anywhere, even to a host the brand lists, before the server checked them.
+// The pictures of an answer are the same live and read back: another arrangement, a draft as a result, or motion on a reload.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -26,7 +27,7 @@ Element.prototype.scrollBy = () => undefined
 Element.prototype.scrollIntoView = () => undefined
 
 const { agent, demo } = await import('../../agent')
-const { useUi } = await import('../../state/store')
+const { useUi, openChatKey } = await import('../../state/store')
 const { liveWords } = await import('../../state/live-words')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { Chats } = await import('../Chats')
@@ -155,4 +156,32 @@ test('live words link nowhere, even to a listed host; the same words stored do, 
   expect(host.querySelector('img'), 'a picture loaded').toBeNull()
   expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://ups.com/chart.png', 'https://ups.com/track', '#/tools'])
   expect(host.querySelector('[data-md-picture]')?.textContent).toBe('chart')
+})
+
+test('the pictures an answer chose, its drafts and the one that failed are the same after a reload as they were live, and nothing moves', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  HTMLImageElement.prototype.decode = () => Promise.resolve()
+  await (await import('./media-chunk')).mediaChunk.load()
+  const grid = () => [...host.querySelectorAll('ol[aria-label="Images"] > li')].map(t => t.querySelector('img')?.alt ?? t.getAttribute('data-picture'))
+  const row = () => host.querySelector<HTMLButtonElement>('[data-drafts] > button')
+  const look = async () => {
+    const closed = [grid(), row()?.textContent]
+    await act(async () => row()!.click())
+    return [...closed, [...host.querySelectorAll('ol[aria-label="Drafts"] > li')].map(t => t.querySelector('img')?.alt ?? t.textContent)]
+  }
+  await ask('Make Riviera prints and pick the best eight')
+  await until(() => row() !== null && useUi.getState().runs[openChatKey(useUi.getState(), agent.read())!] === undefined, 'the answer ends')
+  const live = await look()
+  expect(live[0]).toEqual(['4-1', '5-2', '6-2', '5-5', '4-4', '6-3', '5-1', '5-4'].map((n, i) => `Image ${i + 1}: riviera-prints-7c1e4${n}.webp`))
+  expect(live[1]).toContain('Show 5 drafts')
+  expect(live[2]).toHaveLength(6)
+  const id = openChatKey(useUi.getState(), agent.read())!
+  act(() => root.unmount())
+  root = createRoot(host)
+  useUi.setState({ views: {}, history: {} })
+  useUi.getState().loadHistory(id)
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(Chats))))
+  await until(() => row() !== null, 'the stored answer shows')
+  expect(host.querySelector('ol[aria-label="Images"] .animate-step-in, [data-drafts].animate-step-in')).toBeNull()
+  expect(await look()).toEqual(live)
 })

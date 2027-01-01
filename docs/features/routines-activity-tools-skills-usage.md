@@ -272,6 +272,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             a saved file deleted from the Library has no row, no Download and no place in "Saved 3 files", its preview
             closes, and one line under Saved files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
             a restore brings it back (docs/features/chats.md, "Chat: a file deleted from the Library");
+            pictures the agent kept as drafts have no row of their own and no place in that count: one closed row under the
+            files, "Show 2 drafts", opens them as small tiles (docs/features/chats.md, "Chat: the results the agent chose, and its drafts");
             the report is what the run answered: the one-line notes the agent wrote while it worked ("Let me check the
             stock") are left out of it and of "Ask about this", as a task folds them away; its cards and tables stay, and so
             do a text of more than one line and the line just before a card, which can hold what was found; a run that

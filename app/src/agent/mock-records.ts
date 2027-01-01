@@ -518,7 +518,8 @@ export class MockAgentRecords extends MockAgentCore {
   }
   /** A file an answer saved, as the task's history names it now: marked while it's in the Library's trash. */
   protected asKept = (f: TurnFile): TurnFile => (this.state.libraryDeleted[f.fileId] ? { ...f, deleted: true } : f)
-  protected inLibrary = (saved: readonly TurnFile[] = []): TurnFile[] => saved.filter(f => !this.state.libraryDeleted[f.fileId])
+  /** The Library doesn't list drafts. */
+  protected inLibrary = (saved: readonly TurnFile[] = []): TurnFile[] => saved.filter(f => f.pick !== 0 && !this.state.libraryDeleted[f.fileId])
   /** What a delete card can list: the Library's live files, and the ones the asking chat saved. */
   protected deletable = (saved?: readonly TurnFile[]) =>
     [...this.listFiles(), ...this.inLibrary(saved).map(f => ({ id: f.fileId, name: f.name, type: fileType(f.name), size: fileSize(f.bytes) }))]

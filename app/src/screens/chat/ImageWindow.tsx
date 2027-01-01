@@ -98,8 +98,9 @@ function Foot({ item, onClose }: { item: LargeMedia; onClose: () => void }) {
  * a video plays with the browser's own controls. Escape, Close, a click on the backdrop or a pull down closes it, and
  * focus goes back to what opened it. It holds the item on screen, not its place in the list: one arriving earlier moves
  * nothing, and if that item leaves the list the viewer closes, so Download and Edit never act on one the person didn't open.
+ * `onShown` hears which item came on screen.
  */
-export default function ImageWindow({ items, index, onClose }: { items: readonly LargeMedia[]; index: number; onClose: () => void }) {
+export default function ImageWindow({ items, index, onShown, onClose }: { items: readonly LargeMedia[]; index: number; onShown?: (index: number) => void; onClose: () => void }) {
   const [shown, setShown] = useState(() => items[index]?.src)
   const at = items.findIndex(m => m.src === shown)
   const gone = at < 0
@@ -142,7 +143,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
             portal={{ root, container: { role: undefined, 'aria-modal': undefined, 'aria-label': undefined } }} noScroll={{ disabled: true }}
             controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnEscape: false }}
             carousel={{ finite: true, preload: 1 }} zoom={{ maxZoomPixelRatio: 2 }} video={{ preload: 'metadata' }}
-            on={{ view: ({ index: i }) => setShown(items[i]?.src) }}
+            on={{ view: ({ index: i }) => { setShown(items[i]?.src); if (items[i]) onShown?.(i) } }}
             styles={foot ? { container: { bottom: FOOT_HEIGHT } } : {}}
             toolbar={{ buttons: [items.length > 1 ? <span key="at" className="px-3 text-sm tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
             render={items.length > 1 ? ICONS : ICONS_ALONE} />

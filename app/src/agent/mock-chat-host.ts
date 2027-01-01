@@ -49,7 +49,7 @@ export interface Host {
   runEnded(): void
   /** A file an answer saved, marked while it's in the Library's trash. */
   asKept(f: TurnFile): TurnFile
-  /** The files a chat's answers saved, less the ones in the Library's trash. */
+  /** The files a chat's answers saved, less the drafts and the ones in the Library's trash. */
   inLibrary(saved: readonly TurnFile[] | undefined): TurnFile[]
   /** What a delete card can list: the demo Library's live files, and the ones this chat saved. */
   deletable(saved: readonly TurnFile[] | undefined): Pick<import('./types').LibraryFile, 'id' | 'name' | 'type' | 'size'>[]

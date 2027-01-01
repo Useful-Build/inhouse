@@ -37,17 +37,20 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoJacketColoursWebm1', name: 'brightframe-c05b82409c.webm', contentType: 'video/webm', bytes: 57213, path: '/library/trail-shell-jacket-colours.webm' },
 ]
 
+const SECOND_CALL = 5
+const printOf = (call: number, i: number): number => (i + (call === SECOND_CALL ? 5 : 0)) % 10
 const RIVIERA_BYTES = [17086, 22296, 14798, 14814, 15438, 17516, 14130, 12128, 18546, 17752]
 /**
  * The pictures the demo's image answers make (mock-script.ts `IMAGES_ASK`), under the names the product gives one: the
- * first words asked for, a mark of the call and its place. `call` tells two answers' files apart. Invented prints, drawn for the demo.
+ * first words asked for, a mark of the call and its place. `call` tells two answers' files apart. Invented prints, drawn for the demo;
+ * one answer's second call (`SECOND_CALL`) goes on through them where its first stopped.
  */
 export const rivieraFiles = (call: number, count: number) => Array.from({ length: count }, (_, i) => ({
   fileId: `f_demoRiviera${String(call).padStart(3, '0')}Print${String(i + 1).padStart(5, '0')}`, name: `riviera-prints-7c1e4${call % 10}-${i + 1}.webp`, contentType: 'image/webp',
-  bytes: RIVIERA_BYTES[i % 10]!, path: `/library/riviera-${(i % 10) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'Muse Image 2.0', width: 640, height: 640 },
+  bytes: RIVIERA_BYTES[printOf(call, i)]!, path: `/library/riviera-${printOf(call, i) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'Muse Image 2.0', width: 640, height: 640 },
 }))
 /** The sizes of answer the demo makes, each a call of its own. */
-export const RIVIERA_CALLS = [4, 10, 1, 2] as const
+export const RIVIERA_CALLS = [4, 10, 1, 2, 5, 5, 4] as const
 
 /** The purchase order a low stock card's fix makes (mock-fixes.ts), as the product writes one (server/stock/order-file.ts). */
 export const ORDER_FILE: DemoFile = {

@@ -44,21 +44,57 @@ const ownShape = (f: { image: { width?: number; height?: number } }, or: { key: 
  * One turn's image calls the chat draws nothing of: those whose pictures the agent made as material for a file of the same
  * answer (`forFile`: a page, a PDF, a deck). They hold no place and aren't drawn while a file of the turn may still come
  * (`open`), and for good once it has saved a file that isn't a made picture: that file is the result, and its pictures
- * stay in the Library. A turn that ends with no such file draws them after all, so nothing that was made is hidden.
+ * are its drafts at most (view.ts `drawnOf`). A turn that ends with no such file draws them after all, so nothing that was made is hidden.
  */
 export function quietCalls(files: readonly TurnFile[], calls: readonly AnswerCall[], open: boolean): string[] {
   const filed = files.some(f => f.image === undefined)
   return calls.filter(c => c.forFile === true && (open || filed)).map(c => c.call)
 }
 
+/** Asking again can't help with this one: image making isn't set up, or a model's key was refused. */
+const needsAdmin = (why: ImageNotMade): boolean => why === 'setup' || why === 'key'
+
 /** What the chat still says of a quiet call: only that image making isn't set up or a model's key was refused, which the person has to hear whatever the pictures were for. */
 export function quietCall(c: AnswerCall): AnswerCall[] {
-  const notMade = c.notMade.filter(m => m.why === 'setup' || m.why === 'key')
+  const notMade = c.notMade.filter(m => needsAdmin(m.why))
   return notMade.length === 0 ? [] : [{ ...c, live: false, notMade }]
 }
 
-/** "2 of 4 ready", while some are there and others still come; null otherwise. */
+/** A picture or another file that no image call has a place for. */
+export type Saved<F extends SavedFile = SavedFile> = { key: string; state: 'saved'; file: F }
+/** What `arranged` reads of a file: an answer's own, or one shown on its own. */
+export type SavedFile = Pick<TurnFile, 'fileId' | 'name' | 'contentType'> & Partial<TurnFile>
+export type Shown = Place | Saved
+
+/**
+ * An answer's places and its other files as they're shown: the results the agent chose in its order, then what it never
+ * chose, in the order it was made; and the drafts, which go behind their own row with the places that failed (one that says
+ * image making isn't set up stays out: the person has to read it). With nothing chosen that's everything, as it came, and
+ * the same goes for a turn that saved only drafts. A chosen picture counts as one after it's deleted, so no draft takes its place.
+ */
+export function arranged<F extends SavedFile>(files: readonly F[], places: readonly Place[]): { results: (Place | Saved<F>)[]; drafts: (Place | Saved<F>)[] } {
+  const turns = [...new Set(files.map(f => f.turnId))]
+  const delivers = new Set(files.filter(f => f.pick !== 0).map(f => f.turnId))
+  const placed = new Set(places.flatMap(p => (p.state === 'ready' ? [p.file.fileId] : [])))
+  const all: (Place | Saved<F>)[] = [...places, ...files.filter(f => !f.deleted && !placed.has(f.fileId)).map((file): Saved<F> => ({ key: file.fileId, state: 'saved', file }))]
+  const fileOf = (s: Shown) => (s.state === 'ready' || s.state === 'saved' ? s.file : undefined)
+  const pick = (s: Shown) => fileOf(s)?.pick
+  const isDraft = (s: Shown) => pick(s) === 0 && delivers.has(fileOf(s)?.turnId)
+  const turn = (s: Shown) => turns.indexOf(fileOf(s)?.turnId)
+  const chosen = all.filter(s => (pick(s) ?? 0) > 0).sort((a, b) => turn(a) - turn(b) || pick(a)! - pick(b)!)
+  const aside = all.some(isDraft) ? (s: Shown) => isDraft(s) || (s.state === 'failed' && !needsAdmin(s.why)) : () => false
+  return { results: [...chosen, ...all.filter(s => !((pick(s) ?? 0) > 0) && !aside(s))], drafts: all.filter(aside) }
+}
+
+/** The agent's choice as one word, the same for as long as it stands (a deleted result is still part of it); empty before there is one. */
+export const choiceOf = (files: readonly SavedFile[]): string =>
+  files.filter(f => (f.pick ?? 0) > 0).map(f => `${f.turnId} ${String(f.pick).padStart(4, '0')} ${f.fileId}`).sort().join()
+
+/** "2 of 4 ready" for the calls that still have pictures to come, while some of theirs are there; null otherwise. */
 export function readyWords(places: readonly Place[]): string | null {
-  const ready = places.filter(p => p.state === 'ready').length
-  return ready > 0 && places.some(p => p.state === 'waiting') ? `${ready} of ${places.length} ready` : null
+  const callOf = (p: Place) => p.key.slice(0, p.key.lastIndexOf('.'))
+  const running = new Set(places.filter(p => p.state === 'waiting').map(callOf))
+  const theirs = places.filter(p => running.has(callOf(p)))
+  const ready = theirs.filter(p => p.state === 'ready').length
+  return ready > 0 ? `${ready} of ${theirs.length} ready` : null
 }

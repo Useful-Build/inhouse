@@ -647,7 +647,7 @@ Chat: pictures the agent makes
             images"), at the shape asked for; window light covers each place: sun (moonlight in the dark theme) through
             the two windows of the Inhouse mark onto a wall, past an olive branch moving in one breeze across the grid. Once a
             picture can be drawn, whatever order they come in, it shows where the light falls, then the light opens until
-            all of it is lit (3 s), with "2 of 4 ready" at the line's end. Each picture opens its own place the moment it's
+            all of it is lit (3 s), with "2 of 4 ready" at the line's end, counting only the calls still at work. Each picture opens its own place the moment it's
             saved, while the answer goes on: no tile is ever added beside the places. Where the browser says it has no graphics chip to
             draw it with, the light is still and fades off the picture; with less motion asked for it's still and a picture is
             simply there. The line says "Working on your images" only
@@ -656,7 +656,7 @@ Chat: pictures the agent makes
             step or words, so an answer that goes on to a page, a PDF or a deck never says it works on pictures that
             are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
-            first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
+            first six (four when narrow) with a strip of the newest and Show all, so a picture made later shows there as it comes. On each tile: Enlarge (the whole tile),
             Edit and Download, both always showing, side by side at its foot, on a picture the agent made and on one saved
             any other way (a chart, a copy, a connected tool's photo, an SVG); a video has no Edit; no file card repeats a
             picture. The viewer adds the place in the set ("2 of 3") and "Use as reference" for each still picture, with
@@ -727,13 +727,12 @@ Chat: pictures the agent makes
   Gaps:     a Stop in the moment the choice is being written finds it made: it's whole, and shown. Two choices at the same moment
             can reach an open chat in the other order than they were stored, until a reload. Once every result of an answer was deleted
             and its 30 days are over, its drafts are all it has and show as its results. The pictures of an answer with
-            nothing but drafts made for a file show in the chat but not in the Library. The chat draws an answer's drafts among its results until its own drafts row is there, and never draws one made for a
-            file beside that file, so such a draft is reached only through the agent. Whether the agent names its results when it should is known only from the paid
+            nothing but drafts made for a file show in the chat but not in the Library. Whether the agent names its results when it should is known only from the paid
             eval (evals/images I13, not run yet). Edit on a saved picture (one no image tool made) and its absence in a Slack task are unit-tested only, with
             no browser spec. Whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
-            file too, that picture is a draft nobody is shown. A picture made for a file in one answer and used in a
+            file too, that picture is a draft, behind the row under the file's card. A picture made for a file in one answer and used in a
             later one is the first answer's own picture: so too when the agent asks a question between the pictures
             and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
@@ -752,6 +751,43 @@ Chat: pictures the agent makes
             through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
             answer ends, not until its call does; none was seen on house
 
+Chat: the results the agent chose, and its drafts
+  Path:     an answer whose agent said which of its pictures are the results, and in what order (`pick` on each file; the
+            live event `images.chosen`; demo: "Make Riviera prints and pick the best eight"); a routine run's sheet
+  Selector: the list "Images" (the results); `[data-drafts]`: the row's button "Show <n> drafts" / "Hide <n> drafts" and,
+            open, the list "Drafts"; "Edit draft <n>", "Retry draft <n>", "Enlarge <name>", "Download <name>"
+  Expected: the results show in the agent's order, six first as ever, then any picture it never chose (one made later, one it
+            left out). Under them one closed row, "Show 13 drafts" ("Show 1 draft"), with the quiet words "Pictures made
+            along the way"; open, the drafts are small tiles with what any picture has on it. A picture that failed goes in with the
+            drafts, uncounted, and stays after the results when there are none. In an answer with no choice nothing changes: every
+            picture shows as it was made and there's no row; the same for one stopped before the choice, and for one
+            that saved only drafts. A deleted result leaves its place empty, never to a draft, and a deleted draft isn't
+            counted in the row; both count in the line that says how many are deleted. Pictures made for a page, a PDF or a
+            deck are drafts from the start: nothing shows of them until the file's card is there, then the row comes with it, under the card.
+            Live, the grid changes once: it stays as it is until every result can be drawn, 2 s at most, then
+            the results take their order and the rest go behind the row. A result that wasn't in that spot fades up where it
+            stands (with less motion asked for it's simply there), one that was stays still, and nothing above the grid
+            moves. With Show all open the drafts start open. A choice that is the first thing to draw (only pictures
+            made for a file, or saved by the agent's own code) waits the same way, with nothing there until then. A second choice
+            changes it once more, and only what it moved; a drafts row already there stays still. The keyboard stays on the same
+            control of the same picture, or goes to the first result when that picture is behind the row or folded away. A
+            reload, another tab or coming back to the task shows the same at once, with no motion. In the large viewer the
+            results are one set and the drafts another, each with its own count, and a picture open through the change stays open.
+            A chosen picture no image model made fills its tile at its own shape, as a made one does, once the server has
+            its size; without one it's whole inside a square. A routine run's sheet lists the results in order, each with its row, then
+            the same drafts row (no Edit there), and "Saved 3 files" leaves the drafts out
+  Covered:  e2e/chat-images.spec.ts (every frame of the demo's fourteen pictures: the old order, then the new one, no result
+            blank, the grid never gone, nothing above moving, the keyboard kept; the row, axe; the task opened again), e2e/visual.spec.ts (chat-images-drafts: working, settled, closed,
+            open), src/screens/chat/made-images.test.ts (who is a result and who a draft at each moment, live and stored),
+            src/screens/chat/PictureGrid.test.ts (the wait, what it loads held until drawn, the one change, what fades, a second choice, the keyboard, the row, the strip,
+            a saved picture's shape), src/screens/chat/live-to-stored.test.ts (the demo's answer read back),
+            src/screens/chat/AnswerFiles.test.ts (under a page's card; a choice with nothing drawn before it), src/screens/RoutineRun.test.ts (a run's sheet)
+  Gaps:     the demo keeps an answer's pictures in the page only, so its browser spec opens the task again and doesn't load the
+            page again. A draft that can't be read gets a file card among the answer's, as any picture does. A picture the agent
+            turned (a phone photo's own rotation) has no stored size, so it's the one in a square. Closing the large
+            viewer after the change puts the keyboard back on the picture it was opened from only if that one didn't move. The demo's
+            pictures are static files, so that a saved file's loaded picture is reused and not fetched again at the change is unit-tested only
+
 Chat: a file deleted from the Library
   Path:     an answer that saved pictures or files -> one is deleted on the Library page, by the agent's Delete card or by a
             teammate, or restored from Recently deleted (demo: "Make ten Riviera prints", then "Delete three of the
@@ -762,7 +798,7 @@ Chat: a file deleted from the Library
             file deleted" for anything that isn't a picture, "2 images and 1 file deleted" for both. With every file
             gone the line stands alone under the words. A restore puts each picture back in its own place. Both show at
             once in every open tab, in a task that is open or was opened before, and the same after a reload, for
-            everyone who can see the task, its owner too, whoever deleted it. The same in a routine run's sheet: the
+            everyone who can see the task, its owner too, whoever deleted it. The large viewer closes only when the picture on screen goes, and a restore never opens it. The same in a routine run's sheet: the
             count beside Saved files leaves the deleted ones out. The files brought into the agent's folder for the
             next turn leave out the deleted ones, and a restored one comes back. An answer with nothing deleted looks
             as it did. Who may open a file's address hasn't changed: a task's owner can still open a deleted one they have the
@@ -781,9 +817,7 @@ Chat: a file deleted from the Library
             the task is read again, but an older page of its history already on screen keeps the file until a reload.
             A reload while an answer is still running can show a file of it that was just deleted until the next reload.
             A delete that lands between a page reading the task and its connection opening shows once the task is read
-            again: a new connection hears that the Library changed, not which files. In the large viewer: when the picture
-            it was opened on is deleted, it closes even if the person has paged on to another, and opens again by itself
-            if that picture is restored while others are left.
+            again: a new connection hears that the Library changed, not which files.
             The line goes, with the files, when the trash is emptied (up to 30 days)
 
 Chat: a saved file's card

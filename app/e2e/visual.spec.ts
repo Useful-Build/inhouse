@@ -2,7 +2,7 @@
 // visual.spec.ts-snapshots/. The visual-desktop (1440x900) and visual-phone (390x844) projects run it.
 // Update the baselines on purpose with npm run test:visual:update; the image diff then shows in the PR.
 import { expect, test } from './csp.js'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { approvalsCounted, atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
 
@@ -298,6 +298,53 @@ for (const theme of THEMES) {
     await pointerAway(page)
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-images-ten.png`)
+  })
+
+  // Fourteen prints in three calls, eight of them chosen: the strip with the newest while the third call works; settled, before
+  // the answer's words; then done, with the drafts closed and open, the one that failed among them.
+  test(`${theme} · chat-images-drafts`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install()
+    const field = await newChat(page, theme)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    const log = page.getByRole('log', { name: 'Conversation' })
+    const line = page.locator('[data-thinking]')
+    const drafts = log.locator('[data-drafts]')
+    const says = (words: string) => async () => (await line.allInnerTexts()).join().includes(words)
+    /** The foot of the grid in view, and every picture there drawn. */
+    const ready = async (foot: Locator) => {
+      await foot.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await expect.poll(() => log.locator('.pictures img').evaluateAll(l => l.every(i => i.getClientRects().length === 0 || ((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)))).toBe(true)
+    }
+    try {
+      await field.fill('Make Riviera prints and pick the best eight')
+      await page.locator('[data-composer] [data-composer-send]').click()
+      await runUntil(page, says('2 of 4 ready'), 50, 'the third call has two of its four', 40_000)
+      await ready(log.getByRole('button', { name: 'Show all 14' }))
+      await expect(page).toHaveScreenshot(`${theme}-chat-images-drafts-working.png`)
+      await runUntil(page, says('Choosing your images'), 50, 'the agent chooses', 30_000)
+      // The choice comes 1.8 s on; the grid then waits on its pictures, not on the clock.
+      await page.clock.runFor(1850)
+      await expect(drafts).toBeVisible()
+      await ready(drafts)
+      await expect(page).toHaveScreenshot(`${theme}-chat-images-drafts-settled.png`)
+    } finally {
+      await page.clock.resume()
+    }
+    await expect(log).toContainText("in the order I'd hang them.", { timeout: 30_000 })
+    await expect(log).not.toHaveAttribute('aria-busy', 'true')
+    await pointerAway(page)
+    await ready(drafts)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-drafts-closed.png`)
+    await drafts.getByRole('button', { name: /^Show 5 drafts/ }).click()
+    await expect(drafts.getByRole('listitem')).toHaveCount(6)
+    await pointerAway(page)
+    await ready(drafts)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-drafts-open.png`)
   })
 
   // Three of ten prints deleted from the Library: what is left, and the line under it.
