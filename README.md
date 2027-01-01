@@ -1,6 +1,6 @@
 # Inhouse
 
-**An AI agent that helps run your brand.** It works in the tools you already use, finds what needs attention, prepares the next step and asks before it changes anything, unless you've told it that it can go ahead.
+**An AI agent that helps run your brand.** It works in the tools you already use, finds what needs attention, prepares the next step and asks before it changes anything there, unless you've told it that it can go ahead.
 
 **[Try the live demo](https://demo.usefulbuild.com)** (no sign-in, invented data) · **[Get Inhouse for your brand](https://usefulbuild.com)** · [Releases](https://github.com/Useful-Build/inhouse/releases)
 
@@ -12,7 +12,7 @@ Inhouse checks your store through the day and puts what needs you on Today: over
 
 ### Ask a question, or hand over the work
 
-Ask in plain words, in the app or in Slack. You get one answer from across your tools, with its sources. Then tell it what to do next.
+Ask in plain words, in the app or in Slack. It can read from several of your tools for one answer, and you can open its steps to see what it read. Then tell it what to do next.
 
 ![A task: three stuck orders in a table, then a new morning routine and a Slack post waiting for approval.](docs/images/readme/task.png)
 
@@ -24,13 +24,13 @@ A card shows what will change and where. Approve it, ask for something different
 
 ### Decide what it may do alone
 
-Changes to your Shopify store start switched off. An Admin turns on the ones you want and sets the limits. Some can run without asking, up to a daily limit. Refunds, cancelled orders and price changes always ask.
+Changes to your Shopify store start switched off. An Admin turns on the ones you want and sets the limits. A few, such as order tags and adding stock, can then run without asking, up to a daily limit. Any Shopify change that moves money, reaches a customer or can't be undone always asks, so every refund, cancelled order and new price waits for a yes. Changes in your other tools ask first, until an Admin lets one run without asking.
 
 ![Shopify permissions: limits for adding order tags, per day, per action and per approval.](docs/images/readme/limits.png)
 
 ### Connect your tools
 
-Start with Shopify, then add others such as ShipBob, Klaviyo, Gorgias, Stripe, Triple Whale and Slack. An Admin connects a tool for the whole team or just for themselves, and can add one that isn't listed if it supports MCP, the open standard for connecting tools to AI.
+Useful Build connects your Shopify store for you. An Admin adds the others, such as ShipBob, Klaviyo, Gorgias, Stripe, Triple Whale and Slack, for the whole team or just for themselves. If a tool isn't listed, an Admin can add it by its web address, as long as it supports MCP, the open standard for connecting tools to AI.
 
 ![Plugins: tools grouped by what they're for, with the ones that need attention on top.](docs/images/readme/plugins.png)
 
@@ -58,7 +58,7 @@ Results counts the problems found, the changes approved and the fixes that held.
 
 One React app, two builds:
 
-- **The demo** runs a scripted agent on invented data. Nothing real is connected. It deploys on every merge into `main`.
+- **The demo** runs a scripted agent on invented data. Nothing real is connected. Merging into `main` deploys it.
 - **The product** runs the real agent on Cloudflare: a Worker with Durable Objects, D1 and R2, a container for the agent and a separate connector hub that holds the tool connections.
 
 Both share the same screens through one `AgentClient` interface. The code is in [`app/`](app/), and [its README](app/README.md) has the details.
