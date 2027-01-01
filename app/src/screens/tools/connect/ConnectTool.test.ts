@@ -134,7 +134,8 @@ const fill = async (id: string, value: string) => {
   })
 }
 /** Pastes an address and checks it. */
-const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Continue') }
+// Emptied first: a refused address keeps Continue off until the field changes.
+const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', ''); await fill('connect-address', url); await press('Continue') }
 const notice = () => page().querySelector('[data-connect-notice]')
 /** The points on what the connector may do, icon names left out. */
 const points = (at: Element) => [...at.querySelectorAll('[data-points] [data-row]')].map(p => [p.getAttribute('data-row'), p.lastElementChild!.textContent])
@@ -268,6 +269,21 @@ describe('checking the address', () => {
     fake.detect.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again."))
     await check()
     expect(notice()?.textContent).toContain("You're offline. Check your connection and try again.")
+  })
+  test('Continue is off after a refused address until it is edited, and stays on when the tool was only slow', async () => {
+    fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'firewall_page' }))
+    await show()
+    await check()
+    expect(button('Continue')?.disabled).toBe(true)
+    await fill('connect-address', 'https://mcp.kestreldesk.com/v2')
+    expect(button('Continue')?.disabled).toBe(false)
+    expect(notice()).toBeNull()
+    fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'timed_out' }))
+    await press('Continue')
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.timed_out)
+    expect(button('Continue')?.disabled).toBe(false)
+    await check('http://mcp.kestreldesk.com/mcp')
+    expect(button('Continue')?.disabled).toBe(true)
   })
   test('Copy details puts the title, the sentence, the short reason and the host on the clipboard, and says it did only once it has', async () => {
     fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'redirected' }))

@@ -39,7 +39,7 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
   if (already) {
     await qa.check(`SKIPPED: ${VENDOR} is already connected, so the connect wasn't exercised (disconnect it on house first)`, async () => false);
   } else {
-    const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Finish|Sign in|Sign in again|Add key|Try again|Connect), ${v}$`) }).first();
+    const resume = main.getByRole("button", { name: new RegExp(`^(Finish|Sign in|Sign in again|Add API key|Add key|Try again|Connect), ${v}$`) }).first();
     if (await resume.count()) await qa.click(resume, await resume.getAttribute("aria-label"));
     else {
       qa.note(`no entry for ${VENDOR}: connecting from its address`);

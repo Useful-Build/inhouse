@@ -62,7 +62,7 @@ if (ready) {
 
 if ((await connected()) === 0) {
   await qa.step(`Connect ${VENDOR} again, past its consent`, async () => {
-    const start = main.getByRole("button", { name: new RegExp(`^(Connect|Continue|Finish|Sign in|Try again), ${v}$`) }).first();
+    const start = main.getByRole("button", { name: new RegExp(`^(Connect|Finish|Sign in|Add API key|Try again), ${v}$`) }).first();
     if (await start.count()) await qa.click(start, await start.getAttribute("aria-label"));
     else {
       qa.note(`no Connect button on its row: connecting from its address`);

@@ -59,6 +59,9 @@ const NOT_REACHED = "We couldn't reach Inhouse. Try again in a moment."
 export const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
   (signedIn ? ADVICE_SIGNED_IN[reason] : undefined) ?? ADVICE[reason] ?? null
 
+/** A refused address that asking again would refuse again. A slow or unreachable tool isn't one: the same address can work the next time. */
+export const addressRefused = (n: Notice): boolean => n.reason !== null && ADVICE[n.reason] !== LATER
+
 const TITLE: Record<Where, string> = {
   detect: "We couldn't check that address", prepare: "We couldn't set it up", signin: "We couldn't start the sign-in", credential: "We couldn't save that",
   confirm: "We couldn't save its actions", tools: "We couldn't read its actions", load: "We couldn't open this connection", connector: "We couldn't start the connector",
