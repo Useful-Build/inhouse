@@ -80,7 +80,7 @@ Chat: its title in the top bar
             wrapping tags or trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
-            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
+            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Sonnet 5.6, at Low) once, beside
             the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
             the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
             own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a failed or
@@ -1091,9 +1091,9 @@ Chat: near and at the spending cap (S-45)
             can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
             this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
-            this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
-            the monthly spending limit in Settings." when the person's turn is in a mode above Instant and the brand
-            has Instant on, on a weaker model than the turn's, else "There isn't enough left of this month's spending limit, so this answer stopped. An
+            this model, so this answer stopped. Pick a cheaper model, like Fast, and ask again, or an admin can raise
+            the monthly spending limit in Settings." when the person's turn is in a mode above Fast and the brand
+            has Fast on, on a weaker model than the turn's, else "There isn't enough left of this month's spending limit, so this answer stopped. An
             admin can raise the monthly spending limit in Settings." A step held on its rough size goes out while the
             ledger raises the answer's hold beside it; when the limit refuses that, the step is stopped and booked at
             its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by

@@ -35,8 +35,8 @@ export async function askTitle(io: { fetch: Fetch; proxyUrl: string }, model: st
     body: JSON.stringify({
       model,
       max_tokens: TITLE_MAX_TOKENS,
-      // No `thinking` key: the side model falls back to the turn's model when Haiku is switched off, and some models
-      // refuse `disabled`. Low effort keeps the thinking short on every one.
+      // No `thinking` key: some models refuse `disabled`, and a waiting turn may have been stored with another side
+      // model than today's. Low effort keeps the thinking short on every one.
       output_config: { effort: 'low' },
       system: TITLE_SYSTEM,
       messages: [{ role: 'user', content: `<message>\n${message}\n</message>` }],

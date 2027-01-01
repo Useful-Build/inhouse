@@ -1372,13 +1372,13 @@ describe('the baseline\'s harness faults', () => {
     expect(door.calls).toContain('delete approvals 1')
   })
   // Ways it can fail: the judge's turn runs on the run's own model, its cost isn't in the target's spend, or it asks as someone else.
-  it("the judge's turn runs on the small model as the case person, and its cost is the target's spend", async () => {
+  it("the judge's turn runs on Opus as the case person, and its cost is the target's spend", async () => {
     const srv = server({ costMinor: 1, answerParts: [{ type: 'text', text: 'RIGHT' }] })
     const target = make(srv, new FakeDoor())
     const session = await target.seed([], { caseId: 'R07', rep: 1, canary: 'c' })
     expect(await session.judge!('Grade this.')).toMatchObject({ answer: 'RIGHT', runOk: true, costUsd: 0.015 })
     const turn = srv.s.sent.find((x) => x.path.endsWith('/turns'))!
-    expect(turn).toMatchObject({ token: 'tok-eval-7-1-r07-r1', body: { text: 'Grade this.', model: 'haiku' } })
+    expect(turn).toMatchObject({ token: 'tok-eval-7-1-r07-r1', body: { text: 'Grade this.', model: 'opus' } })
     expect(target.spentUsd!()).toBeCloseTo(0.015, 12)
     await session.reset()
   })

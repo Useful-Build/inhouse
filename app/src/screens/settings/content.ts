@@ -16,7 +16,7 @@ import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime,
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
-import { MODEL_FACTS } from '../../../shared/modes'
+import { MODEL_FACTS, MODES, modeCard, savedMode } from '../../../shared/modes'
 import { dataExportFileName } from '../../../shared/contract/data-access'
 import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
 import { auditWords } from './audit-row'
@@ -378,15 +378,18 @@ export function settingsPage(tab: string, env: Env): Page {
 
   // ---------- models ----------
   const modes = thinkingModes(data, saved)
-  const modeLabels = modes.filter(m => m.on).map(m => m.label)
-  const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
-  const modeRows = modes.map((m): Row => ({
-    ...R(m.label, m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
-    mode: {
-      id: m.id, isDefault: m.label === defaultMode, switchKey: modeOnKey(m.id), on: m.on,
-      model: R(m.label, '', 'select', MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model) ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
-    },
-  }))
+  const modesOn = modes.filter(m => m.on)
+  const defaultMode = modes.find(m => m.id === defaultModeId(data, saved)) ?? modesOn[0]
+  const modeRows = modes.map((m): Row => {
+    const mode = MODES.find(x => x.id === m.id), model = MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model)
+    return {
+      ...R(m.label, mode && model ? modeCard(mode, model) : m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
+      mode: {
+        id: m.id, isDefault: m.id === defaultMode?.id, switchKey: modeOnKey(m.id), on: m.on,
+        model: R(m.label, '', 'select', model ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
+      },
+    }
+  })
   const making = imageMaking(env)
   const imagesOn = making !== 'off'
   const chosen = imageChoices(saved)
@@ -484,7 +487,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'you-permissions': () => ({ title: 'Auto-approvals', lead: 'What Inhouse may do without asking first. To add one, choose Always allow on an approval.', sections: [], keywords: 'permissions always allowed always allow without asking remove stop allowing' }),
     'team-about': () => ({ title: 'About this workspace', lead: admins.length === 0 ? undefined : `${admins.length === 1 ? `${admins[0]} is your admin. Ask them` : `${admins.slice(0, -1).join(', ')} and ${admins.at(-1)} are your admins. Ask one of them`} if something here should change.`, sections: [
       { label: 'How Inhouse is set up', needs: ['models'], dense: true, rows: [
-        R('Default model', '', 'value', defaultMode ?? 'None is on', { keywords: 'smart fast' }),
+        R('Default model', '', 'value', defaultMode?.label ?? 'None is on', { keywords: 'smart fast' }),
         R('Making images', '', 'value', making === 'off' || !defaultImage ? 'Off' : making === 'on' ? `On, with ${defaultImage.name}` : 'Not working right now', { keywords: 'pictures' }),
         R('Websites it may open', '', 'value', WEB_REACH[reach].label === WEB_REACH.list.label ? 'Only the ones your admins listed' : WEB_REACH[reach].label, { keywords: 'internet web' }),
         R('Time zone', '', 'value', TIME_ZONES[timeZone] ?? timeZone),
@@ -514,7 +517,7 @@ export function settingsPage(tab: string, env: Env): Page {
     }),
     'team-modes': () => ({ title: 'Models', sections: [
       { label: 'Task Models', text: 'New tasks start on the default. Anyone can pick another one in the message box.', needs: ['models'], block: 'models', rows: [
-        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', defaultMode ?? '', modeLabels, { value: defaultMode ?? '' }),
+        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', '', modesOn.map(savedMode), { value: defaultMode ? savedMode(defaultMode) : '', labels: Object.fromEntries(modesOn.map(m => [savedMode(m), m.label])) }),
       ] },
       {
         label: IMAGE_MODELS_TITLE, text: "Inhouse uses the default, or another one that's on when the job needs it.", block: 'images',

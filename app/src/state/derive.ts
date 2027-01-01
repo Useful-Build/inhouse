@@ -5,7 +5,7 @@ import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, 
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
-import { MODEL_FACTS, MODES, modeSub } from '../../shared/modes'
+import { MODEL_FACTS, MODES, modeSavedAs, modeSub } from '../../shared/modes'
 
 export interface Ctx {
   agent: AgentState
@@ -783,7 +783,7 @@ export const thinkingModes = (data: AgentData, saved: Record<string, string>): T
 /** The model a new question uses: the saved Default model if it is on, else the agent's default, else the first mode that is on. */
 export const defaultModeId = (data: AgentData, saved: Record<string, string>): string => {
   const on = thinkingModes(data, saved).filter(m => m.on)
-  return (on.find(m => m.label === saved['g:mode']) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
+  return (on.find(m => m.id === modeSavedAs(saved['g:mode'])?.id) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
 }
 
 /** The mode a question uses: the one picked in the composer if the team can still use it, else the default. Undefined when the agent has no models. */

@@ -45,6 +45,8 @@ export interface JobDeps {
   memberActive(memberId: string): Promise<boolean>
   /** Route 29's settings for the root turn's picker id, read now. Throws when D1 can't answer. */
   settings(pickerId: string): Promise<JobTurnSettings | { refused: 'model_off' | 'invalid' }>
+  /** The brand's default model, for a job whose root turn ran on a mode that is gone. Refused: no model is usable. */
+  defaultSettings(chatId: string): Promise<JobTurnSettings | { refused: unknown }>
   /** Writes the job's bell notice, idempotent by `id`. Throws when D1 can't answer. */
   notify(n: JobNotice): Promise<void>
 }

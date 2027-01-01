@@ -327,7 +327,7 @@ export const LiveFrameSchema = z.discriminatedUnion('kind', [
 ])
 export type LiveFrame = z.infer<typeof LiveFrameSchema>
 
-/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
+/** A model as the picker names it (`fable`, `opus`, `sonnet`): the id in the `tm:<id>:…` settings keys. */
 export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
 
 /**

@@ -91,6 +91,8 @@ export function jobDeps(env: Env): JobDeps {
       if ('refused' in r) return { refused: r.refused.code === 'invalid' ? 'invalid' : 'model_off' }
       return r
     },
+    // In a routine's run chat, the model its routine runs on (a system routine's floor).
+    defaultSettings: async chatId => submitSettings(env.DB, await routineOriginOfChat(env.DB, chatId)),
     async notify(n) {
       await env.DB.batch([addNotice(env.DB, jobNoticeInput(n))])
     },
@@ -99,13 +101,8 @@ export function jobDeps(env: Env): JobDeps {
 
 /** The asks' ports: with the texts, an action's result that comes after its asking turn ended goes into the chat as one resume turn. */
 export function asksDeps(env: Env): AsksDeps {
-  return {
-    texts: ACTION_TEXTS,
-    settings: jobDeps(env).settings,
-    // A resume whose asking turn is gone or whose model is off runs on the brand's default model; in a routine's run chat,
-    // on the model its routine runs on (a system routine's floor).
-    defaultSettings: async chatId => submitSettings(env.DB, await routineOriginOfChat(env.DB, chatId)),
-  }
+  const { settings, defaultSettings } = jobDeps(env)
+  return { texts: ACTION_TEXTS, settings, defaultSettings }
 }
 
 // ---------- the check-back's ports (check-back.ts) ----------

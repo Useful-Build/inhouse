@@ -3,7 +3,7 @@
 // with its running usage) and closed exactly once from a `finally` that also runs when the caller goes away.
 // `POST /model/v1/messages/count_tokens` (the CLI's own counts) passes unpriced, at most 50 per turn.
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
-import { modelByApiId, resolveModel } from '../model/catalog.ts'
+import { modelByApiId, modelStillOn } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { InputRate, PriceModifiers, TokenUsage } from '../model/pricing.ts'
@@ -68,14 +68,12 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   if (typeof model !== 'string' || (model !== grant.model && model !== grant.sideModel && model !== grant.subagentModel)) {
     return messagesError(403, 'permission_error', 'This turn may not use that model.')
   }
-  // The switched-off model: resolveModel decides, from the brand's settings as they are now. The turn's own model goes by
-  // the mode the turn runs in; its side and helpers' models by the mode spelled like them (catalog.ts `helperModel`).
-  const entry = modelByApiId(model)
+  // The switched-off model: `modelStillOn` decides, from the brand's settings as they are now.
   const settingsSince = d.now()
   const settings = await d.settings()
   const settingsMs = Math.max(0, d.now() - settingsSince)
-  const resolved = entry ? resolveModel(model === grant.model ? grant.pickerId ?? entry.id : entry.id, settings) : null
-  if (!entry || !resolved || 'refused' in resolved) return messagesError(403, 'permission_error', 'model_off')
+  const entry = modelStillOn(model, grant, settings)
+  if (entry === null) return messagesError(403, 'permission_error', 'model_off')
   const price = entry.price as Price
   // The WebSearch switch (P8a S, S-42), from the brand's settings as they are now: on only when stored true (new brands seed it on; missing row stays off).
   const webSearch = webSearchOn(settings['t:websearch'])

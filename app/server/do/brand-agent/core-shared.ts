@@ -17,6 +17,7 @@ import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { SavedNotes } from '../../mcp/tools/memory/notes.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
+import type { JobTurnSettings } from './jobs/types.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 /** A turn's ids as its spans carry them. */
@@ -193,6 +194,11 @@ export interface CoreDeps {
    * turn starts (it may have waited in the queue since route 29 resolved it). Throws when the settings can't be read.
    */
   modelUsable: (asks: readonly ModelAsk[]) => Promise<boolean[]>
+  /**
+   * What a new turn in this chat runs on by default (the brand's Default model; a routine's run chat, what its routine runs
+   * on), for a turn stored on a mode that is gone. Refused: no model is usable. Throws when the settings can't be read.
+   */
+  defaultSettings: (chatId: string) => Promise<JobTurnSettings | { refused: unknown }>
   /**
    * The brand's web search switch read again when the turn starts (`ADMIT_ONE_CALL`: the egress then keeps the turn's
    * own switches, so a switch turned off while the turn waited applies here). Absent (tests): the turn keeps what it

@@ -21,8 +21,8 @@ describe('modelUsable over D1 settings', () => {
   })
 
   it('one read answers for several ids, in order', async () => {
-    await setSetting('tm:haiku:on', 'off')
-    expect(await modelUsable(stores)(['sonnet', 'haiku', 'nope'])).toEqual([true, false, false])
+    await setSetting('tm:opus:on', 'off')
+    expect(await modelUsable(stores)(['sonnet', 'opus', 'haiku', 'nope'])).toEqual([true, false, false, false])
   })
 
   it('an unpriced model → false; an unknown id → false', async () => {
@@ -34,12 +34,12 @@ describe('modelUsable over D1 settings', () => {
   it('Smart off leaves Max on, though both run Opus; the cheapest mode counts as cheaper only on a weaker model', async () => {
     await setSetting('tm:opus:on', 'off')
     expect(await modelUsable(stores)(['fable', 'opus'])).toEqual([true, false])
-    const cheaper = async () => modelUsable(stores)([{ cheaperThan: 'claude-opus-5-6' }, { cheaperThan: 'claude-haiku-5-5' }])
+    const cheaper = async () => modelUsable(stores)([{ cheaperThan: 'claude-opus-5-6' }, { cheaperThan: 'claude-sonnet-5-6' }])
     expect(await cheaper()).toEqual([true, false])
-    await setSetting('tm:haiku:model', 'fable')
+    await setSetting('tm:sonnet:model', 'fable')
     expect(await cheaper()).toEqual([false, false])
-    await setSetting('tm:haiku:model', null)
-    await setSetting('tm:haiku:on', 'off')
+    await setSetting('tm:sonnet:model', null)
+    await setSetting('tm:sonnet:on', 'off')
     expect(await cheaper()).toEqual([false, false])
   })
 })
@@ -47,7 +47,7 @@ describe('modelUsable over D1 settings', () => {
 describe('the other models a start checks again', () => {
   it('a former id checks as its entry, an unknown one as off', () => {
     const turn = { turn_id: 't', model: 'claude-opus-5-5', side_model: 'claude-haiku-5-5', subagent_model: 'claude-sonnet-5-5' }
-    expect(recheckIds(turn)).toEqual(['haiku', 'sonnet'])
-    expect(recheckIds({ ...turn, subagent_model: 'claude-sonnet-4-5' })).toEqual(['haiku', 'unknown:claude-sonnet-4-5'])
+    expect(recheckIds(turn)).toEqual(['sonnet'])
+    expect(recheckIds({ ...turn, subagent_model: 'claude-sonnet-4-5' })).toEqual(['unknown:claude-sonnet-4-5'])
   })
 })

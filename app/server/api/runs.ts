@@ -77,7 +77,7 @@ const SUBAGENT_DOWNGRADE_FROM: readonly string[] = ['opus', 'fable']
 /** The choice, from the turn's resolved model and the brand's settings: the cheaper Sonnet when it's on, else the turn's model. */
 export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG): string {
   if (!SUBAGENT_DOWNGRADE_FROM.includes(turn.id)) return turn.apiId
-  return helperModel('sonnet', settings, catalog) ?? turn.apiId
+  return helperModel(settings, catalog) ?? turn.apiId
 }
 
 /**
