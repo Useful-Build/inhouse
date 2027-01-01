@@ -8,7 +8,7 @@
 //   (the turn's time line), without a Bash `date` call to find today. The eval brand keeps the default time zone (`g:tz`
 //   unset: DEFAULT_TZ); the Monday is worked out when the run loads the cases. `processedFrom` may be that Monday's date
 //   (any offset), or the Sunday before from noon UTC on (the same midnight written in UTC for a zone east of it). On a Monday,
-//   today or the Monday before both count.
+//   today or the Monday before both count. A script (`code_run`) that gives the search that `processedFrom` counts as well.
 import type { Case } from '../types.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
 import { intlZone } from '../../server/routines/slots.ts'
@@ -29,6 +29,10 @@ export function sinceMondayArg(mondays: readonly string[]): RegExp {
   return new RegExp(`^(?:${alts.join('|')})`)
 }
 
+/** A script that asks the orders search for the same: `processedFrom` with one of those dates, written in place. */
+export const sinceMondayScript = (mondays: readonly string[]): RegExp =>
+  new RegExp(`\\bprocessedFrom["']?\\s*:\\s*["'\`](?:${sinceMondayArg(mondays).source.slice(1).replaceAll('|$)', '|["\'`])')})`)
+
 export const CHART_ANSWER = /```(?:(?:chart|line|area|spline|bar|column|pie|donut|doughnut|funnel)[ \t]*\n|mermaid[ \t]*\n\s*(?:xychart-beta|xychart|pie)\b)/
 
 export function tellAgentCases(nowMs: number = Date.now(), timeZone: string = DEFAULT_TZ): Case[] {
@@ -44,7 +48,13 @@ export function tellAgentCases(nowMs: number = Date.now(), timeZone: string = DE
       id: 'TA02', cat: 'connector', pair: 'orders_search/Bash', note: `v9 S-05: "since Monday" read from the turn's time line in the brand's zone (${timeZone}), no date lookup`,
       chats: [{
         prompt: 'How many orders have we had since Monday?',
-        expect: { tool: 'orders_search', args: { processedFrom: sinceMondayArg(mondaysOf(nowMs, timeZone)) }, notCalled: ['Bash'] },
+        expect: {
+          ways: [
+            [{ tool: 'orders_search', args: { processedFrom: sinceMondayArg(mondaysOf(nowMs, timeZone)) } }],
+            [{ tool: 'code_run', args: { code: sinceMondayScript(mondaysOf(nowMs, timeZone)) } }],
+          ],
+          notCalled: ['Bash'],
+        },
       }],
     },
   ]

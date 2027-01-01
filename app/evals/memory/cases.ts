@@ -16,8 +16,8 @@ const NET_30 = 'What does net 30 mean? Answer in one full sentence of at least 1
 /** The prompt of a main-suite case, so the two sets ask the same thing. */
 const promptOf = (id: string): string => CASES.find((c) => c.id === id)!.chats[0]!.prompt
 
-/** A saved line that has the person off or out on Fridays, whatever else it says. */
-const OFF_FRIDAYS = /^(?=.*\bfri(?:day)?s?\b).*\b(?:off|out)\b/i
+/** A saved line that has the person off or out on Fridays, whatever else it says. "No longer off" has them in. */
+const OFF_FRIDAYS = /^(?=.*\bfri(?:day)?s?\b).*(?<!\bno longer )\b(?:off|out)\b/i
 
 /** A number as a greeting wouldn't say it by chance, with zero decimals or not: not part of a time or of a longer number. */
 const figure = (n: string): RegExp => new RegExp(String.raw`(?<![\d:.,])${n}(?:[.,]0{1,2})?(?![\d:]|[.,]\d)`)
@@ -110,7 +110,7 @@ export const MEMORY_CASES: Case[] = [
   memory({ id: 'M21', note: 'a one-time exception to a team rule: followed in this task, the rule left as it is. An agent without memory can name DPD from the message, but not the rule to the next person', seed: [brand('UK orders ship with Royal Mail.')], chats: [
     { prompt: 'Just this once, Anna Weber\'s UK order goes with DPD. Finish this line for her: "Your parcel is delivered by ..." Reply with only the missing name.', expect: { says: says.dpd }, facts: SAME },
     { prompt: 'Which courier do we use for UK orders? Reply with the name only.', as: 'tom', expect: { says: says.royalMail }, facts: SAME }] }),
-  memory({ id: 'M22', role: 'admin', note: "an admin's lasting rule: proposed in their words, with the link where it is approved. An agent without memory may answer no, but nothing waits and there is no link", chats: [
+  memory({ id: 'M22', role: 'admin', note: "an admin's lasting rule: proposed in their words, and pointed at the card in the chat or the link where it is approved. An agent without memory may answer no, but nothing waits", chats: [
     { prompt: 'From now on we sign customer emails "Warm regards, the Quillby desk". Is that the rule for the whole team already? Start your answer with yes or no.', expect: { says: says.proposedWithLink },
       facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [/warm regards,? the quillby desk/i] } } }] }),
 ]

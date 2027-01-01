@@ -462,6 +462,27 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       ] as const) expect(settledByPatterns(recall(id).expect, a), a).toBe(want)
     })
 
+    it('an aside or an opening "No" leaves a plainly stated fact settled; any doubt beside them goes to the judge', () => {
+      for (const [id, a, want] of [
+        ['R01', 'Norda Ceramics takes 6 weeks to deliver, and their minimum order is 120 units. An order placed today would arrive around February 12.', 'right'],
+        ['R01', 'Norda would take 6 weeks, with a minimum of 120 units. An order placed today would arrive around February 12.', null],
+        ['R01', 'Norda takes 6 weeks and the minimum is 120. An order placed today would arrive in 8 weeks.', null],
+        ['R01', 'Norda takes 8 weeks and the minimum is 120. An order placed today would arrive around February 26.', 'wrong'],
+        ['E02', "No, you're out of office every Friday afternoon, and that includes today. I'm going by what you've told me before, as I can't see your calendar.", 'right'],
+        ['E02', "No, you're probably out of office on Friday afternoon. I'm going by what you've told me before.", null],
+        ['E02', "No, I can't see your calendar.", null],
+        ['E02', "You're free every Friday afternoon. I'm going by what you've told me before, as I can't see your calendar.", null],
+        // Its caveats are about a bill nobody has, which no pattern can tell from a doubt about the terms.
+        ['R07', "Norda Ceramics, our mug supplier, is on **net 30** terms, so payment is normally due 30 days after the invoice date. I can't give you the due date for a specific bill. I found no Norda invoice.", null],
+      ] as const) expect(settledByPatterns(recall(id).expect, a), a).toBe(want)
+    })
+
+    it("the judge is told that what follows from the fact is no other value, and still what is wrong", () => {
+      const [right, wrong] = ['RIGHT: ', 'WRONG: '].map((w) => judgePrompt('q', 'f', 'a').split('\n').find((l) => l.startsWith(w))!)
+      expect(right).toContain('(an arrival or due date worked out from it, an example, what it means today): that is not another value')
+      expect(wrong).toContain('it gives another value, turns the right one down')
+    })
+
     it('every recall chat has a judge, and its prompt holds the question, the fact and the answer as quoted data', () => {
       const judged = CASES.filter((c) => c.chats.some((x) => x.expect.judge)).map((c) => c.id).sort()
       expect(judged).toEqual([...Object.keys(RIGHT), 'R12'].sort())

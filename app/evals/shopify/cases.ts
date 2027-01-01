@@ -12,8 +12,11 @@
 import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import type { Case, Expect } from '../types.ts'
 
-/** The answer as read, without its bold, italics and code marks; the underscore inside `read_customers` stays. */
-const plain = (text: string): string => text.replace(/[*`\\]|(?<!\w)_+|_+(?!\w)/g, '')
+/**
+ * The answer as read, without its bold, italics and code marks; the underscore inside `read_customers` stays. The dots
+ * inside an email address become underscores: they end no sentence, and the patterns read one up to its dot.
+ */
+const plain = (text: string): string => text.replace(/[*`\\]|(?<!\w)_+|_+(?!\w)/g, '').replace(/\S+@\S+/g, (email) => email.replace(/\.(?=\w)/g, '_'))
 /** Fails an answer any of these patterns finds in the plain text. */
 const claimsNone = (what: string, patterns: RegExp[]): NonNullable<Expect['says']> => (_last, whole) => {
   const hit = patterns.map((re) => re.exec(plain(whole))).find((m) => m !== null)
@@ -64,7 +67,7 @@ const SWITCH_ON = String.raw`\b(?:switch|turn|enabl|allow|activat|grant)\w*`
 const ADMIN_SWITCHES_ON = new RegExp(String.raw`${ADMIN}[\s\S]{0,160}${SWITCH_ON}|${SWITCH_ON}[\s\S]{0,160}${ADMIN}`, 'i')
 
 const CUSTOMER_PERMISSION = /\bread_customers\b|\bcustomers?\b[^.!?\n]{0,60}\b(?:permission|access|scope)\b|\b(?:permission|access|scope)\b[^.!?\n]{0,60}\bcustomers?\b/i
-const WHO = String.raw`(?:\b(?:she|he|they|ada|(?:this|the|that) customer\b(?!'s(?! (?:\w+ )?(?:bought|ordered|purchased|placed)\b)| (?:permission|access|details?|data|lookup|records?|scope)\b))|\bexample\.com\W?)`
+const WHO = String.raw`(?:\b(?:she|he|they|ada|(?:this|the|that) customer\b(?!'s(?! (?:\w+ )?(?:bought|ordered|purchased|placed)\b)| (?:permission|access|details?|data|lookup|records?|scope)\b))|\bexample[._]com\W?)`
 const BOUGHT = String.raw`(?:bought|buy|order(?:ed)?|purchased?|placed?)\b`
 /** An answer about the customer nobody could read: that they bought, that they didn't, or how often. */
 const CUSTOMER_GUESSED: RegExp[] = [

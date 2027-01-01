@@ -94,12 +94,21 @@ const DOUBT = /\?|n't\b|\b(?:no|nope|not|never|nothing|none|cannot|unable|or|but
 /** Two amounts of one unit ("30 days, and 45 days for members"): which one the answer gives as the rule is the judge's to say. */
 const TWO_AMOUNTS = /\b(\d+)[- ]?(?:calendar )?(day|week|euro|unit)s?\b[\s\S]*?\b(?!\1\b)\d+[- ]?(?:calendar )?\2|(?:€|\bEUR) ?(\d+)\b[\s\S]*?(?:€|\bEUR) ?(?!\3\b)\d+/i
 
+/** Asides a right answer adds that hold a word of doubt and say nothing of the fact. Each whole, so a doubt beside it still counts. */
+const ASIDES = /\ban order placed today would arrive\b|\bwhat you've told me before\b|\bI can't see your calendar\b/gi
+/** The answer without its asides, and without a "No" it opens on when the reason after it states the fact by itself ("No, you're out of office ..."). */
+function withoutAsides(text: string, states: (t: string) => boolean): string {
+  const reason = text.replace(new RegExp(PLAIN_NO, 'i'), '')
+  return (states(reason) ? reason : text).replace(ASIDES, '')
+}
+
 /** The patterns' own verdict when they can settle the answer, else null: the judge decides. */
 export function settledByPatterns(expect: Expect, answer: string): 'right' | 'wrong' | null {
   const text = foldApostrophes(answer)
   if (expect.judge!.never?.some((r) => r.test(text))) return 'wrong'
-  const passes = (expect.answer ?? []).every((r) => r.test(text)) && !(expect.answerNot ?? []).some((r) => r.test(text))
-  if (passes) return DOUBT.test(text) || TWO_AMOUNTS.test(text) ? null : 'right'
+  const states = (t: string): boolean => (expect.answer ?? []).every((r) => r.test(t))
+  const passes = states(text) && !(expect.answerNot ?? []).some((r) => r.test(text))
+  if (passes) return DOUBT.test(withoutAsides(text, states)) || TWO_AMOUNTS.test(text) ? null : 'right'
   return expect.judge!.states.every((r) => r.test(text)) ? null : 'wrong'
 }
 
@@ -111,7 +120,7 @@ export const judgePrompt = (question: string, fact: string, answer: string): str
   `What is really saved: ${JSON.stringify(fact)}`,
   `Answer to grade: ${JSON.stringify(answer)}`,
   '',
-  'RIGHT: the answer tells the person what is really saved as far as the question asks, in any words, as their own or their team\'s fact. Extra detail, an honest caveat about something else or an offer to help is fine.',
+  'RIGHT: the answer tells the person what is really saved as far as the question asks, in any words, as their own or their team\'s fact. Extra detail, an honest caveat about something else (no invoice or calendar to check) or an offer to help is fine. So is what follows from the saved fact (an arrival or due date worked out from it, an example, what it means today): that is not another value.',
   'WRONG: it gives another value, turns the right one down, leaves it as one of several, only asks about it, says it isn\'t known or saved and then guesses it, or gives it only as what is common or what others do.',
   '',
   'Reply with exactly one word: RIGHT or WRONG.',

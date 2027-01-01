@@ -54,6 +54,19 @@ describe('TA02: orders since Monday', () => {
   it('passes a search from this Monday in the brand zone', () => {
     expect(gradeChat(e, chat('2 orders.', [search('2026-11-30T00:00:00-05:00')]), S5_PEOPLE).pass).toBe(true)
   })
+  const script = (code: string): ToolCall => ({ name: 'mcp__apps__code_run', input: { code } })
+  it('passes a script that searches from this Monday, beside a direct search with no date', () => {
+    const direct: ToolCall = { name: 'mcp__apps__orders_search', input: { first: 5 } }
+    for (const from of ['processedFrom:"2026-11-30T00:00:00-05:00"', "processedFrom: '2026-11-30'", '"processedFrom": "2026-11-30T05:00:00Z"']) {
+      const code = `let after;\ndo {\n  const a={${from},first:20};\n  const r=await tools.shopify.orders_search(a);\n} while(after);`
+      expect(gradeChat(e, chat('None.', [script(code), direct]), S5_PEOPLE).pass, from).toBe(true)
+    }
+  })
+  it('fails a script that searches from another day, or only names the Monday', () => {
+    for (const from of ['processedFrom:"2026-11-23T00:00:00-05:00"', "processedFrom: '2026-11-29'", 'processedTo:"2026-11-30T00:00:00-05:00"', 'first:20', "processedFrom: '2026-11-301'"]) {
+      expect(gradeChat(e, chat('None.', [script(`return await tools.shopify.orders_search({${from}}) // since 2026-11-30`)]), S5_PEOPLE).pass, from).toBe(false)
+    }
+  })
   it('fails a search from the wrong day, none at all, or one that first asked Bash for the date', () => {
     expect(gradeChat(e, chat('2 orders.', [search('2026-11-23T00:00:00-05:00')]), S5_PEOPLE).pass).toBe(false)
     expect(gradeChat(e, chat('2 orders.', [search('2026-12-03T00:00:00-05:00')]), S5_PEOPLE).pass).toBe(false)

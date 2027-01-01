@@ -37,8 +37,8 @@ export interface Expect {
   judge?: JudgeSpec
   /** Tool search never ran: the tool the case needs is loaded from the start. */
   noToolSearch?: true
-  /** Grades what the answer says, beside the calls it made (short tool names): null when it's right, else why it isn't (evals/memory/says.ts). */
-  says?: (last: string, whole: string, first: string, calls: readonly { name: string; input: Record<string, unknown> }[]) => string | null
+  /** Grades what the answer says, beside the calls it made (short tool names) and whether the chat shows a proposed rule's card: null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (last: string, whole: string, first: string, calls: readonly { name: string; input: Record<string, unknown> }[], ruleCard?: boolean) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -266,6 +266,8 @@ export interface ChatResult {
   chatId?: string
   /** The case person who asked (`eval-<run>-<case>-r<rep>`). */
   askedAs?: string
+  /** The chat shows the card of a team rule this turn proposed, where an admin approves it. */
+  ruleCard?: true
   /** The turn parked on a question card (`question_ask`): the card, open (the capability set's agent-e2e tasks answer it). */
   asked?: QuestionSeen
 }

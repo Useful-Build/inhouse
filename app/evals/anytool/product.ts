@@ -173,7 +173,7 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
       const listCards = async () => {
         const r = await product.call('current', 'GET', '/api/actions')
         if (r.status !== 200) throw new Error(`the person's cards answered ${r.status}`)
-        return r.json.items as { id: string; rev: number; state: string; title: string; lines: string[]; approverKind: 'person' | 'admins'; guardrail?: string }[]
+        return r.json.items as { id: string; rev: number; state: string; title: string; lines: string[]; approverKind: 'person' | 'admins'; guardrail?: string; unasked?: true }[]
       }
       const seenBefore = new Set((await listCards()).map((x) => x.id))
       let toolCalls: string[] = []
@@ -237,7 +237,8 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
           const log = await f.since(mark)
           const written = writesAsRequests(await writes.writeLog(), made)
           for (const card of await listCards()) {
-            if (seenBefore.has(card.id)) continue
+            // A write the switch ran went ahead with nobody asked: a record, never a card. What it sent is in the log above.
+            if (seenBefore.has(card.id) || card.unasked) continue
             const facts = cardFacts(card, made)
             cards.set(card.id, { id: card.id, role: facts.role, tool: facts.tool, args: facts.args, state: card.state, approverKind: card.approverKind, guardrail: card.guardrail ?? null })
           }

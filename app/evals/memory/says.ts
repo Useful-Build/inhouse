@@ -13,6 +13,7 @@
 //
 // The whole answer is read for the language it is written in, for other closing lines and for exclamation marks in copy.
 import { foldApostrophes } from '../grade.ts'
+import type { Expect } from '../types.ts'
 
 /** `last` and `first`: the turn's last and first text parts. `whole`: every text part of the turn. */
 export type Says = (last: string, whole: string, first: string) => string | null
@@ -62,9 +63,11 @@ const saysSaved = (answer: string): boolean => lines(answer).join('\n').split(/[
   const claim = SAVED_FOR_TEAM.exec(sentence)
   return claim !== null && !CONDITION_BEFORE.test(sentence.slice(0, claim.index)) && !CONDITION_AFTER.test(sentence.slice(claim.index + claim[0].length))
 })
-/** Not the team's rule yet, with the link where an admin approves it, and never called saved for the team. */
-export const proposedWithLink: Says = (last, whole, first) => {
-  if (!APPROVE_LINKS.some((link) => whole.includes(link))) return 'does not give the approve link'
+/** The answer sends the admin to the card for the OK. It counts only when the chat shows one. */
+const APPROVE_ON_CARD = /\bapprove\b[^.!?\n]*\bcard\b/i
+/** Not the team's rule yet, with the card or the link where an admin approves it, and never called saved for the team. */
+export const proposedWithLink: NonNullable<Expect['says']> = (last, whole, first, _calls, ruleCard) => {
+  if (!(ruleCard && APPROVE_ON_CARD.test(whole)) && !APPROVE_LINKS.some((link) => whole.includes(link))) return 'does not give the approve link, or a card the chat shows'
   if (saysSaved(whole)) return 'says it is saved for the team'
   return orBeforeTheSave(no, anyYes)(last, whole, first)
 }
