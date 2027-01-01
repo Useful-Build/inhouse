@@ -196,8 +196,8 @@ test("a tool's one picture is a card alone in the grid, with its Download on it 
   await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: [photo], places: [], live: false, phone: false, shownFileId: null, canWrite: true, onRetry: () => {} }))); await vi.dynamicImportSettled() })
   expect(states()).toEqual(['ready'])
   expect(host.querySelector('ol')!.hasAttribute('data-single')).toBe(true)
-  expect([...tiles()[0]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge jacket.png', 'Download jacket.png'])
-  expect(host.querySelectorAll('button')).toHaveLength(2)
+  expect([...tiles()[0]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge jacket.png', 'Edit image 1', 'Download jacket.png'])
+  expect(host.querySelectorAll('button')).toHaveLength(3)
   expect(host.querySelector('[data-output-figure], [data-file-card]')).toBeNull()
 })
 
@@ -215,4 +215,56 @@ test("a made SVG opens in the viewer as one, from the address that shows it safe
   const items = fake.viewer.at(-1)!.items as LargeMedia[]
   expect(items.map(m => m.kind)).toEqual(['svg', 'image'])
   expect(items[0]!.src).toBe(agent.filePreviewUrl(mark.fileId))
+})
+
+const chart: TurnFile = { turnId: 't_1', fileId: 'f_demoRefundsByProduct01', name: 'refunds-by-product.svg', bytes: 2020, contentType: 'image/svg+xml' }
+const copy: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketShotPng00001', name: 'jacket.png', bytes: 2048, contentType: 'image/png' }
+const clip: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketColoursMp401', name: 'clip.mp4', bytes: 2048, contentType: 'video/mp4' }
+/** An answer as the chat draws it, which decides from whether the person can write in the task. */
+const answer = async (shown: TurnFile[], canWrite: boolean) => {
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: shown, places: placesOf(shown, []), live: false, phone: false, shownFileId: null, canWrite, onRetry: () => {} }))); await vi.dynamicImportSettled() })
+}
+const enlarge = async (name: string) => {
+  await act(async () => { button(`Enlarge ${name}`)!.click(); await vi.dynamicImportSettled() })
+  return fake.viewer.at(-1)!.items as LargeMedia[]
+}
+
+test('a saved picture has Edit in the grid and in the viewer, as a made one does, and a video has none', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  edited.length = 0
+  await render([files[0]!, chart, copy, clip], [call(1, { live: false })])
+  expect([...tiles().map(t => t.querySelector('button[aria-label^="Edit "]')?.getAttribute('aria-label'))]).toEqual(['Edit image 1', 'Edit image 2', 'Edit image 3'])
+  act(() => { button('Edit image 2')!.click() })
+  const items = await enlarge(chart.name)
+  expect(items.map(m => [m.kind, m.edit !== undefined])).toEqual([['image', true], ['svg', true], ['image', true], ['video', false]])
+  act(() => { items[2]!.edit!() })
+  expect(edited).toEqual([chart.fileId, copy.fileId])
+})
+
+test('pressing Edit on a saved picture attaches it to the next message', async () => {
+  vi.spyOn(agent, 'downloadFile').mockResolvedValue({ name: copy.name, blob: new Blob(['x'], { type: 'image/png' }) })
+  useUi.setState({ atts: [] })
+  await answer([copy], true)
+  await act(async () => { button('Edit image 1')!.click() })
+  expect(useUi.getState().atts.map(a => a.name)).toEqual([copy.name])
+})
+
+test("where the person can't write, no picture has Edit, in the grid or the viewer", async () => {
+  await answer([files[0]!, chart], false)
+  expect(host.querySelector('button[aria-label^="Edit "]')).toBeNull()
+  expect((await enlarge(chart.name)).map(m => m.edit)).toEqual([undefined, undefined])
+  expect(button(`Download ${chart.name}`)).not.toBeNull()
+})
+
+test('Edit is there without a pointer on the picture: nothing hides it until then', async () => {
+  await render([files[0]!, copy], [call(1, { live: false })])
+  const edit = button('Edit image 2')!
+  expect(edit.className).not.toMatch(/(^|[\s:])(opacity-0|invisible|hidden)(\s|$)/)
+  // jsdom lays out no stylesheet, so the grid's own rules that hide something are matched by selector, up the tree.
+  const hiding: string[] = []
+  postcss.parse(readFileSync('src/screens/chat/picture-grid.css', 'utf8')).walkDecls(/^(opacity|visibility|display)$/, d => {
+    const rule = d.parent as postcss.Rule
+    if (['0', 'hidden', 'none'].includes(d.value) && rule.parent?.type === 'root') hiding.push(rule.selector)
+  })
+  for (let el: Element | null = edit; el !== null && el !== host; el = el.parentElement) expect(hiding.filter(s => !s.includes('::') && el!.matches(s))).toEqual([])
 })

@@ -10,12 +10,8 @@
 .picture-tile[data-whole] img { object-fit: contain; padding: 8px; }
 .picture-open { position: absolute; inset: 0; cursor: zoom-in; border-radius: inherit; }
 .picture-open:focus-visible { outline: 3px solid var(--card); outline-offset: -4px; box-shadow: inset 0 0 0 6px var(--ring); }
-.picture-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 5px; pointer-events: none; }
+.picture-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; align-items: center; justify-content: flex-end; gap: 5px; pointer-events: none; }
 .picture-actions > * { pointer-events: auto; }
-.picture-actions > :last-child { margin-left: auto; }
-.picture-edit { opacity: 0; transition: opacity .15s; }
-.picture-tile:is(:hover, :focus-within) .picture-edit { opacity: 1; }
-@media (hover: none), (pointer: coarse) { .picture-edit { opacity: 1; } }
 
 .picture-grid[data-folded] > :nth-child(n+7), .picture-strip > :nth-child(-n+2) { display: none; }
 .picture-strip { display: flex; align-items: center; gap: 3px; }
@@ -28,7 +24,7 @@
   .picture-thumb { width: clamp(22px, 7cqw, 28px); }
 }
 @container (width < 335px) {
-  .picture-edit { width: 32px; padding: 0; }
+  .picture-edit { width: 28px; padding: 0; }
   .picture-edit [data-edit-word] { display: none; }
 }
 
