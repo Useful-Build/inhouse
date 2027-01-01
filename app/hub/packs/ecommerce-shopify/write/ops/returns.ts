@@ -63,11 +63,13 @@ export const RETURN_UNITS_MAX = 10_000
 
 const named = { orderId: z.string().regex(ORDER_GID), returnName: z.string().regex(RETURN_NAME), notifyCustomer: z.boolean().default(false) }
 export const ReturnApproveArgsSchema = z.strictObject(named)
+export type ReturnApproveArgs = z.infer<typeof ReturnApproveArgsSchema>
 export const ReturnDeclineArgsSchema = z.strictObject({
   ...named,
   reason: z.enum(['return_period_ended', 'final_sale', 'other']),
   note: z.string().min(1).max(500).regex(NOTE_RE).optional(),
 })
+export type ReturnDeclineArgs = z.infer<typeof ReturnDeclineArgsSchema>
 /** `units`: every unit of the return Shopify can still process, which is what gets restocked. */
 export const ReturnProcessArgsSchema = z.strictObject({ ...named, locationId: z.string().regex(LOCATION_GID), units: z.int().min(1).max(RETURN_UNITS_MAX) })
 export type ReturnProcessArgs = z.infer<typeof ReturnProcessArgsSchema>
