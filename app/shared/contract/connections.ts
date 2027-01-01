@@ -107,7 +107,6 @@ export const ConnectionBindingSchema = z.discriminatedUnion('transport', [
   z.object({ transport: z.literal('https'), path: ConnectionPathSchema, destinations: ConnectionDestinationsSchema, key: ConnectionKeyPlaceSchema.optional(), settings: SettingsSchema }).strict(),
   z.object({ transport: z.literal('connector'), connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), settings: SettingsSchema }).strict(),
 ])
-export type ConnectionBinding = z.infer<typeof ConnectionBindingSchema>
 export const PrepareConnectionInputSchema = z.object({
   slug: ConnectionSlugSchema,
   name: ConnectionNameSchema,

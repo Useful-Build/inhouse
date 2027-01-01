@@ -7,7 +7,6 @@ export const TraceStepKindSchema = z.enum(['root', 'model', 'tool', 'agent', 'wa
 export type TraceStepKind = z.infer<typeof TraceStepKindSchema>
 
 export const StepOutcomeSchema = z.enum(['ok', 'error'])
-export type StepOutcome = z.infer<typeof StepOutcomeSchema>
 
 /**
  * The eval build's kept input of one tool call (p3-eval-observability rev 2, rec 5): its JSON text, `cut` when the trace's

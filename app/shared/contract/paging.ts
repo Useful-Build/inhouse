@@ -12,4 +12,3 @@ export const PageRequestSchema = z.object({
 }).strict()
 
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: CursorSchema.nullable() })
-export type Page<T> = { items: T[]; nextCursor: string | null }

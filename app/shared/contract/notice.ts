@@ -20,7 +20,6 @@ export type NoticePage = z.infer<typeof NoticePageSchema>
  * Routines page link, so a client that doesn't know it drops it and opens Routines.
  */
 export const NoticeRunSchema = z.object({ routineId: z.string().min(1), chatId: z.string().min(1) })
-export type NoticeRun = z.infer<typeof NoticeRunSchema>
 
 /** A Settings page a notice opens. It rides on a page link as `run` does: a client that doesn't know it opens that page. */
 export const NoticeSettingsSchema = z.enum(['team-memory'])

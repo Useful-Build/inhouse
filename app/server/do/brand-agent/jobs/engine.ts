@@ -97,8 +97,7 @@ export interface JobHost {
   turnsMicro(turnIds: string[]): number
 }
 
-const refuse = (code: Refusal['refused']['code'], reason?: Refusal['refused']['reason']): Refusal =>
-  ({ refused: reason === undefined ? { code } : { code, reason } })
+const refuse = (code: Refusal['refused']['code']): Refusal => ({ refused: { code } })
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
 const isFinal = (t: TurnRow): boolean => t.state === 'ended' || t.state === 'cancelled'

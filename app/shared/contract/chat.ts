@@ -139,4 +139,3 @@ export const ChatDataSchema = z.object({
   /** Every chat, newest first. */
   chats: z.array(ChatThreadSchema),
 })
-export type ChatData = z.infer<typeof ChatDataSchema>

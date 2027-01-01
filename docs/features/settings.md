@@ -449,11 +449,10 @@ Settings: Data and privacy
             line, the toast (asserted right after the download event, inside its 6 s life), and the audit line),
             server/api/data-access.test.ts, src/screens/settings/data-access.test.ts,
             ops/export/brand-for-caller.test.ts, ops/export/export.test.ts
-  Gaps:     a refused export (route 96's 409, 403 or 503) isn't clicked in a browser (P8a's S1 and S4 in
-            e2e/ship/production-readiness.spec.ts are the orchestrator's); a brand past one request's budget (900 D1
-            queries, about 200,000 rows, and 9,000 R2 calls, ops/export/export.ts `REQUEST_BUDGET`) is refused rather
-            than exported, and needs Inhouse support's export; other members' chat outputs that show in the Library
-            aren't in the caller's export
+  Gaps:     a refused export (route 96's 409, 403 or 503) isn't clicked in a browser; a brand past one request's
+            budget (900 D1 queries, about 200,000 rows, and 9,000 R2 calls, ops/export/export.ts `REQUEST_BUDGET`) is
+            refused rather than exported, and needs Inhouse support's export; other members' chat outputs that show in
+            the Library aren't in the caller's export
 
 Settings: Change history
   Path:     Settings -> Change history (an Admin's)

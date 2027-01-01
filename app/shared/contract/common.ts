@@ -82,7 +82,6 @@ export const ErrorBodySchema = z.object({
     current: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
 })
-export type ErrorBody = z.infer<typeof ErrorBodySchema>
 
 /** One entry per list in `AgentData`, so a failed read names what failed (C3). `members` and `audit` also page. */
 export const ResourceKeySchema = z.enum(RESOURCE_KEYS)

@@ -1,7 +1,7 @@
 // Shared UI primitives, built on the shadcn components in src/components/ui. Screens use these plus token classes.
 // Inline styles here are only for values that come in as props (sizes, a caller's color).
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, CSSProperties, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
 import { cn } from '@/lib/utils'
@@ -222,20 +222,20 @@ const PICKED = 'data-[state=on]:picked-muted'
  * Segmented control: one pick out of a few, as a radio group. One Tab stop (the picked option); the arrow keys move
  * to the next option and pick it, as in any radio group.
  */
-export function Segmented<T extends string>({ value, options, onChange, label, variant = 'track', style, className }: {
+export function Segmented<T extends string>({ value, options, onChange, label, variant = 'track', className }: {
   value: T
   /** `pills`: quiet pills with no track, for the switch above a page's title (Plugins). */
   variant?: 'track' | 'pills'
   /** `[value, label]`, where the label can hold a count or other markup; or `[value, label, icon]` for an icon-only option (the label is its accessible name). */
   options: ([T, ReactNode] | [T, string, string])[]
-  onChange: (v: T) => void; label: string; style?: CSSProperties; className?: string
+  onChange: (v: T) => void; label: string; className?: string
 }) {
   // A click focuses first, then clicks: the focus picks, and React re-renders before the click, so it sees no change.
   const pick = (v: T) => { if (v !== value) onChange(v) }
   const focusPick = useFocusPick(v => pick(v as T))
   return (
     // Radix empties a single group when the picked item is clicked again; a segmented control always keeps a pick.
-    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} style={style} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
+    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
       {options.map(([k, t, icon]) => (
         icon ? (
           <Tooltip key={k}>
@@ -257,12 +257,11 @@ export function Segmented<T extends string>({ value, options, onChange, label, v
 }
 
 /** Wrapping pill choices (one pick), for a short set of options that may wrap onto two lines. A radio group underneath. */
-export function ChoiceChips<T extends string>({ value, options, onChange, label, disabled }: {
+export function ChoiceChips<T extends string>({ value, options, onChange, label }: {
   value: T
   /** `[value, label, icon]` */
   options: [T, string, string][]
   onChange: (v: T) => void; label: string
-  disabled?: boolean
 }) {
   // Same as Segmented: a click focuses first, then clicks, and the focus picks only after an arrow key.
   const pick = (v: T) => { if (v !== value) onChange(v) }
@@ -270,7 +269,7 @@ export function ChoiceChips<T extends string>({ value, options, onChange, label,
   // On a phone each 32px chip has a 44px-tall tap area that reaches into the 6px gaps; every gap is 6px, and each chip stays fully tappable.
   const phone = useUi(s => s.phone)
   return (
-    <ToggleGroup type="single" value={value} disabled={disabled} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} onKeyDown={focusPick.onKeyDown} className="flex flex-wrap gap-1.5 rounded-none bg-transparent p-0">
+    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} onKeyDown={focusPick.onKeyDown} className="flex flex-wrap gap-1.5 rounded-none bg-transparent p-0">
       {options.map(([k, t, icon]) => (
         <ToggleGroupItem key={k} value={k} onFocus={focusPick.onFocusOf(k)}
           className={cn('h-8 gap-1.25 rounded-full border border-input bg-card px-3 py-0 text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-primary-foreground data-[state=on]:hover:text-primary-foreground data-[state=on]:shadow-none', phone && TAP_Y)}>
@@ -354,8 +353,8 @@ export function CardFace({ variant, lifted, asChild = false, className, ...rest 
 }
 
 /** A small round dot. Color it with a token class (`className="bg-warning"`). */
-export function Dot({ size = 7, className }: { size?: number; className?: string }) {
-  return <i aria-hidden="true" className={cn('inline-block flex-none rounded-full', className)} style={{ width: size, height: size }} />
+export function Dot({ className }: { className?: string }) {
+  return <i aria-hidden="true" className={cn('inline-block size-1.75 flex-none rounded-full', className)} />
 }
 
 /**
@@ -377,14 +376,14 @@ export function StageTag({ tag, icon = true, size = 'default', strong }: { tag: 
 }
 
 /** The agent's three-dot mark, only while a chat answer loads (InhouseMark signs the agent's work everywhere else). Animated (goo filter) while the agent works. Blue: running. `live` forces it on or off (the demo's animate switch otherwise decides). */
-export function AgentMark({ color = 'var(--brand)', scale = 1, live: force }: { color?: string; scale?: number; live?: boolean }) {
+export function AgentMark({ live: force }: { live?: boolean }) {
   const demo = useUi(s => s.animateMark)
   const live = force ?? demo
   const dot = (cls: string, a: string) => (
     <i className={cn('absolute rounded-full bg-current', cls, live && a)} />
   )
   return (
-    <span aria-hidden="true" className={cn('relative inline-block size-6 flex-none', live && 'goo')} style={{ color, zoom: scale }}>
+    <span aria-hidden="true" className={cn('relative inline-block size-6 flex-none text-brand', live && 'goo')}>
       {dot('agent-dot-1', 'animate-mark-1')}
       {dot('agent-dot-2', 'animate-mark-2')}
       {dot('agent-dot-3', 'animate-mark-3')}

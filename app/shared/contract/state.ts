@@ -22,7 +22,6 @@ export const ApprovalRecordSchema = z.object({
   /** Whether Inhouse agent had done part of this job by itself when it was approved (Run). Decides the lines and note shown later. */
   partial: z.boolean(),
 })
-export type ApprovalRecord = z.infer<typeof ApprovalRecordSchema>
 
 /** What `approve` tells the UI, so it never recomputes the wording. */
 export const ApproveResultSchema = z.object({

@@ -113,5 +113,4 @@ export const AnswerQuestionInputSchema = z.union([
   TextSchema,
   z.object({ answers: z.array(z.union([ChoiceSchema, TextSchema])).min(2).max(QUESTION_MAX_STEPS) }).strict(),
 ])
-export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInputSchema>
 

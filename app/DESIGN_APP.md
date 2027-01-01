@@ -9,7 +9,7 @@ The app runs on ui-base v1.1.0, the shared shadcn/ui (Radix) and Tailwind v4 bas
 | Layer | Where | Rule |
 |---|---|---|
 | Base tokens | `src/ui-base.css` | Base-owned: never edit it. Every role token for light and dark, the Tailwind theme, base styles, `ellipsis` and `mono-label`. |
-| App CSS | `src/index.css` | App-owned. Imports `ui-base.css`, then holds the self-hosted `@font-face` rules, the override block (`--font-sans` and `--font-mono` in `:root`, since Inhouse self-hosts Geist instead of the `@fontsource` packages, and the dark values in `.dark`, see [Dark](#dark)), the `--app-*` role tokens with their `@theme inline` mappings, and the app's helpers (`ms`, `on-page`, `page`, `picked-muted`, the agent mark). |
+| App CSS | `src/index.css` | App-owned. Imports `ui-base.css`, then holds the self-hosted `@font-face` rules, the override block (`--font-sans` and `--font-mono` in `:root`, since Inhouse self-hosts Geist instead of the `@fontsource` packages, and the dark values in `.dark`, see [Dark](#dark)), the `--app-*` role tokens with their `@theme inline` mappings, and the app's helpers (`ms`, `page`, `picked-muted`, the agent mark). |
 | Components | `src/components/ui/*.tsx` | Base-owned, except `icon.tsx`. Never edit them: an app-only look goes in a `src/ui` wrapper, a look every app needs goes to ui-base in a release. |
 | Icon seam | `src/components/ui/icon.tsx` | App-owned. Material Symbols Rounded, self-hosted in `public/fonts`. `name` is any Material name; the base's names in `icon-names.ts` are mapped in `BASE_ICONS`, so a release that adds one fails the type check here. |
 | Merge names | `src/lib/merge-config.ts` | App-owned. Every class name an `--app-*` token adds, so `cn()` keeps it next to a base class. |
@@ -85,7 +85,7 @@ A value the base scales can't express becomes an `--app-*` token, named by role,
 
 1. `src/index.css`: the value in the app `:root` block (and in `.dark` too if it differs by theme).
 2. `src/index.css`: its mapping in the app's `@theme inline` block, so it's a class (`--container-sidebar: var(--app-sidebar);`). A font size goes in the last `@theme inline` block, after the base's `--text-*: initial`.
-3. `src/lib/merge-config.ts`: the class name under its group (`container`, `spacing`, `leading`, `tracking`, `shadow`, `text`, `radius`, `animate`, `color`), or a `classGroups` entry when it isn't a theme scale (`bg-dot-grid`, `border-hairline`, `grid-cols-cards`, the `z` layers). Without it `cn()` drops one of two classes that don't conflict.
+3. `src/lib/merge-config.ts`: the class name under its group (`container`, `spacing`, `leading`, `tracking`, `shadow`, `text`, `radius`, `animate`, `color`), or a `classGroups` entry when it isn't a theme scale (`bg-hatch-wait`, `border-hairline`, `grid-cols-cards`, the `z` layers). Without it `cn()` drops one of two classes that don't conflict.
 
 | Role | Classes | Values |
 |---|---|---|
@@ -107,8 +107,7 @@ A value the base scales can't express becomes an `--app-*` token, named by role,
 | The approval card | `bg-answer-tint` (a quiet answer's moving highlight, Open's hover), `shadow-answer` (the main answer's lift), `text-approval-title`, `text-approval-meta`, `text-approval-row`, `text-approval-run-title`, `text-approval-small`, `tracking-approval-title`, `rounded-approval-open` (the card's Open). Spec: `docs/history/2026-12-18-approval-card.md` §8 | 22, 12.5, 13.5, 14.5, 11.5px; -0.024em; 7px |
 | Focus and pick | `shadow-composer-focus` (float plus halo), `shadow-selected` (a 2px ink ring on a picked card) | |
 | The sidebar | `side-on-card` (the drawer: a hovered row takes `--accent`), `[data-side-moving]` on the app's split (its panes ease on a collapse, shell/split.tsx, with `--app-side-ease`, and stop with reduced motion), `side-rule` (the hairline on the main column). The selected row is a fill (`bg-fill-hover`), not a marker | |
-| Lines and fills | `border-hairline` 1.5px, `bg-topbar-fade`, `bg-hatch-wait`, `bg-hatch-approval` (its stripe is `--app-hatch-approval-stripe`, warning at 40%), `bg-dot-grid`, `bg-dot-grid-tool` | |
-| No theme scale | `bg-size-(--app-dot-grid-size)`, `mask-(--app-tool-hero-mask)` | Tailwind has no namespace for these, so the class names the token |
+| Lines and fills | `border-hairline` 1.5px, `bg-topbar-fade`, `bg-hatch-wait`, `bg-hatch-approval` (its stripe is `--app-hatch-approval-stripe`, warning at 40%) | |
 
 ## Components
 
@@ -120,8 +119,8 @@ Use the component before building a look by hand. On screens, use the `src/ui` p
 - Page parts (`src/ui/page.tsx`, exported from `src/ui`):
   - `Page` (`width`: `default`, `wide`, `detail`): the page's centered column at a width step (`detail` is a skill's page).
   - `PageHeader` (`title`, `description`, `actions`, `leading` before the title, `tag` beside it, `truncate` for a title the user named, cut with an ellipsis and shown in full in a tooltip): the h1 at `text-3xl` on every page (`size="compact"`, `text-2xl` semibold, on Settings, beside its own menu), a tool's page too (its logo is `leading`, its status `tag`), a line under it only when it adds information (never one that restates the title), actions on the right that wrap under it when narrow. `leading` stays beside the title on a phone; `tag` sits beside the title, centred on its capitals, and under it (8px gaps) below `sm`.
-  - `SectionHeader` (`title`, `count`, `icon`, `actions`, `onDots`, `id` so a `<section>` can be labelled by it): a section's h2, with a count always as "Title · 6". It sits on the page's content edge: never give it a left margin at the call. `onDots` adds the page-coloured patch for text straight on the dotted page (Today).
-  - `CardGrid` (`size`: `sm`, `default`, `lg`; `variant`: `cards` for bordered cards, `rows` for borderless list rows in columns). `rows` bleeds out by a row's 12px padding (`p-3` on the row), so the rows' icons and buttons sit on the content edge with the section headings.
+  - `SectionHeader` (`title`, `count`, `icon`, `actions`): a section's h2, with a count always as "Title · 6". It sits on the page's content edge: never give it a left margin at the call.
+  - `CardGrid` (`size`: `sm`, `default`, `lg`): an auto-filling grid of cards.
   - `DetailList` (`items` as `[key, value]`, `variant`: `ruled` with a divider under each row, `compact`, `relaxed` that puts the value under the key when narrow; `strong` for medium-weight values). A `dl`.
   - `EmptyState` (`variant`: `card` where a list would be, `inline` for a search with no results). Announced as a status.
   - `PageTabs` and `TabPanel` (`value`, `onChange`, `tabs` as `[value, label]`, `label` for the tab list): a page's tabs under its header (a tool's Overview and Permissions), on the Radix tabs so the arrow keys move between them. A row of words on a hairline; the open tab is ink with an ink line under it, the others `text-muted-foreground` until hover. Each panel is a `TabPanel`; only the open one is mounted.

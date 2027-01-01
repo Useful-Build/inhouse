@@ -32,13 +32,13 @@ export async function downloadSaved(fileId: string, name: string, o?: { preview?
   }
 }
 
-export function FileChip({ fileId, icon, name, meta, tap, onOpen }: { fileId: string; icon: string; name: string; meta: string; tap?: boolean; onOpen?: () => void }) {
+export function FileChip({ fileId, icon, name, meta, tap }: { fileId: string; icon: string; name: string; meta: string; tap?: boolean }) {
   const [busy, setBusy] = useState(false)
   const run = async () => {
     setBusy(true)
     try { await downloadSaved(fileId, name) } finally { setBusy(false) }
   }
-  return <AttachmentChip icon={icon} name={name} meta={meta} tap={tap} downloading={busy} onDownload={() => { void run() }} onOpen={onOpen} />
+  return <AttachmentChip icon={icon} name={name} meta={meta} tap={tap} downloading={busy} onDownload={() => { void run() }} />
 }
 
 /**

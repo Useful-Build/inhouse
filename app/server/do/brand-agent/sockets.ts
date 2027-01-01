@@ -511,14 +511,6 @@ export class SocketHub implements LiveNotices {
     return { open, nextLeaseEndMs: next }
   }
 
-  /** How many sockets are open (not closed by the object). */
-  openCount(): number {
-    return this.d.sockets().filter(ws => {
-      const att = this.read(ws)
-      return att !== null && !att.closed
-    }).length
-  }
-
   /** `onMemberRemoved` (4.10): the set already holds the id, so the sweep closes their sockets. */
   closeMember(_memberId: string) { this.sweep() }
 }

@@ -13,12 +13,12 @@ const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground
 /** A routine or skill inside the answer's card: an inset block a step off the card. */
 const INSET = 'box-border max-w-full rounded-2xl border border-divider bg-muted px-4 py-3.5'
 
-function CardHead({ icon, iconSize = 21, tile = 'bg-primary', kicker, title, openLabel, onOpen }: {
-  icon: string; iconSize?: number; tile?: string; kicker: string; title: string; openLabel: string; onOpen: () => void
+function CardHead({ icon, iconSize = 21, kicker, title, openLabel, onOpen }: {
+  icon: string; iconSize?: number; kicker: string; title: string; openLabel: string; onOpen: () => void
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span aria-hidden="true" className={cn('flex size-10 flex-none items-center justify-center rounded-full text-primary-foreground', tile)}>
+      <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full bg-primary text-primary-foreground">
         <Icon name={icon} size={iconSize} />
       </span>
       <div className="min-w-0 flex-1">

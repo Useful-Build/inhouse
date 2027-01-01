@@ -8,7 +8,6 @@ import { ChatIdSchema, TurnIdSchema } from './chat-ids.ts'
 export const JobIdSchema = z.string().regex(/^j_[A-Za-z0-9_-]{22}$/)
 
 export const JobStateSchema = z.enum(['running', 'waiting', 'ended'])
-export type JobState = z.infer<typeof JobStateSchema>
 
 /** How a job ended. `budget`: it reached its budget; `time`: its 8-hour cap; `taken_over`: a person wrote in the chat. */
 export const JobOutcomeSchema = z.enum(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
@@ -20,7 +19,6 @@ export type JobEndCause = z.infer<typeof JobEndCauseSchema>
 
 /** The job's last progress line: a server label and how many helpers are running. */
 export const JobProgressSchema = z.object({ label: z.string(), helpers: z.number().int().min(0) })
-export type JobProgress = z.infer<typeof JobProgressSchema>
 
 /** The stored job, so a reload shows it with no live turn. */
 export const JobSchema = z.object({

@@ -4,7 +4,6 @@ import { MemberIdSchema, MemberRecordSchema } from './members.ts'
 
 /** Who approves a rule: a member, or `anyone` (anyone who approves). Approving is a job per rule, not a role. */
 export const ApproverSchema = z.union([MemberIdSchema, z.literal('anyone')])
-export type Approver = z.infer<typeof ApproverSchema>
 
 export const ApprovalRuleSchema = z.object({
   what: z.string(),
@@ -26,4 +25,3 @@ export const PeopleDataSchema = z.object({
     largestRestockUnits: z.number(),
   }),
 })
-export type PeopleData = z.infer<typeof PeopleDataSchema>

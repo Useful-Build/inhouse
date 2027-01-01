@@ -79,6 +79,3 @@ export const disputesSearch: ToolDef<Input> = {
     return runProtected(ctx, 'DisputesSearch', args, parser, d => map(d, args.first))
   },
 }
-
-export const disputesSearchParser = parser
-export const disputesArgsFor = argsFor

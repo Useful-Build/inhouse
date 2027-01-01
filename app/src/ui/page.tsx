@@ -66,29 +66,19 @@ export function PageHeader({ title, description, actions, leading, tag, truncate
   )
 }
 
-const sectionTitleVariants = cva('flex items-center gap-2.5 text-base font-semibold', {
-  variants: {
-    // Straight on the dotted page (Today): a page-coloured patch keeps it readable.
-    onDots: { true: 'on-page', false: '' },
-  },
-  defaultVariants: { onDots: false },
-})
-
 /**
  * A section's title (an h2), with an optional count as "Title · 6", a leading mark and actions on the right. It sits on
  * the page's content edge: never indent it at the call.
  */
-export function SectionHeader({ title, count, icon, actions, onDots, id, className }: {
-  /** The h2's id, for a section that names itself with `aria-labelledby`. */
-  id?: string
-  title: ReactNode; count?: ReactNode; icon?: ReactNode; actions?: ReactNode; onDots?: boolean; className?: string
+export function SectionHeader({ title, count, icon, actions, className }: {
+  title: ReactNode; count?: ReactNode; icon?: ReactNode; actions?: ReactNode; className?: string
 }) {
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1', className)}>
       {/* The title takes the free space and wraps in balanced lines, so the action keeps its place on the first row.
           The dot is held to the words on both sides, so a line never starts with it. */}
       <div className="min-w-0 flex-1">
-        <h2 id={id} className={cn(sectionTitleVariants({ onDots }), 'w-fit max-w-full text-balance')}>
+        <h2 className="flex w-fit max-w-full items-center gap-2.5 text-base font-semibold text-balance">
           {icon}
           <span>{title}{count != null && <>{'\u00a0'}<span className="font-normal text-muted-foreground">{'·\u00a0'}{count}</span></>}</span>
         </h2>
@@ -98,20 +88,17 @@ export function SectionHeader({ title, count, icon, actions, onDots, id, classNa
   )
 }
 
-const cardGridVariants = cva('grid', {
+const cardGridVariants = cva('grid gap-4', {
   variants: {
     // The narrowest a card gets before the row wraps (--app-grid-cards-*).
     size: { sm: 'grid-cols-cards-sm', default: 'grid-cols-cards', lg: 'grid-cols-cards-lg' },
-    // `cards` for bordered cards, `rows` for borderless list rows laid out in columns (Tools, Skills). A row's hover
-    // fill bleeds out by its 12px padding (`p-3`), so its icon and its button sit on the content edge with the headings.
-    variant: { cards: 'gap-4', rows: '-mx-3 gap-x-4 gap-y-0.5' },
   },
-  defaultVariants: { size: 'default', variant: 'cards' },
+  defaultVariants: { size: 'default' },
 })
 
 /** An auto-filling grid of cards or list rows. */
-export function CardGrid({ size, variant, className, ...rest }: ComponentProps<'div'> & VariantProps<typeof cardGridVariants>) {
-  return <div className={cn(cardGridVariants({ size, variant }), className)} {...rest} />
+export function CardGrid({ size, className, ...rest }: ComponentProps<'div'> & VariantProps<typeof cardGridVariants>) {
+  return <div className={cn(cardGridVariants({ size }), className)} {...rest} />
 }
 
 const detailRowVariants = cva('flex gap-x-4', {

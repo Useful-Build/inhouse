@@ -1,6 +1,6 @@
 # M4 acceptance evidence (Stage 1 M4-J)
 
-> **Status (2026-12-07):** Finished record of Stage 1 M4. It stays at this path because a spec cites it. What's current: [docs/README.md](README.md).
+> **Status (2026-12-07):** Finished record of Stage 1 M4. What's current: [docs/README.md](../README.md).
 
 What M4 (Any MCP) said it would do, and what shows it. Two lists: M4's done-when lines (`A1` to `A14`) and the connect plan's acceptance
 checklist (`C1` to `C11`, `docs/history/2026-11-26-connect-any-tool.md` section 9). Each row names its proof (a spec and test, a results

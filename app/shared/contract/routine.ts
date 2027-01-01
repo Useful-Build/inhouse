@@ -7,7 +7,6 @@ import { ClockTimeSchema, InstantSchema, StageIndexSchema } from './common.ts'
  * for any Admin). Never the question or an answer.
  */
 export const RoutineOpenQuestionSchema = z.object({ isSelf: z.boolean(), waitingOn: z.string().min(1).optional(), admins: z.literal(true).optional() })
-export type RoutineOpenQuestion = z.infer<typeof RoutineOpenQuestionSchema>
 
 export const RoutineDefSchema = z.strictObject({
   /** The agent's own id for the routine: stable, and what runRoutine, deleteRoutine and restoreRoutine take. */

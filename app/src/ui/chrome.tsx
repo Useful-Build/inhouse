@@ -168,11 +168,10 @@ const windowHeaderVariants = cva('flex gap-3 pt-4.5 pr-3.5 pl-5.5', {
   defaultVariants: { described: false },
 })
 
-/** The top of a window: an optional leading tile, the title with an optional description, and Close. */
-export function WindowHeader({ title, description, leading, onClose }: { title: string; description?: string; leading?: ReactNode; onClose: () => void }) {
+/** The top of a window: the title with an optional description, and Close. */
+export function WindowHeader({ title, description, onClose }: { title: string; description?: string; onClose: () => void }) {
   return (
     <div className={windowHeaderVariants({ described: !!description })}>
-      {leading}
       <div className="min-w-0 flex-1">
         <h2 className="text-xl font-semibold tracking-section">{title}</h2>
         {description && <div className="mt-0.5 text-sm text-muted-foreground">{description}</div>}

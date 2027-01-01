@@ -249,11 +249,11 @@ export function jsonObject(text: string | null): Record<string, unknown> | null 
   }
 }
 
-/** `Retry-After` in seconds as milliseconds; absent or odd values give `fallbackMs`. */
-export function retryAfterMs(headers: Headers, fallbackMs = 1000): number {
+/** `Retry-After` in seconds as milliseconds; absent or odd values give a second. */
+export function retryAfterMs(headers: Headers): number {
   const raw = headers.get('Retry-After')
   const s = raw === null ? NaN : Number(raw)
-  return Number.isFinite(s) && s >= 0 && s <= 86_400 ? Math.ceil(s * 1000) : fallbackMs
+  return Number.isFinite(s) && s >= 0 && s <= 86_400 ? Math.ceil(s * 1000) : 1000
 }
 
 // ---------- The MCP SDK's fetch ----------

@@ -10,8 +10,6 @@ export const MELS = 128
 const PREEMPHASIS = 0.97
 /** How loud the noise floor is. It stands in for sound where a phone line or a Bluetooth headset has none (above 4 kHz), as in the model's own extractor. */
 const DITHER = 1e-5
-/** The model needs two frames to normalise over: anything shorter holds no speech. */
-export const MIN_SAMPLES = 2 * HOP
 
 export interface MelTables { window: Float32Array; mel: Float32Array }
 

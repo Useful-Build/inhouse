@@ -183,9 +183,9 @@ export type ProtocolInfo = z.infer<typeof ProtocolInfo>
  * True when a request's protocol header names a version this side accepts. Canonical decimals only (`1`, not `01` or
  * `+1`); a missing or unreadable header is false.
  */
-export function acceptsVersion(header: string | null | undefined, accepted: readonly number[] = ACCEPTED_VERSIONS): boolean {
+export function acceptsVersion(header: string | null | undefined): boolean {
   if (header == null || !/^(0|[1-9]\d{0,5})$/.test(header)) return false
-  return accepted.includes(Number(header))
+  return ACCEPTED_VERSIONS.includes(Number(header))
 }
 
 /**

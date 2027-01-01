@@ -333,10 +333,6 @@
   --app-hatch-wait: repeating-linear-gradient(135deg, var(--fill-strong) 0 2px, var(--card) 2px 5px);
   --app-hatch-approval: repeating-linear-gradient(135deg, var(--app-hatch-approval-stripe) 0 2px, transparent 2px 5px);
   --app-hatch-approval-stripe: color-mix(in srgb, var(--warning) 40%, transparent); /* faint stripes, not a dimmed bar */
-  --app-dot-grid: radial-gradient(circle, var(--dots) 1px, transparent 1.6px);
-  --app-dot-grid-tool: radial-gradient(circle, var(--border-strong) 1px, transparent 1.6px);
-  --app-dot-grid-size: 22px 22px;
-  --app-tool-hero-mask: radial-gradient(ellipse 80% 95% at 50% 50%, black, transparent);
   --app-toast-dock-gap: 12px; /* toasts above a bottom dock (a chat's composer, a selection bar): read by shell/Toasts.tsx */
 }
 
@@ -747,8 +743,6 @@
   --background-image-topbar-fade: var(--app-topbar-fade);
   --background-image-hatch-wait: var(--app-hatch-wait);
   --background-image-hatch-approval: var(--app-hatch-approval);
-  --background-image-dot-grid: var(--app-dot-grid);
-  --background-image-dot-grid-tool: var(--app-dot-grid-tool);
 }
 
 /* PR 5: conversation and composer. */
@@ -1231,8 +1225,6 @@
 /* A row of a very long list (a tool's Permissions): the browser skips its layout and paint until it's near the screen,
  * sized meanwhile as the last time it was drawn (a row's usual height before that). */
 @utility skip-offscreen { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
-/* Text sitting straight on the dotted page gets a page-coloured soft patch. */
-@utility on-page { background: var(--background); box-shadow: 0 0 10px 8px var(--background); border-radius: 8px; }
 @utility page { position: relative; margin: 0 auto; padding: 24px var(--app-pad-x) 56px; box-sizing: border-box; }
 /* The Plugins pages' dialogs (Window `connect`, `change` and `question`), as their approved board draws them: centred on
  * the whole screen, 24px corners, medium titles, 40px buttons and 11px fields, rising into place over their own scrim. Set

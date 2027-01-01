@@ -74,5 +74,3 @@ export const analyticsQuery: ToolDef<AnalyticsSpec> = {
     return !r.ok && r.error.code === 'upstream_rejected' && r.error.message.includes('ACCESS_DENIED') ? scopeMissing(REPORTS_SCOPE) : r
   },
 }
-
-export const analyticsQueryParser = parser
