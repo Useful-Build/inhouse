@@ -72,34 +72,40 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     // The connected tool's longer label sits on one line with the other three answers, on the card and in the sheet.
     await expect(card.locator('[data-answers] button')).toHaveText(['Approve', 'Always allow this tool', 'Change something', 'No'])
     if (!phone(page)) await oneLine(card.locator('[data-answers] button'))
-    // The card shows 8 rows and "Show 39 more", which opens the side panel with every value, in order, by name, whole: the
-    // folder, the draft (joiners and all) and each of the 45 tags. The panel lists the first 40, and "Show all 47 details"
-    // shows the rest in place. The card's four answers are in the panel too.
+    // The card shows three rows at most and "Show all 47", which opens the side panel with every value, in order, by name,
+    // whole: the folder, the draft (joiners and all) and each of the 45 tags. A phone shows 8 and "Show 39 more", and its panel
+    // lists the first 40, then "Show all 47 details". The card's four answers are in the panel too.
     const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
-    await expect(card.locator('[data-arg]')).toHaveCount(8)
-    await card.getByRole('button', { name: /^Show 39 more/ }).click()
+    if (phone(page)) await expect(card.locator('[data-arg]')).toHaveCount(8)
+    else expect(await card.locator('[data-arg]').count()).toBeLessThanOrEqual(3)
+    await card.getByRole('button', { name: phone(page) ? /^Show 39 more/ : /^Show all 47: / }).click()
     const panel = page.locator('[data-card-sheet]')
     const rows = panel.locator('[data-arg]')
     const read = () => rows.evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))
-    await expect(rows).toHaveCount(40)
-    expect(await read()).toEqual(all.slice(0, 40))
-    await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
+    if (phone(page)) {
+      await expect(rows).toHaveCount(40)
+      expect(await read()).toEqual(all.slice(0, 40))
+      await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
+    }
     await expect(rows).toHaveCount(all.length)
     expect(await read()).toEqual(all)
     await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'Always allow this tool', 'Change something', 'No'])
     if (!phone(page)) await oneLine(panel.locator('[data-sheet-actions] button'))
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
-    // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
     const value = panel.locator('[data-arg-value]').nth(1)
-    await expect(value).toHaveAttribute('data-arg-folded', '')
-    expect(await value.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-    await checkBothThemes(page, `connected-write-folded-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
-    await panel.getByRole('button', { name: 'Show all of Text' }).click()
-    await expect(value).not.toHaveAttribute('data-arg-folded')
-    // The same button stays, as Show less, and keeps the focus.
-    const less = panel.getByRole('button', { name: 'Show less of Text' })
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await expect(less).toBeFocused()
+    if (phone(page)) {
+      // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
+      await expect(value).toHaveAttribute('data-arg-folded', '')
+      expect(await value.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+      await checkBothThemes(page, 'connected-write-folded-phone', { fullPage: false })
+      await panel.getByRole('button', { name: 'Show all of Text' }).click()
+      await expect(value).not.toHaveAttribute('data-arg-folded')
+      // The same button stays, as Show less, and keeps the focus.
+      const less = panel.getByRole('button', { name: 'Show less of Text' })
+      await expect(less).toHaveAttribute('aria-expanded', 'true')
+      await expect(less).toBeFocused()
+    }
+    // On a computer nothing in the panel is folded: a yes there covers only what's in view.
     expect(await value.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
     await expect(value).toHaveText(text)
     await checkBothThemes(page, `connected-write-open-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })

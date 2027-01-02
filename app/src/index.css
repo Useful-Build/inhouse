@@ -753,6 +753,9 @@
   --app-text-approval-small: 11.5px;          /* the time, a table's head row */
   --app-tracking-approval-title: -0.024em;
   --app-radius-approval-open: 7px;            /* the card's Open */
+  --app-approval-card: 328px;                 /* every card on Approvals: one height */
+  --app-approval-panel: min(560px, calc(100vw - 40px)); /* its Show all, at the side */
+  --app-text-approval-hero: 32px;             /* a card's one fact, such as a price */
 }
 .dark {
   --app-primary-hover: #ffffff;
@@ -768,6 +771,9 @@
   --text-approval-small: var(--app-text-approval-small);
   --tracking-approval-title: var(--app-tracking-approval-title);
   --radius-approval-open: var(--app-radius-approval-open);
+  --spacing-approval-card: var(--app-approval-card);
+  --container-approval-panel: var(--app-approval-panel);
+  --text-approval-hero: var(--app-text-approval-hero);
 }
 
 /* The approval card's answers (screens/chat/CardAnswers.tsx): their motion and the looks that follow where the pointer

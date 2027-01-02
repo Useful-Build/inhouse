@@ -44,7 +44,7 @@ try {
     await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button").filter({ hasText: "Approvals" }), "Approvals");
     const asks = pg.locator('main [data-request][data-section="answer"]');
     await qa.waitFor(asks.first(), "Needs your answer", { timeout: 8000 });
-    await qa.check("It holds the Red or Blue question", async () => (await asks.filter({ hasText: /Red\s*Blue/ }).count()) > 0);
+    await qa.check("It holds the Red or Blue question", async () => (await asks.filter({ hasText: /Red[\s\S]*Blue/ }).count()) > 0);
   });
 
   await qa.step("Answer in my own words in the chat", async () => {

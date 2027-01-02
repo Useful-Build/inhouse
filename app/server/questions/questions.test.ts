@@ -39,6 +39,8 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   return r
 }
 const agentOf = (h: Harness): QuestionAgent => ({ waits: async ids => questionWaits(h.sql, ids), resume: (c, q) => h.core.resumeDeferred(c, 'allow', q) })
+/** The same, counting the closes it tells the tabs of. */
+const tellingAgent = (h: Harness) => { const told = { n: 0 }; return { told, agent: { ...agentOf(h), closed: async () => { told.n++ } } satisfies QuestionAgent } }
 const resumes = (h: Harness, id: string) => h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turns WHERE client_key = ?', `resume_${id}`).one().n
 const at = (h: Harness, actorId = MEMBER) => ({ actorId, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now })
 const lines = async (action: string, id: string) =>
@@ -283,6 +285,8 @@ describe("who is asked (failure 2)", () => {
     expect(await answerQuestion(store, agent, { id: card, answer: { answers: [{ choice: 'Yes' }, { text: words }] }, viewer: admin, at: at(h, 'm_adm1') })).toMatchObject({ refused: 'invalid' })
     for (const id of [one, card]) {
       expect(await row(id)).toMatchObject({ asked_as: 'admins', state: 'open', answer: null })
+      // The card is told, so it never offers the words the answer would be refused for.
+      expect(toQuestion(await row(id)).optionsOnly).toBe(true)
       expect(resumes(h, id)).toBe(0)
       for (const part of [words, 'Dana', '555 0101']) expect(await stored(id)).not.toContain(part)
     }
@@ -293,6 +297,7 @@ describe("who is asked (failure 2)", () => {
     // A routine's creator reads its run chat (mayReadRoutineTrace): their own words are theirs to put there.
     await routineChat('c-rt-words-mine', 'm_creator5', 'active')
     const mine = qid((await ask(h, 'c-rt-words-mine', { question: 'Reorder?', options: OPTIONS }, { submit: routineSubmit(h, 'c-rt-words-mine') })).turnId)
+    expect(toQuestion(await row(mine)).optionsOnly).toBeUndefined()
     const out = await answerQuestion(store, agent, { id: mine, answer: { text: words }, viewer: { memberId: 'm_creator5', role: 'member' }, at: at(h, 'm_creator5') })
     expect('ok' in out && out.ok).toMatchObject({ asked_as: 'creator', state: 'answered', answer: words })
   }))
@@ -429,6 +434,26 @@ describe('expiry (failure 5)', () => {
     expect(waitingQuestionOf(h.sql, 'c-exp')).toBeNull()
     // An answer now: closed.
     expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Yes' }, viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })).toMatchObject({ refused: 'closed' })
+  }))
+
+  it('a question closed by the list, or by an answer that came too late, tells the open tabs once; one still waited on tells nobody', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    const { told, agent } = tellingAgent(h)
+    const viewer = { memberId: MEMBER, role: 'member' as const }
+    const asked = async (chatId: string) => { await d1Chat(chatId, viewer.memberId); return qid((await ask(h, chatId, { question: 'Which?', options: OPTIONS })).turnId) }
+    // What earlier tests left open for this person is closed first.
+    await openQuestions(store, agent, viewer, h.clock.now)
+    told.n = 0
+    const [listed, answered, waiting] = [await asked('c-tell-list'), await asked('c-tell-answer'), await asked('c-tell-waits')]
+    h.core.resetSession('c-tell-answer', { kind: 'person', memberId: viewer.memberId })
+    expect(await answerQuestion(store, agent, { id: answered, answer: { choice: 'Yes' }, viewer, at: at(h, viewer.memberId) })).toMatchObject({ refused: 'closed' })
+    expect(told.n).toBe(1)
+    h.core.resetSession('c-tell-list', { kind: 'person', memberId: viewer.memberId })
+    expect((await openQuestions(store, agent, viewer, h.clock.now)).map(r => r.id)).toEqual([waiting])
+    expect([told.n, (await row(listed)).state]).toEqual([2, 'closed'])
+    // The tabs read the list again on the notice: that read closes nothing, so it tells nobody and never goes round.
+    await openQuestions(store, agent, viewer, h.clock.now)
+    expect(told.n).toBe(2)
   }))
 
   it('a question whose turn no longer waits (the chat reset) is withdrawn at its expiry: no expiry line, no notice, no resume', () => inAgent(async h => {

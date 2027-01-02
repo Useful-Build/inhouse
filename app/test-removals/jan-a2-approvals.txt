@@ -1,0 +1,4 @@
+# Renamed: each title said how the old approval cards were drawn. Every one still runs, under the new title.
+node|src/screens/approvals/board.test.ts|from one request to the next > every request is drawn in full, so each takes one press; the answered one leaves and the line says what happened -- renamed to "every request that fits its card takes one press; the answered one leaves and the line says what happened": cards have one height now, and framed.test.ts covers the ones with more to show
+desktop|spend-card.spec.ts|the call itself is behind Show more, exactly as it goes out -- renamed to "the call itself is behind Show all, exactly as it goes out": the button's words changed
+real-desktop|real/batch-ui.spec.ts|Approvals shows the 250-item batch: what it does, 2 rows, See all and Approve all -- renamed to "Approvals shows the 250-item batch: what it does, 3 rows, Show all and Approve all": a card shows three rows now

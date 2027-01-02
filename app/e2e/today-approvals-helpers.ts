@@ -14,7 +14,8 @@ export async function start(page: Page, hash: string, scenario = 'Normal') {
  * Text a card cuts, in a Today card, an Approvals card or an agent's action card: any element whose own box clips its content
  * sideways or down (overflow not visible), and any text element whose box sticks out of the card or out of a clipping parent.
  * Hidden skeletons and icon spans are skipped, and so is a long argument value folded behind "Show all" (S-39: its whole text
- * is on the card, only its height is clamped; e2e/real/connected-write-card-ui.spec.ts opens it). Also any sideways scroll of the page.
+ * is on the card, only its height is clamped; e2e/real/connected-write-card-ui.spec.ts opens it). A row's text on a card of
+ * Approvals' one height may stop at its last line only where the card offers Show all. Also any sideways scroll of the page.
  */
 export async function cutText(page: Page) {
   await page.evaluate(() => document.fonts.ready)
@@ -28,11 +29,13 @@ export async function cutText(page: Page) {
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
         if (skip(el)) continue
         const own = Array.from(el.childNodes).some(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '')
-        if (clips(el) && !el.hasAttribute('data-arg-folded') && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${label(el)} clipped by its own box: scroll ${el.scrollWidth}x${el.scrollHeight}, client ${el.clientWidth}x${el.clientHeight}`)
+        const behindShowAll = el.hasAttribute('data-fit') && root.querySelector('[data-show-all]') !== null
+        if (clips(el) && !el.hasAttribute('data-arg-folded') && !behindShowAll && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${label(el)} clipped by its own box: scroll ${el.scrollWidth}x${el.scrollHeight}, client ${el.clientWidth}x${el.clientHeight}`)
         if (!own) continue
         const r = el.getBoundingClientRect()
         if (r.width === 0 || r.height === 0) continue
         const bounds = [root]
+        if (behindShowAll) continue
         for (let p = el.parentElement; p && p !== root; p = p.parentElement) if (clips(p)) bounds.push(p)
         for (const b of bounds) {
           const c = b.getBoundingClientRect()
