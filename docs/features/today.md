@@ -106,7 +106,7 @@ Today: To do and Handled today (Wave 4)
             0.12 darker; a stamp takes the band's place (Done, Back Tomorrow, Not a problem, Closed, Asked Inhouse, in plain gray), and the dock
             holds "Done at 2:16 PM", Open task (an asked card) and Bring back to To do, which stays on the next card until
             none is left. Once nothing is to do, the day's handled cards are a list ("You handled all 8 cards today", "Next
-            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state, tools, title (wrapping up
+            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state (in its stamp's words), tools, title (wrapping up
             to two lines), time and Undo. Undoing keeps the list: the row
             reads "Back on Today" with Redo, and a banner says how many are back with "Show it" or "Show them", which brings
             the ring. A card a new check finds brings the ring by itself
@@ -126,7 +126,9 @@ Today: the ring of cards (Today and New Task redesign)
             `[data-finding]` (the front one `article[data-front]`, the only one exposed), `[data-ring-flip]`,
             `[data-ring-back]`, the dock (toolbar "Card actions"), `[data-ring-ask]`, `[data-ring-hint]`
   Expected: the morning check's findings stand in a 3D ring (400 x 388 cards, 40° apart on a 590px radius, perspective
-            1800 at 50% 32%, a floor shadow, side cards veiled by an overlay rather than faded), ordered by band (now,
+            1800 at 50% 32%; with under 960px of page beside the sidebar the ring is smaller round a front card that keeps its size and
+            its type, 50° apart on 440px, and under 820px 55° apart on 395px, so no card runs under the sidebar or off the window
+            from 1024 wide up: `--ring-radius` and `--ring-spread` in src/index.css; a floor shadow, side cards veiled by an overlay rather than faded), ordered by band (now,
             today, this week; `band` from the server, else red is now, amber Stock this week unless its order-by day has
             come, other amber today). The
             ring turns 0.8s and each card 0.7s; past the last card it wraps on round the back the short way. The front
@@ -138,7 +140,7 @@ Today: the ring of cards (Today and New Task redesign)
             baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
             screen reader; words that don't fit beside the clock note go under the number whole, and a counted
             problem this check gave no number, or a money one with no amount, shows nothing there, never a placeholder: its title says it), its clock note (amber for Now, "Found at 11:30 AM"
-            on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41
+            on a new card) and the suggestion, led by the logo's house standing still (a fix's other states keep their dots, person, check, error or lock); its back (front card only): every source ("Loop · Returns", "Read 41
             returns"), "The rule:", what the check saw (legacy prose as one sentence, else its found rows), "First found at the 7:30 AM check." (and
             when it moved to Now), "Read only, nothing was changed." (a back with more than fits
             fades at the bottom edge until the end of the scroll, and takes a tab stop, "What I found", so the keys
@@ -168,15 +170,17 @@ Today: the ring of cards (Today and New Task redesign)
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
             motion, long facts on the tightest card: two-line values, a product's name with its code whole, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
-            (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
-            e2e/visual.spec.ts), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
+            (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1100 x 900, 1280 x 800 and 1920 x 1080 in
+            e2e/visual.spec.ts), e2e/today-fit.spec.ts (every card inside the page at 1024, 1100 and 1200 wide, the sidebar open and
+            collapsed, and the front card's size kept), src/screens/today/card-note.test.ts (the house on a suggestion), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
             src/screens/today/ring.property.test.ts (the
-            shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
+            shortest turn, every card of a 1 to 15 card day inside any page from 772px, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
             note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
             (Today) and the size-chart refunds sit in Today too, where the board draws the refunds as This Week, a band
             none of its cards has. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
-            so they read lowercase in the card's suggestion box. When a card moved to Now isn't served, only that it did: Moved Up
+            so they read lowercase in the card's suggestion box. With under about 760px of page (a window narrower than 1024 with the
+            sidebar open) the side cards still run past the edges. When a card moved to Now isn't served, only that it did: Moved Up
             names the last check. A cross-tool card's sources can't say which tool each came from, so they wear
             all of the card's logos
 
@@ -750,7 +754,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
             working, "Reconnect Shopify" (whoever may connect tools) and "Open Connectors"; beside it a question for each
             other tool read now (none, and the card stands alone, when no other tool has questions, as in the demo). The check off: the status card's words with "View routine". Couldn't load: one centred
             card with Try again (the list's own retry; none for an error a retry can't fix). The lists still being
-            read: the dimmed cards, "Loading your day." under the greeting and a hidden "Loading". Reduced motion stops the spinners and the sweep. Under about
+            read: the dimmed cards (closer in on a narrow page, so both stay inside it), "Loading your day." under the greeting and a hidden "Loading". Reduced motion stops the spinners and the sweep. Under about
             770px of room (a 1024px window with the sidebar) the two columns stack. "Run the check now" can't be pressed
             twice.
             `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts). The

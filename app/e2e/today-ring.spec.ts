@@ -115,12 +115,12 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   await expect(hint(page)).toHaveText('2 of 6. Drag to spin, or use the arrow keys.')
   await page.keyboard.press('ArrowLeft')
   // Back past the first card wraps to the last: the card three to the right goes on round the back, never across the front.
-  const refundsAt = () => page.locator('[data-finding="refunds"]').evaluate(el => (el as HTMLElement).style.transform)
-  expect(await refundsAt()).toContain('rotateY(120deg)')
+  const refundsAt = () => page.locator('[data-finding="refunds"]').evaluate(el => (el as HTMLElement).style.getPropertyValue('--card-angle'))
+  expect(await refundsAt()).toBe('120deg')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
   await expect(hint(page)).toHaveText('6 of 6. Nothing changes until you approve it.')
-  expect(await refundsAt()).toContain('rotateY(240deg)')
+  expect(await refundsAt()).toBe('240deg')
 
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
