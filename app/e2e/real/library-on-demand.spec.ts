@@ -80,12 +80,12 @@ for (const from of ['Today', 'its own address'] as const) {
       release()
       await mounted
     } finally { release() }
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
     await readToTheEnd(reads)
     expect(fromTheTop(reads), 'one read of the whole list').toBe(1)
 
     await nav(page, 'Today').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toHaveCount(0)
     const again = page.waitForResponse(r => isDeletedList(r.url()))
     await nav(page, 'Library').click()
     await again

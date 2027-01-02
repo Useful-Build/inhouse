@@ -1,5 +1,6 @@
 // The four models, the Models settings page, and scrolling that keeps side menus put.
 import { expect, fxFor, test } from './support/fx.js'
+import { libraryTitle, placeButton } from './support/library.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { showAll } from './support/show-all.js'
@@ -134,7 +135,7 @@ test('Settings search finds Models by its name, effort, Thinking effort and each
   await expect(menu.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
 })
 
-test('Scrolling at 1440: the settings menu, the Library places panel and the sidebar stay put while only the content scrolls', async ({ page }) => {
+test('Scrolling at 1440: the settings menu, the Library header and the sidebar stay put while only the content scrolls', async ({ page }) => {
   // Settings: its longest page, scrolled to the bottom, in a window short enough for it to have a long way to go.
   await page.setViewportSize({ width: 1440, height: 640 })
   await start(page, '#/settings/team-modes')
@@ -165,24 +166,23 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   await nav.getByRole('button', { name: 'Models' }).click()
   await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(200)
 
-  // Library: the places panel and the title row stay, the files scroll. The sidebar is whole again here.
+  // Library: the title row and its icons stay, the files scroll. The sidebar is whole again here.
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/?demo#/library')
-  const places = page.getByRole('complementary', { name: 'Places' })
-  const all = places.getByRole('button', { name: /All files/ })
-  const title = page.getByRole('heading', { level: 1, name: 'All files' })
+  const folder = placeButton(page)
+  const title = libraryTitle(page)
   await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
   const files = page.getByRole('list', { name: 'Files' }).locator('xpath=..')
   await atRest(page)
-  const [allBefore, titleBefore, wholeBefore] = [await box(all), await box(title), await box(sidebar)]
+  const [folderBefore, titleBefore, wholeBefore] = [await box(folder), await box(title), await box(sidebar)]
   expect(await files.evaluate(el => el.scrollHeight > el.clientHeight + 200)).toBe(true)
   await files.evaluate(el => { el.scrollTop = el.scrollHeight })
   await expect.poll(() => files.evaluate(el => el.scrollTop)).toBeGreaterThan(200)
-  expect(await box(all)).toEqual(allBefore)
+  expect(await box(folder)).toEqual(folderBefore)
   expect(await box(title)).toEqual(titleBefore)
   expect(await box(sidebar)).toEqual(wholeBefore)
   expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(0)
-  await expect(all).toBeInViewport()
+  await expect(folder).toBeInViewport()
   await keep(page, '1440-library-scrolled')
 })
 

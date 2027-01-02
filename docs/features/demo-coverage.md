@@ -24,7 +24,7 @@ How the browser layers work, for every screen below:
 | Today | heading "3 things need you today." (`act-today`), Welcome / Loading / Quiet day / Cap reached / Check failed variants | act-today*, act-first-day, act-setup-hidden*, act-quiet-day*, act-check-failed*, act-loading, act-cap-today, pop-notifications*, pop-account*, pop-team-bug*, pop-help-guide*, chat-empty | none |
 | Approvals | "Needs your approval" | act-approvals*, act-approvals-empty*, act-approvals-first-day*, act-approvals-loading*, pop-problem-panel*, act-today-approved* | none |
 | Chats | "Kestrel delivery times" (All tasks), a chat's own first line | act-chat-stuck* and 17 more chat states (the batch, jobs, web, the write cards, a proposed team rule, ticket refund and its steps), act-chats-all*, act-chats-select*, pop-batch-sheet*, pop-trace* | diagram engines and states |
-| Library | "All files" | act-library*, act-library-first-day*, act-library-loading*, act-library-select*, act-library-viewer* | none |
+| Library | "Library" | act-library*, library-folder-menu*, library-search*, library-deleted*, library-1100*, act-library-first-day*, act-library-loading*, act-library-select*, act-library-viewer* | none |
 | Routines | "Routines" | act-routines*, act-routine-delete* | none |
 | Activity | "Activity" | act-activity* | none |
 | Tools | "Store and shipping" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-slack-link*, pop-slack-channels*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-quillbay* (Check failed), pop-connect-key, pop-connect-app, pop-connect-open, pop-connect-refused, act-tool-disconnected-unreadable | none |

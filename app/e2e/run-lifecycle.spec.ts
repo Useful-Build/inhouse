@@ -102,8 +102,7 @@ test('Runs: ask from Today, go to the Library mid-answer, and the chat has the f
   await askFromToday(page, STUCK_Q)
   await expect(stop(page)).toBeVisible()
   await side(page).getByRole('button', { name: 'Library' }).click()
-  // The Library's heading is its place ("All files"), not "Library".
-  await expect(page.getByRole('navigation', { name: 'Library places' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Library', exact: true })).toBeVisible()
   await page.clock.runFor(5000)
   await page.goBack()
   await expect(page.getByRole('banner')).toContainText(STUCK_Q)

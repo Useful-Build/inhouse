@@ -490,6 +490,12 @@ export interface AgentClient {
    * serves a sample file.
    */
   downloadFile(fileId: string, o?: { preview?: boolean; library?: boolean }): Promise<{ blob: Blob; name: string | null }>
+  /**
+   * Resolves when this Library file would download now; rejects with an `AgentError` (gone, offline). The browser saves and
+   * draws files by their address, where an ended sign-in looks like any file: asking here puts the client in the
+   * signed-out state. Nothing is checked in the demo.
+   */
+  checkLibraryFile(id: string): Promise<void>
   /** Whether this client keeps attachments on the server (the real one). The demo doesn't: its files stay in the composer and the send names them by a made-up id. */
   uploadsFiles(): boolean
   /** Route 39: keeps `file` in the chat (which must exist) and answers its id. Rejects with an `AgentError` (a refusal has its `reason`) or `UploadCancelled` when `signal` aborts. */

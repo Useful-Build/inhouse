@@ -137,7 +137,6 @@
   --app-sidebar: 252px;
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
   --app-settings-nav: 236px;
-  --app-library-nav: 236px;
   --app-today-column: 720px;      /* Today's column */
   --app-chat-column: 880px;       /* a chat's message column */
   --app-composer-width: 720px;    /* the composer's column on every screen */
@@ -182,7 +181,9 @@
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
-  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
+  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the review window, and the file viewer on a phone */
+  --app-window-file: min(1000px, calc(100vw - var(--app-side-offset) - 40px)); /* the file viewer: one size for every file */
+  --app-window-file-height: min(640px, calc(100dvh - 48px));
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
   --app-window-top: 6vh;
   --app-window-top-wide: 14vh;  /* a wide, short window (the review window) */
@@ -276,7 +277,8 @@
   --app-cove-shadow: rgba(17, 17, 22, .058);
 
   /* card grids (CardGrid sizes): the narrowest a card gets before the row wraps */
-  --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
+  /* the Library's gallery: three tiles to a row at 1440, two at 1100 and on down to 600px of files, then one */
+  --app-grid-cards-sm: repeat(auto-fill, minmax(max(min(260px, 100%), min(340px, calc(50% - 10px))), 1fr));
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
   --app-grid-plugin-cards: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); /* Connectors and Skills: two to a row beside the sidebar */
@@ -593,7 +595,6 @@
   --container-sidebar: var(--app-sidebar);
   --container-sidebar-rail: var(--app-sidebar-rail);
   --container-settings-nav: var(--app-settings-nav);
-  --container-library-nav: var(--app-library-nav);
   --container-today-column: var(--app-today-column);
   --container-chat-column: var(--app-chat-column);
   --container-composer: var(--app-composer-width);
@@ -625,6 +626,7 @@
   --container-window-sm: var(--app-window-sm);
   --container-window-md: var(--app-window-md);
   --container-window-lg: var(--app-window-lg);
+  --container-window-file: var(--app-window-file);
   --container-window-xl: var(--app-window-xl);
   --inset-window: var(--app-window-top);
   --inset-window-sm: var(--app-window-top-sm);
@@ -634,6 +636,7 @@
   /* max-h-window-max: not --spacing-window-lg, which w-window-lg would read before --container-window-lg */
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
+  --spacing-window-file-height: var(--app-window-file-height);
   --spacing-window-max-wide: var(--app-window-max-wide);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
@@ -1171,6 +1174,14 @@
 }
 /* A picked segment: muted text inside it steps up so it keeps 4.5:1 on --fill-picked (Segmented puts it on its items). */
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
+/* The Library's file window, stepping to another file: its preview slides in from that side (`data-step`, 1 or -1). */
+@utility file-step {
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-step="1"] { --app-file-from: 26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+    &[data-step="-1"] { --app-file-from: -26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+  }
+}
+@keyframes file-step { from { opacity: 0; transform: translateX(var(--app-file-from)); } }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
 /* Klaviyo's mark is a black flag, and the notch in its right edge is all that tells it from a black block: the next tile

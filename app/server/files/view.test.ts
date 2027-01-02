@@ -8,7 +8,7 @@ import type { LibraryRow } from './store.ts'
 
 const row = (over: Partial<LibraryRow>): LibraryRow => ({
   source: 'upload', id: 'u_1', name: 'clip.mp4', content_type: 'video/mp4', bytes: 2048, at_ms: Date.UTC(2026, 10, 3, 9, 0), r2_key: 'k',
-  chat_id: null, owner_id: null, chat_title: null, chat_deleted: null, created_by: 'm_1', person_name: 'Ada', sha256: 'a'.repeat(64), rev: 1, deleted_at_ms: null, ...over,
+  chat_id: null, owner_id: null, chat_title: null, chat_deleted: null, routine_name: null, created_by: 'm_1', person_name: 'Ada', sha256: 'a'.repeat(64), rev: 1, deleted_at_ms: null, ...over,
 })
 
 describe('libraryFile: pictures and videos', () => {

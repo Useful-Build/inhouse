@@ -337,7 +337,7 @@ test('S6: Library shows a file the agent made, it downloads, and deleting and re
 
   await fileMenu(page).first().click()
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-  const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 file' })
+  const toast = page.locator('[data-toast]').filter({ hasText: `Deleted ${FILE}.` })
   await expect(toast).toBeVisible()
   await expect(fileMenu(page)).toHaveCount(n - 1)
   await shot(page, 'S6-deleted')

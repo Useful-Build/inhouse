@@ -14,7 +14,7 @@ const PDF = readFileSync(new URL('../../public-demo/library/weekly-summary.pdf',
 test('a saved PDF\'s Library card shows its first page under the app CSP', async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
     w.appViolations = []

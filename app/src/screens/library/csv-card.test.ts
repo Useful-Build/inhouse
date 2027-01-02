@@ -30,8 +30,8 @@ function drawn(text: string) {
 
 test('every header a card shows fits whole, and a column with no room is left out', () => {
   const d = drawn('date,day,orders,sales_total,cancelled\n2026-12-21,Monday,5,438.00,1\n2026-12-24,Thursday,8,765.50,0\n')
-  // Whole dates and days leave no room for the fourth column.
-  expect(d.heads).toEqual(['date', 'day', 'orders'])
+  // Whole dates and days leave no room for the fifth column.
+  expect(d.heads).toEqual(['date', 'day', 'orders', 'sales_total'])
   expect(d.cells).toBe(d.heads.length)
   d.heads.forEach((h, i) => expect(fits(h, d.widths[i]!), h).toBe(true))
   expect(d.widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
@@ -42,14 +42,14 @@ test('every header a card shows fits whole, and a column with no room is left ou
 
 test('a number is never cut: its column takes the room it needs, before words and later columns', () => {
   const d = drawn('Settlement,Paid,Expected,Gap\nOct 30 to Nov 12,"$18,420","$19,660","-$1,240"\n')
-  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected'])
+  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected', 'Gap'])
   expect(fits('$18,420', d.widths[1]!)).toBe(true)
   // An unrounded spreadsheet value: whole beside a short column, else its column is left out.
   const long = '0.03333333333333333'
   const short = columnWidths(['SKU', 'Rate'], [['A1', long]])
   expect(short).toHaveLength(2)
   expect(fits(long, short[1]!)).toBe(true)
-  expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
+  expect(columnWidths(['A header long enough to need the room', 'SKU', 'Rate'], [['A1', 'B2', long]])).toHaveLength(2)
   expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
 })
 

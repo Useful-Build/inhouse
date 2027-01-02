@@ -44,6 +44,23 @@ describe('reading the Library', () => {
   })
 })
 
+describe('asking about a file before the browser reads it by its address', () => {
+  const path = `GET /api/library/${F('f1')}/download`
+  test('a file that would download answers, and the sign-in stays as it was', async () => {
+    const { agent } = await loaded({ ...reads({ library: [file('f1', 1)] }), [path]: { body: {} } })
+    await expect(agent.checkLibraryFile(F('f1'))).resolves.toBeUndefined()
+    expect(agent.read().resources.meta.status).toBe('ready')
+  })
+  test('an ended sign-in is the signed-out state; a file that is gone is only refused', async () => {
+    const ended = await loaded({ ...reads({ library: [file('f1', 1)] }), [path]: refusal(401, 'unauthorized') })
+    await expect(ended.agent.checkLibraryFile(F('f1'))).rejects.toMatchObject({ code: 'unauthorized' })
+    expect(ended.agent.read().resources.meta).toMatchObject({ status: 'error', error: 'unauthorized' })
+    const gone = await loaded({ ...reads({ library: [file('f1', 1)] }), [path]: refusal(404, 'not_found') })
+    await expect(gone.agent.checkLibraryFile(F('f1'))).rejects.toMatchObject({ code: 'not_found' })
+    expect(gone.agent.read().resources.meta.status).toBe('ready')
+  })
+})
+
 describe('delete and restore', () => {
   test("a delete leaves at once and sends each file's rev; an Undo sends the rev the delete's answer gave", async () => {
     const { agent, calls } = await loaded({

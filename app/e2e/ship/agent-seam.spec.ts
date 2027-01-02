@@ -199,7 +199,7 @@ test('S5: The demo switches move to Cap reached, and Reset demo returns to the s
 test('S6: Library and All chats show their dates as before, and the Library\'s sample files open', async ({ fx, page }) => {
   await start(page, fx)
   await goTo(page, 'Library')
-  await expect(h1(page)).toHaveText('All files')
+  await expect(h1(page)).toHaveText('Library')
   // Today's file shows Mon, Nov 16 and its time; an older one shows its own day.
   const files = page.getByRole('list', { name: 'Files' }).getByRole('listitem')
   const open = async (name: string) => {

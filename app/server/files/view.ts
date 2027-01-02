@@ -40,7 +40,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     return LibraryFileSchema.parse({ ...base, place: 'uploads', from: `Uploaded by ${by}`, by, madeByAgent: false })
   }
   if (row.owner_id === SYSTEM_MEMBER_ID) {
-    return LibraryFileSchema.parse({ ...base, place: 'routines', from: 'From a routine', link: { to: 'routines' }, by: AGENT, madeByAgent: true })
+    return LibraryFileSchema.parse({ ...base, place: 'routines', from: 'From a routine', ...(row.routine_name !== null ? { routineName: row.routine_name } : {}), link: { to: 'routines' }, by: AGENT, madeByAgent: true })
   }
   const own = viewerId !== null && viewerId === row.owner_id
   const from = own ? `Task: ${shownTitle(row.chat_title ?? '')}` : `From a task by ${row.person_name ?? FORMER}`

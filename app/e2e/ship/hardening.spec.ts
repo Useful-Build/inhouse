@@ -16,8 +16,8 @@ const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name, exact: typeof name === 'string' })
 /** Today's heading greets the person ("Good morning, Sam. ..."), not the page name. */
 const TODAY = /^Good (morning|afternoon|evening)/
-/** Library opens on its All files view. */
-const LIBRARY = 'All files'
+/** The Library's title: a phone's names the place it opens on. */
+const LIBRARY = /^(Library|All files)$/
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 /** The sidebar. On a phone it is a drawer behind the Menu button, so it is opened first. */

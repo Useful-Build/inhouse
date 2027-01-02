@@ -1,5 +1,6 @@
-// The file viewer: a preview on the left, what it is and where it came from on the right.
-import { Suspense, lazy, useRef, useState } from 'react'
+// The file viewer: a preview on the left, what it is and where it came from on the right. On a computer the window is one
+// size for every file, grows out of the tile it was opened from and slides to the next file.
+import { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LibraryFile, LibraryLink, LibraryPlace } from '../../agent'
 import { agent } from '../../agent'
@@ -11,8 +12,10 @@ import { useAgentData, useAgentState, useUi } from '../../state/store'
 import { Avatar, Button, DetailList, Icon, IconButton, Window } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { cn } from '@/lib/utils'
-import { CodeBlock, DocPage, MediaFace, PageFrame, PreviewLoading, Sheet } from './Previews'
-import { OPEN, openSource } from './source'
+import { CodeBlock, DocPage, MediaFace, PageFrame, PreviewLoading, Sheet, TypeChip } from './Previews'
+import { checkRead } from './check-read'
+import { growFrom } from './file-motion'
+import { OPEN, openSource, sourceName, sourceWords } from './source'
 import type { LargeMedia } from '../chat/ImageWindow'
 
 /** The chat side panel's views: their own chunks, loaded with the first real file the viewer opens. */
@@ -26,26 +29,27 @@ const TYPE_LABEL: Record<string, string> = {
 
 
 export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
+  const tall = phone ? 'max-h-viewer-image' : 'max-h-full'
   // A video or a recording plays here with the browser's own controls, from the file's own address (the file routes
   // answer byte ranges, so it starts and seeks without the whole file). One with no bytes to play shows its still face.
   if (file.media) {
     const face = <MediaFace file={file} big />
     const card = 'overflow-hidden rounded-xl border border-border bg-card'
     if (!file.src) return <div className={`${card} preview-dim`}>{face}</div>
-    if (file.media === 'video') return <video key={file.src} src={file.src} poster={file.poster} aria-label={file.name} controls playsInline preload="metadata" className="block max-h-viewer-image w-full rounded-lg bg-card" />
+    if (file.media === 'video') return <video key={file.src} src={file.src} poster={file.poster} aria-label={file.name} controls playsInline preload="metadata" className={cn('block w-full rounded-lg bg-card', tall)} />
     // A recording keeps its waveform face, with the player under it.
     return <div className={card}><div className="preview-dim">{face}</div><audio key={file.src} src={file.src} aria-label={file.name} controls preload="metadata" className="block w-full" /></div>
   }
-  if (file.src) return <img src={file.src} alt={file.name} className="block max-h-viewer-image w-full rounded-lg object-contain preview-dim" />
+  if (file.src) return <img src={file.src} alt={file.name} onError={() => checkRead(file.id)} className={cn('block w-full rounded-lg object-contain preview-dim', tall)} />
   // Keyed by its address: the next file's page starts from its own placeholder.
-  if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} />
-  if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-100 max-w-full'}`}><DocPage doc={file.doc} /></div>
+  if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} fill={phone ? undefined : 'framed'} fileId={file.id} />
+  if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-96 max-w-full'}`}><DocPage doc={file.doc} /></div>
   if (file.table) return <Sheet table={file.table} />
   // The demo keeps no bytes for its Library files, so only a real file opens in the chat side panel's views.
   const panel = agent.fileDownloadUrl(file.id) === null ? null : panelFileOf(file)
   if (panel) {
     return (
-      <div className="flex h-viewer-image min-h-0 w-full flex-col">
+      <div className={cn('flex min-h-0 w-full flex-col', phone ? 'h-viewer-image' : 'h-full')}>
         <Suspense fallback={<PreviewLoading />}><PanelView file={panel} source="library" /></Suspense>
       </div>
     )
@@ -98,8 +102,14 @@ function largeOf(file: LibraryFile, download: () => void, from: Playing | undefi
   return { ...base, kind: file.type === 'SVG' || file.src.endsWith('.svg') ? 'svg' : 'image' }
 }
 
-export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNext }: {
+export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDownload, onPrev, onNext }: {
   file: LibraryFile; place: LibraryPlace; onClose: () => void; onDownload: () => void
+  /** Where the file is in the Library's current list ("1 of 15"); missing when the list leaves it out. */
+  at?: { n: number; of: number }
+  /** Which way it was stepped to: 1 from the file before it, -1 from the one after, 0 when it was opened. */
+  step?: -1 | 0 | 1
+  /** What the window grows out of; missing when a link opened the file. */
+  from?: HTMLElement | null
   /** The viewer closes because the person went to where the file came from (the chat, Routines or the approval). */
   onLeave: (link: LibraryLink) => void
   /** The file before and after this one in the Library's current list; missing at either end. */
@@ -114,6 +124,13 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
   const [shown, setShown] = useState<{ id: string; from?: Playing } | null>(null)
   const large = largeOf(file, onDownload, shown?.id === file.id ? shown.from : undefined)
   const preview = useRef<HTMLDivElement>(null)
+  // Once, as the window opens: it's already in its place, so nothing waits for the move.
+  const opener = useRef(from)
+  useLayoutEffect(() => {
+    const win = preview.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!phone && win && opener.current) growFrom(win, opener.current)
+    opener.current = null
+  }, [phone])
   const enlarge = () => {
     // A video carries on in the viewer from where its player here had got to, and this one stops.
     const v = preview.current?.querySelector('video')
@@ -127,24 +144,33 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
   ]
   const details: [string, ReactNode][] = rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v])
   return (
-    <Window onClose={onClose} label={`File: ${file.name}`} size="lg">
-      <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
+    <Window onClose={onClose} label={`File: ${file.name}`} size={phone ? 'lg' : 'file'}>
+      <div className={cn('flex items-center gap-2.5 border-b border-divider pr-3.5 pl-5.5', phone ? 'pt-3.5 pb-3' : 'min-h-14.5 flex-none py-2.5')}>
+        {!phone && <TypeChip type={file.type} />}
         {/* The whole name, on as many lines as it needs: a phone has no room for it on one. */}
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{file.name}</span>
         {large && <IconButton icon="open_in_full" label={`Enlarge ${file.name}`} tip="Enlarge" onClick={enlarge} className={cn(phone && TAP)} />}
+        {!phone && at && <span className="mr-0.5 flex-none text-sm text-muted-foreground tabular-nums">{at.n} of {at.of}</span>}
         <IconButton icon="chevron_left" label="Previous file" tip={false} disabled={!onPrev} onClick={onPrev} className={cn(phone && TAP)} />
         <IconButton icon="chevron_right" label="Next file" tip={false} disabled={!onNext} onClick={onNext} className={cn(phone && TAP)} />
         <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn(phone && TAP)} />
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
-        <div ref={preview} className={`min-w-0 grow basis-0 bg-muted ${phone ? 'p-4' : 'p-5.5'}`}><Preview file={file} phone={phone} /></div>
-        <div className={`box-border flex flex-col gap-4.5 px-5.5 pt-5.5 pb-6 ${phone ? 'flex-none' : 'shrink-0 basis-73 border-l border-divider'}`}>
+        {phone
+          ? <div ref={preview} className="min-w-0 grow basis-0 bg-muted p-4"><Preview file={file} phone /></div>
+          // Keyed by the file, so the next one starts at its top and slides in.
+          : (
+            <div key={file.id} ref={preview} className="min-w-0 grow basis-0 overflow-auto bg-tile p-7.5">
+              <div data-step={step} className="file-step flex h-full flex-col *:my-auto *:flex-none"><Preview file={file} phone={false} /></div>
+            </div>
+          )}
+        <div className={cn('box-border flex flex-col px-5.5', phone ? 'flex-none gap-4.5 pt-5.5 pb-6' : 'shrink-0 basis-70 overflow-y-auto border-l border-divider pt-5.5 pb-4.5')}>
           {phone ? (
             <>
               <DetailList strong className="text-sm" items={[
                 ...details,
                 ['From', <span key="from">
-                  <span className="inline-flex items-center gap-1.5"><Icon name={place.icon} size={15} />{file.link ? file.from : place.name}</span>
+                  <span className="inline-flex items-center gap-1.5"><Icon name={place.icon} size={15} />{file.link ? sourceWords(file) : place.name}</span>
                   {file.link && <div><Button variant="link" className="mt-1.5 text-sm" onClick={open}>{OPEN[file.link.to]} →</Button></div>}
                 </span>],
               ]} />
@@ -153,21 +179,19 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
           ) : (
             <>
               <DetailList className="text-sm" items={details} />
-              <div className="border-t border-divider pt-4">
-                <div className="mb-2 text-xs text-muted-foreground">From</div>
-                {file.link ? (
-                  <button type="button" onClick={open}
-                    className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:bg-accent">
-                    <Icon name={place.icon} size={18} className="mt-px flex-none text-muted-foreground" />
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-medium">{file.from}</span>
-                      <span className="mt-1 flex items-center gap-0.5 text-xs text-muted-foreground">{OPEN[file.link.to]}<Icon name="chevron_right" size={14} /></span>
-                    </span>
-                  </button>
-                ) : <div className="text-sm">{place.name}</div>}
-              </div>
-              <div className="mt-auto border-t border-divider pt-4">
-                <Button className="w-full" onClick={onDownload}><Icon name="download" size={16} />Download</Button>
+              <h3 className="mt-5 mb-2 border-t border-divider pt-4.5 text-sm font-medium text-muted-foreground">From</h3>
+              {file.link ? (
+                <button type="button" onClick={open}
+                  className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card px-3 py-2.75 text-left transition-colors hover:bg-accent">
+                  <Icon name={place.icon} size={18} className="mt-px flex-none text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-sm font-strong">{sourceName(file)}</span>
+                    <span className="mt-0.75 flex items-center gap-0.5 text-xs text-muted-foreground">{OPEN[file.link.to]}<Icon name="chevron_right" size={14} /></span>
+                  </span>
+                </button>
+              ) : <div className="text-sm">{place.name}</div>}
+              <div className="mt-auto pt-4">
+                <Button size="lg" className="w-full" onClick={onDownload}><Icon name="download" size={16} />Download</Button>
               </div>
             </>
           )}

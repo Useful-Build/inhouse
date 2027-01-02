@@ -153,7 +153,7 @@ test('Dark, by keyboard: the problem panel, the trace window, a file viewer and 
   await escapeTo(page, trace, steps)
 
   // A Library file viewer, from the first file: the arrow keys step through files while it's open.
-  await open(page, fx, '#/library', 'All files')
+  await open(page, fx, '#/library', 'stuck-orders-over-3-days.csv')
   const first = page.locator('main [data-file]').first()
   const name = (await first.getAttribute('data-file-id')) ?? ''
   await press(first)

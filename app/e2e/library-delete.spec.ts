@@ -2,6 +2,7 @@
 // and only the person's Delete removes them from the Library; Keep leaves them. The demo runs the product's flow on
 // its sample price list.
 import { expect, fxFor, test } from './support/fx.js'
+import { openSearch } from './support/library.js'
 import type { Page } from '@playwright/test'
 
 const FILE = 'kestrel-price-list-nov.pdf'
@@ -43,8 +44,8 @@ async function foldedStep(page: Page, said: string, outcome: string) {
 /** The Library's cards for the sample price list, searched for by name. */
 async function inLibrary(page: Page) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
-  await page.getByRole('searchbox', { name: 'Search library' }).fill('kestrel-price-list')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
+  await (await openSearch(page)).fill('kestrel-price-list')
   return page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: FILE })
 }
 

@@ -414,7 +414,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   const earlier = `Stock check ${uid()}`
   chats.push(await createChat(request, dana, undefined, earlier))
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   const recent = page.getByRole('group', { name: 'Recent tasks' })
   await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
   await listening(page)
@@ -433,7 +433,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   await shot(page, 'S9-chat-joined-the-sidebar')
 
   // An Admin adds a file to the Library: it joins the list Dana has open (a beat on it empty of that file first).
-  await page.getByRole('heading', { level: 1, name: 'All files' }).hover()
+  await page.getByRole('heading', { level: 1, name: 'Library' }).hover()
   const name = `Supplier prices ${uid()}.csv`
   const toldFile = await toldSoFar(page)
   await upload(request, admin, name, Buffer.from('Product,Price\nTrail Shell Jacket,$92\nSummit Fleece,$48\n'), 'text/csv')

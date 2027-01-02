@@ -12,6 +12,7 @@ import { sizeBytes } from '../../lib/file-meta'
 import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
 import { pdfjs, PDF_OPTIONS } from '../chat/panel/pdfjs'
 import { readWorkbookBlob, startXlsxReader } from '../chat/panel/xlsx-run'
+import { checkRead } from './check-read'
 import { BlankFace, IconFace, PageFace, SlideFace, TableFace } from './Previews'
 import { turns } from './in-turn'
 
@@ -96,16 +97,19 @@ export default function RenderedFace({ file, kind }: { file: LibraryFile; kind: 
         // A deck with no preview (an upload, or one the runner couldn't convert) is expected: kept, and not a fault. Anything
         // else isn't kept: a file that couldn't be had now (offline, signed out) is tried again the next time its card shows.
         if (e instanceof AgentError && e.code === NOT_FOUND) drawn.set(key, face)
-        else console.warn(`Inhouse: could not draw a gallery card's ${kind} preview.`, e)
+        else {
+          console.warn(`Inhouse: could not draw a gallery card's ${kind} preview.`, e)
+          checkRead(id)
+        }
         setGot({ key, face })
       },
     )
     return () => ctl.abort()
   }, [key, id, size, kind])
   const face = got?.key === key ? got.face : drawn.get(key) ?? null
-  if (face === null) return <BlankFace portrait={kind === 'pdf'} />
+  if (face === null) return <BlankFace />
   if (face.kind === 'none') return <IconFace type={file.type} />
-  if (face.kind === 'sheet') return <TableFace head={face.head} rows={face.rows} pill={`${face.sheets} ${face.sheets === 1 ? 'sheet' : 'sheets'}`} />
+  if (face.kind === 'sheet') return <TableFace head={face.head} rows={face.rows} total={`${face.sheets} ${face.sheets === 1 ? 'sheet' : 'sheets'}`} />
   const pill = `${face.pages} ${kind === 'slides' ? (face.pages === 1 ? 'slide' : 'slides') : face.pages === 1 ? 'page' : 'pages'}`
   return face.kind === 'slides'
     ? <SlideFace src={face.src} pill={pill} />

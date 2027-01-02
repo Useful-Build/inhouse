@@ -39,6 +39,12 @@ describe('onSignedOut', () => {
     expect(b.signedOut).toHaveBeenCalledOnce()
   })
 
+  test('runs for a check of a file whose address answers with the login page', async () => {
+    const { t, signedOut } = watched(redirect)
+    await expect(t.check('/api/library/f_1/download')).rejects.toMatchObject({ code: 'unauthorized' })
+    expect(signedOut).toHaveBeenCalledOnce()
+  })
+
   test.each([
     ['a 403 (still signed in, just not allowed)', () => json(403, { error: { code: 'forbidden' } })],
     ['a 404', () => json(404, { error: { code: 'not_found' } })],

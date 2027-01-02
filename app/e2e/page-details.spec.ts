@@ -2,6 +2,7 @@
 // viewer stepping, and Settings' Admin confirm and field checks. Each flow reloads to prove what was saved.
 import { expect, test, type Fx } from './support/fx.js'
 import { showAll } from './support/show-all.js'
+import { libraryTitle, openSearch, pickSort } from './support/library.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { savedMark } from './support/settings.js'
@@ -323,13 +324,12 @@ const names = (page: Page) => cards(page).getByRole('button', { name: /^Actions 
 
 test('Library: sort by name, delete from a row menu with Undo, step the viewer with the arrow keys in a tab', async ({ fx, page }) => {
   await start(page, fx, '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(libraryTitle(page)).toBeVisible()
   await showAll(page, cards(page))
   const total = await cards(page).count()
 
   // Sort by name, in every view.
-  await page.getByRole('combobox', { name: 'Sort: Newest' }).click()
-  await page.getByRole('option', { name: 'Name' }).click()
+  await pickSort(page, 'Name')
   await showAll(page, cards(page))
   const byName = await names(page)
   expect(byName).toHaveLength(total)
@@ -357,22 +357,19 @@ test('Library: sort by name, delete from a row menu with Undo, step the viewer w
   // Focus moves to the next file in the list.
   const next = byName[byName.indexOf(victim) + 1]
   await expect(cards(page).filter({ hasText: next }).getByRole('button').first()).toBeFocused()
-  await toast(page, 'Deleted 1 file').getByRole('button', { name: 'Undo', exact: true }).click()
+  await toast(page, `Deleted ${victim}.`).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(cards(page)).toHaveCount(total)
 
   // Sort with a search: only the matches, in each sort's order.
-  const search = page.getByRole('searchbox', { name: 'Search library' })
+  const search = await openSearch(page)
   await search.fill('week-4')
   expect(await names(page)).toEqual(['returns-summary-week-46.pdf', 'weekly-numbers-week-46.xlsx', 'weekly-ops-report-week-45.pdf', 'weekly-ops-report-week-46.pdf'])
-  await page.getByRole('combobox', { name: 'Sort: Name' }).click()
-  await page.getByRole('option', { name: 'Size' }).click()
+  await pickSort(page, 'Size')
   expect(await names(page)).toEqual(['weekly-ops-report-week-46.pdf', 'weekly-ops-report-week-45.pdf', 'returns-summary-week-46.pdf', 'weekly-numbers-week-46.xlsx'])
-  await page.getByRole('combobox', { name: 'Sort: Size' }).click()
-  await page.getByRole('option', { name: 'Oldest' }).click()
+  await pickSort(page, 'Oldest')
   expect(await names(page)).toEqual(['weekly-ops-report-week-45.pdf', 'weekly-ops-report-week-46.pdf', 'returns-summary-week-46.pdf', 'weekly-numbers-week-46.xlsx'])
   await search.fill('')
-  await page.getByRole('combobox', { name: 'Sort: Oldest' }).click()
-  await page.getByRole('option', { name: 'Name' }).click()
+  await pickSort(page, 'Name')
 
   // The viewer steps through the Code tab, in name order, and stops at either end.
   await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Gallery' }).click()
@@ -483,14 +480,14 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly s
 test('Library: deleting the last search match moves focus to the search box', async ({ fx, page }) => {
   await start(page, fx, '#/library')
   const victim = 'kestrel-delivery-times.png'
-  const search = page.getByRole('searchbox', { name: 'Search library' })
+  const search = await openSearch(page)
   await search.fill(victim)
   await expect(cards(page)).toHaveCount(1)
   const row = cards(page).filter({ hasText: victim })
   await row.hover()
   await row.getByRole('button', { name: `Actions for ${victim}` }).click()
   await page.getByRole('menu', { name: 'File actions' }).getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(page.getByText(`No files match "${victim}".`)).toBeVisible()
+  await expect(page.getByText(`Nothing here matches “${victim}”.`)).toBeVisible()
   await expect(search).toBeFocused()
 })
 

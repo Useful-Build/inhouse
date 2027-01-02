@@ -76,16 +76,18 @@ export function csvHead(text: string, cut: boolean, keep: number, columns: numbe
   return { head: cells(head), rows: rows.map(cells), total: cut ? null : Math.max(0, t.total - 1) }
 }
 
-/** A table card's sizes, in hundredths of its sheet's width: the text, and a cell's padding on each side. */
-export const TABLE_TEXT = 4.4
-export const TABLE_PAD = 3.2
+/** A table card's sizes, in hundredths of its sheet's width: the text, a cell's padding on each side, and the table itself (the sheet less its own padding). */
+export const TABLE_TEXT = 3.3
+export const TABLE_PAD = 1.3
+const TABLE_WIDTH = 93.4
 /** The widest a column asks to be for its words: a header longer than this is cut, so two columns of words always show. */
 const COLUMN_MAX = 48
 
 /** At least the width of a text in Geist semibold, in ems: narrow, wide and other letters, digits and capitals, and 1 for any other script. */
 const ems = (text: string): number => [...text].reduce((w, c) =>
   w + (/[fijlrt1I|.,:;'!()[\] -]/.test(c) ? 0.43 : /[mwMW@%]|[^ -~]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.77 : /[\d$&]/.test(c) ? 0.69 : 0.63), 0)
-const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
+/** A column's width for a text shown whole, in hundredths of the table's. */
+const whole = (text: string): number => (2 * TABLE_PAD + TABLE_TEXT * ems(text)) * 100 / TABLE_WIDTH
 const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
 const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?'
