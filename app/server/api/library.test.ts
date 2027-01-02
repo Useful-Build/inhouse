@@ -422,18 +422,6 @@ describe('the chat-title rule (test 5, OC 2)', () => {
     expect(listed.find(f => f.id === r)).toMatchObject({ place: 'routines', link: { to: 'routines' }, from: 'From a routine', madeByAgent: true })
     expect(listed.find(f => f.id === png)).toMatchObject({ kind: 'images', type: 'PNG', src: `/api/library/${png}/download` })
   })
-  it("a routine run's output names its routine by its name now; a chat with no run, and a person's own, name none", async () => {
-    const id = `routine-${uniq()}`, run = await newChat('m_system', 'A run'), bare = await newChat('m_system', 'No run'), own = await newChat(A)
-    await db.prepare(`INSERT INTO routines (id, origin, name, instruction, days_mask, hour, minute, missed, need, creator_id, checked_until_ms, created_at_ms, updated_at_ms)
-      VALUES (?, 'team', 'Stock count', 'Count the stock.', 127, 9, 0, 'skip', 0, ?, 1, 1, 1)`).bind(id, A).run()
-    await db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
-      VALUES (?, ?, 'scheduled', '2026-11-03', 'UTC', 1, 2, 'ended', ?, ?, 'p', '{}', 1, ?, 1)`).bind(`${id}|2026-11-03|09:00`, id, run, uniq(), A).run()
-    const made = await output(run, 'stock.csv', 'r,1\n', 'text/csv'), lone = await output(bare, 'bare.csv', 'r,1\n', 'text/csv'), mine = await output(own, 'own.csv', 'r,1\n', 'text/csv')
-    const named = async (f: string) => (await listAll(personPrincipal(C, 'member'))).find(x => x.id === f)!.routineName
-    expect([await named(made), await named(lone), await named(mine)]).toEqual(['Stock count', undefined, undefined])
-    await db.prepare("UPDATE routines SET name = 'Morning stock count' WHERE id = ?").bind(id).run()
-    expect(await named(made)).toBe('Morning stock count')
-  })
 })
 
 describe('the files a delete or a restore names for the open tasks', () => {

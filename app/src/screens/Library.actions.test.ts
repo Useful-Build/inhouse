@@ -53,7 +53,8 @@ const row = (id: string) => document.querySelector<HTMLElement>(`[data-file-id="
 const bar = () => document.querySelector('[role="toolbar"]')
 const toast = () => useUi.getState().toasts.at(-1)
 const undo = () => act(async () => { toast()!.undo!() })
-const deleteFromMenu = async (name: string) => { await openMenu(button(`Actions for ${name}`)); await click(choice('Delete')) }
+/** Waits for the focus to reach the next file, as it does after a delete: a menu opened before that would lose the focus and close. */
+const deleteFromMenu = async (name: string) => { await openMenu(button(`Actions for ${name}`)); await click(choice('Delete')); await act(() => new Promise<void>(done => { setTimeout(done) })) }
 const pickPlace = async (name: string) => { await openMenu(folder()); await click(choice(name)) }
 
 describe('the folder menu', () => {

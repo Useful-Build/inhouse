@@ -85,7 +85,7 @@ Library: gallery cards
             again keeps the card's one fetch),
             src/screens/library/TextCard.test.ts (which cards read their text, how many at once, a card scrolled away, a
             list read again, a failed read), server/api/library.test.ts (the list without text reads no file; a card's
-            read is the text the list sent; a routine run's file names its routine), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
+            read is the text the list sent), server/files/routine-name.test.ts (a routine run's file names its routine), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)

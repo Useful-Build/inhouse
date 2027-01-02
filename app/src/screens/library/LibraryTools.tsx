@@ -72,7 +72,7 @@ function SearchTool({ open, onOpen, q, onSearch, button }: { open: boolean; onOp
     was.current = open
   }, [open, button])
   return (
-    <div className={cn('flex min-w-9 transition-[width] duration-320 ease-out motion-reduce:transition-none', open ? 'w-62.5' : 'w-9 flex-none')}>
+    <div className={cn('flex min-w-9 transition-all duration-320 ease-out motion-reduce:transition-none', open ? 'w-62.5' : 'w-9 flex-none')}>
       {open
         ? <SearchBox value={q} onChange={onSearch} onClose={() => onOpen(false)} placeholder="Search library" label="Search library" />
         : <IconButton ref={button} icon="search" label="Search library" tip="Search" shortcut={{ label: '/', aria: '/' }} size={18} box="icon-lg" className="hover:bg-fill hover:text-foreground" onClick={() => onOpen(true)} />}
