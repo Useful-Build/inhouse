@@ -362,6 +362,7 @@ describe('the demo: a routine\'s runs', () => {
     expect(files.map(f => [f.name, f.contentType])).toEqual([
       ['refunds-by-product.svg', 'image/svg+xml'], ['weekly-numbers-dashboard.html', 'text/html'],
       ['weekly-numbers.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+      ['Revenue by day.chart.md', 'text/markdown'],
     ])
     for (const f of files) expect(agent.fileDownloadUrl(f.fileId)).not.toBeNull()
   })

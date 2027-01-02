@@ -13,7 +13,7 @@ Library: browse and filter
             the same with its word and a check by the pick in its menu. The search opens in place from its icon or "/", and its x or
             Escape clears and closes it, with the focus back on the icon; a search typed on a phone-width window shows open once the window is wide. The icons hide only on a first day with no
             file at all, where Upload shows with its word. A phone keeps its search box, place chips and filter sheet.
-            Every type has a tab, at 0 too; the search and the place change the counts. Until the files are read only
+            Every type has a tab, at 0 too; a chart kept as a file is under Charts alone; the search and the place change the counts. Until the files are read only
             All shows, and Retry after a failed read reads the deleted files again too. The tabs wrap when they don't
             fit one line. Tabs and places filter with matching counts; a search by name that matches nothing says "No files match" and "Nothing here
             matches “x”.", a type or place that holds nothing "Try another type or place.", each with Clear, which clears the search, the type and the
@@ -56,7 +56,7 @@ Library: gallery cards
             a Markdown, CSV, JSON or text card reads its file's first 16 KB from the download once it is within a screen of the view,
             six at a time, kept for the visit; until then it's a blank sheet of the same size, a card scrolled away before its
             text came gives its place up, and one that can't be read shows its type's icon and is tried again the next time
-            it comes near), a picture filling the tile (a drawing, SVG
+            it comes near), a chart kept as a file its title over its marks alone ("Library: charts"), a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card; a PNG or JPEG of 100 KB to 20 MB draws its small copy, a 960 px WebP
             from route 172 made on its first view and kept, here and in a list row, and the original where there's no
             small copy or it can't be had; the viewer always opens the original), audio and video their poster or waveform, a PDF the app drew its
@@ -143,6 +143,38 @@ Library: viewer
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
             live QA; the product keeps a video only as
             a connected tool's saved file (chats.md, "a connected tool's pictures and videos are kept") and no audio type, so its Library shows a recording only in the demo
+
+Library: charts
+  Path:     Library -> Charts; a routine's report with a chart -> Saved Files
+  Selector: type tab "Charts"; a chart's tile `[data-tile] [data-chart]`; its window "File: <title>" with the chart card
+            `[data-md-chart]` and the buttons "Copy the numbers" and "Save as PNG"; a report's row `[data-run-file]`
+  Expected: when a team routine's run ends well, each chart its report drew is saved as a file of that run, once however
+            often the end is delivered: a Markdown file "<title>.chart.md" holding the chart's own block
+            (`shared/chart-file.ts`; two with one title get a number, one with none is "Chart"). None is saved from a run
+            only its maker may read, from one that read a customer's details (nobody could open it), from a failed run, or of a
+            block the app won't draw (one reader decides for both, `readDrawableChart` in `shared/chart-block.ts`). Files the agent
+            saves itself in a run or a chat that uses a personal connection still go to the team's Library (decision 0033; the
+            connect card and the routine sheet say so); only a report's charts from a private run are not saved. A chart is
+            the server's copy, not something the run did: it changes nothing of the run's line, its "Saved n files" or its
+            bell. It's saved once the end is, so a save that fails is logged (`report_charts_not_kept`) and the run still ends. Route 62 sends the title as the file's name and `chart: true`; its `type` and `kind` stay
+            the Markdown file's, so an app that doesn't know charts lists, opens and downloads it as a note. A person's upload is
+            never a chart. The tile, the list's Type column and the facts say "Chart". The tile has the chart's title and
+            its marks with no axis, legend or button, and a screen reader hears the title, the kind of chart and its series.
+            The window shows the card a task draws (Chart and Table, the legend, the source line as words) without the buttons in its foot:
+            "Copy the numbers" copies the CSV, "Save as PNG" saves the card, and the file's menu keeps Download. A text with no
+            chart in it, or one that can't be drawn, says "Couldn't draw this chart." on the tile and with the reason in
+            the window, and so does one whose code won't load, without the page's error screen; a file that can't be read says "Couldn't load this chart."; either window keeps the facts and
+            has Download in place of the two buttons, and so has a window whose chart is still loading
+  Covered:  server/routines/report-charts.test.ts (which charts are kept, once, never a private run's or
+            one that read a customer's details; the run's line, count and bell without them; an older app's reader),
+            src/screens/library/ChartFile.test.ts (the tile, the window, its buttons, broken and unread charts, a chart
+            longer than 16 KB), src/screens/library/ChartFile.unloaded.test.ts (its code won't load), src/screens/chat/markdown/chart-early-save.test.ts (Save as PNG before the chart is drawn saves nothing), src/screens/Library.actions.test.ts (the tab and its count), src/screens/RoutineRun.test.ts (the
+            report's row), e2e/library-charts.spec.ts, e2e/states-library-charts.ts `act-library-charts`, `act-library-chart-viewer` and
+            `act-routine-report-chart-file` (light and dark, a11y)
+  Gaps:     a chart in a person's task isn't saved as a file (its card has Save PNG and Copy CSV); a source line that is a web
+            address is plain text in the window; a chart whose save fails isn't tried again and nobody is told but the log (the
+            report still draws it); a file the agent itself names "<name>.chart.md" counts in the run's line, but not in the report's
+            "Saved n files" chip, which goes by the name
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it

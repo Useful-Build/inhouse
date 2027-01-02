@@ -61,6 +61,11 @@ export const LibraryFileSchema = z.object({
    * `allow-same-origin`), under the preview's policy (PAGE_CSP): it runs its own script and makes no network calls.
    */
   frame: z.string().optional(),
+  /**
+   * A chart kept as a file (shared/chart-file.ts): `name` is then its title, and its text holds the chart's block. An app
+   * that doesn't know this shows the Markdown file it is, by its `type` and `kind`.
+   */
+  chart: z.literal(true).optional(),
   /** Code and text files: the contents. */
   text: z.string().optional(),
   /** True when `text` is only the start of a longer file (the first 16 KB): the viewer says so and points to the download. */

@@ -405,6 +405,23 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
+     * A text file the server itself wrote for a turn (a routine report's chart), saved at once. The same `id` again
+     * changes nothing, and neither does a path the chat already holds a file at. The bytes go first: a row that never
+     * lands leaves an object no row names, which the sweep takes.
+     */
+    async saveMade(f: { id: string; chatId: string; turnId: string; name: string; contentType: string; text: string; nowMs: number }): Promise<void> {
+      const r2Key = chatFileKey(f.chatId, f.id)
+      const bytes = new TextEncoder().encode(f.text)
+      const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('')
+      await bucket.put(r2Key, bytes, { sha256, httpMetadata: { contentType: f.contentType } })
+      await runBatch(db, [stmt(
+        `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
+         VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, NULL, ?) ON CONFLICT DO NOTHING`,
+        f.id, f.chatId, `outputs/${f.name}`, f.name, f.contentType, bytes.byteLength, sha256, r2Key, f.turnId, f.nowMs,
+      )])
+    },
+
+    /**
      * The chat's current saved files: attachments first, then outputs, each newest first (the restore order). `forRun`:
      * the ones a run's work folder gets, so none in the Library's trash.
      */

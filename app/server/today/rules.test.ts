@@ -64,7 +64,7 @@ async function check(rules: readonly PinnedRule[], structured: unknown, claimed 
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
   const none = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
   await routineEnd({ id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: 0, payload, attempts: 0 }, {
-    nowMs: at(claimed) + 3 * MIN, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: none } as unknown as Env, scheduler, agent: { changed: () => {} },
+    nowMs: at(claimed) + 3 * MIN, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: none } as unknown as Env, scheduler, agent: { changed: () => {}, flushTurn: async () => true },
   })
   return s.key
 }

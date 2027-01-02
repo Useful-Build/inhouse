@@ -652,6 +652,16 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
   }
 }
 
+/** A block as the chart the app draws, or why it can't. What keeps a chart as a file asks the same, so it never keeps one the app refuses. */
+export function readDrawableChart(source: string, fenceWord?: string): { block: ChartBlock } | { detail: string } {
+  const block = readChartBlock(source, fenceWord)
+  if ('error' in block) return { detail: block.detail }
+  if (block.type === 'funnel' && block.rows.length > CHART_MAX_FUNNEL_STAGES) {
+    return { detail: `The funnel has ${block.rows.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.` }
+  }
+  return { block }
+}
+
 /** A finite number in plain decimal: `String` writes 1e21 and 1e-7 with exponents, which the reader refuses. */
 function formatNumber(value: number): string {
   const text = String(value)

@@ -282,6 +282,22 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('button[aria-label^="Edit "]')).toBeNull()
   })
 
+  test("a chart the report drew is a row by its title, from this report, and Open asks for its preview", async () => {
+    const chart = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'Revenue by day.chart.md', contentType: 'text/markdown', bytes: 277 }
+    const note = { ...FILE, fileId: 'f_EEEEEEEEEEEEEEEEEEEEEE', name: 'notes.md', contentType: 'text/markdown', bytes: 2000 }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Sales rose.')]), files: [note, chart] })
+    const previews: unknown[] = []
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Weekly numbers report', chatId: LINE.chatId, line: LINE, preview: null, onPreview: f => { previews.push(f) }, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+    await flush()
+    const rows = [...host.querySelectorAll('[data-run-file]')]
+    expect(rows.map(r => [...r.querySelectorAll('span > span')].map(s => s.textContent))).toEqual([['notes.md', 'Markdown, 2 KB'], ['Revenue by day', 'Chart, from this report']])
+    expect(host.querySelector('[data-run-chips]')!.textContent).toBe('Saved 1 file')
+    const open = rows[1]!.querySelector('button')!
+    expect(open.getAttribute('aria-label')).toBe('Open Revenue by day')
+    act(() => open.click())
+    expect(previews).toEqual([chart])
+  })
+
   test('Saved Files says "In Library" only when the Library lists one of them: it leaves drafts out', async () => {
     const note = async (...picks: number[]) => {
       fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Made banners.')]), files: picks.map((pick, i) => ({ ...FILE, fileId: `f_${'ABC'[i]!.repeat(22)}`, name: `${i}.png`, contentType: 'image/png', pick })) })

@@ -1,6 +1,7 @@
 // A listed file as the viewer sees it. The chat-title rule: a chat output names its chat
 // (title and link) only to the chat's owner; everyone else reads "From a chat by <name>", since a title can reveal the
 // conversation. A deleted chat has no link (there's nothing to open). A routine run's output links to the Routines page.
+import { chartFileTitle } from '../../shared/chart-file.ts'
 import { shownTitle } from '../../shared/chat-title.ts'
 import { LibraryFileSchema } from '../../shared/contract/library.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
@@ -39,11 +40,14 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     const by = row.person_name ?? FORMER
     return LibraryFileSchema.parse({ ...base, place: 'uploads', from: `Uploaded by ${by}`, by, madeByAgent: false })
   }
+  // Only what the agent or a report's end saved: a person's own upload stays the file they named.
+  const chart = chartFileTitle(row.name, row.content_type)
+  const made = chart === null ? base : { ...base, name: chart, chart: true as const }
   if (row.owner_id === SYSTEM_MEMBER_ID) {
-    return LibraryFileSchema.parse({ ...base, place: 'routines', from: 'From a routine', ...(row.routine_name !== null ? { routineName: row.routine_name } : {}), link: { to: 'routines' }, by: AGENT, madeByAgent: true })
+    return LibraryFileSchema.parse({ ...made, place: 'routines', from: 'From a routine', ...(row.routine_name !== null ? { routineName: row.routine_name } : {}), link: { to: 'routines' }, by: AGENT, madeByAgent: true })
   }
   const own = viewerId !== null && viewerId === row.owner_id
   const from = own ? `Task: ${shownTitle(row.chat_title ?? '')}` : `From a task by ${row.person_name ?? FORMER}`
   const link = own && row.chat_deleted === 0 && row.chat_id !== null ? { link: { to: 'chat' as const, id: row.chat_id } } : {}
-  return LibraryFileSchema.parse({ ...base, place: 'chats', from, ...link, by: AGENT, madeByAgent: true })
+  return LibraryFileSchema.parse({ ...made, place: 'chats', from, ...link, by: AGENT, madeByAgent: true })
 }

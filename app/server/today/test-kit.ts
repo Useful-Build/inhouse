@@ -62,5 +62,5 @@ export const deliverEnd = (
 ) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...over.end }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: over.d1 ?? db, HUB: over.hub, HUB_CONNECT: over.connections, HUB_DELIVERY: over.delivery } as unknown as Env, scheduler: over.scheduler ?? new FakeScheduler(), agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs, env: { DB: over.d1 ?? db, HUB: over.hub, HUB_CONNECT: over.connections, HUB_DELIVERY: over.delivery } as unknown as Env, scheduler: over.scheduler ?? new FakeScheduler(), agent: { changed: () => {}, flushTurn: async () => true } })
 }

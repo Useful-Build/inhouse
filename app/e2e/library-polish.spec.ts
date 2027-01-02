@@ -43,7 +43,7 @@ test('a type the Library holds none of keeps its tab at 0, and the tabs fit one 
   await expect(types.getByRole('radio', { name: 'Other 0', exact: true })).toBeVisible()
   await expect(page.getByText('Try another type or place.')).toBeVisible()
   await tab(page, 'All').click()
-  await expect(types.getByRole('radio')).toHaveCount(6)
+  await expect(types.getByRole('radio')).toHaveCount(7)
   await expect(types.getByRole('radio', { name: 'Other 0', exact: true })).toBeVisible()
   const tops = await types.getByRole('radio').evaluateAll(els => els.map(e => e.getBoundingClientRect().top))
   expect(new Set(tops).size, 'lines in the type row').toBe(1)

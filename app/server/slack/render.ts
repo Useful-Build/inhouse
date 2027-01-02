@@ -3,7 +3,7 @@
 // where the chat in Inhouse would draw it: one a connected tool gave (contract/chat.ts `toolLinks`). Docs read 2026-12-23:
 // https://docs.slack.dev/reference/block-kit/blocks/markdown-block (12,000 characters a message) and
 // https://docs.slack.dev/reference/block-kit/blocks/data-visualization-block (two a message, 20 points, 20-character names).
-import { CHART_FENCE_WORDS } from '../../shared/chart-fence.ts'
+import { CHART_FENCE_WORDS, FENCED } from '../../shared/chart-fence.ts'
 import { readChartBlock } from '../../shared/chart-block.ts'
 import type { ChartBlock } from '../../shared/chart-block.ts'
 import type { MessagePart } from '../../shared/contract/chat.ts'
@@ -53,7 +53,6 @@ const shownWhole = (s: string, kept: ReadonlySet<string>) => s
 
 /** `part`: the text the chart was written in, whose links its own words may use. */
 type Piece = { text: string } | { chart: ChartBlock; part: TextPart }
-const FENCE = /^(`{3,}|~{3,})[ \t]*([a-z]+)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gim
 function piecesOf(part: TextPart): Piece[] {
   const out: Piece[] = []
   let from = 0
@@ -61,7 +60,7 @@ function piecesOf(part: TextPart): Piece[] {
     const t = safeText({ ...part, text: part.text.slice(from, to) }).trim()
     if (t !== '') out.push(...cut(t).map(c => ({ text: c })))
   }
-  for (const m of part.text.matchAll(FENCE)) {
+  for (const m of part.text.matchAll(FENCED)) {
     const word = m[2]!.toLowerCase()
     if (!CHART_FENCE_WORDS.has(word)) continue
     const chart = readChartBlock(m[3]!, word)
@@ -149,7 +148,7 @@ function chartTable(c: ChartBlock, note: string): string {
 export function answerOf(texts: readonly TextPart[]): TextPart[] {
   const last = texts.at(-1)
   if (last === undefined) return []
-  const drawn = texts.slice(0, -1).flatMap(p => (p.text.match(FENCE) ?? []).map(chart => ({ ...p, text: chart })))
+  const drawn = texts.slice(0, -1).flatMap(p => (p.text.match(FENCED) ?? []).map(chart => ({ ...p, text: chart })))
     .filter(c => !last.text.includes(c.text.trim()) && piecesOf(c).some(x => 'chart' in x))
   return [...drawn, last]
 }
@@ -188,6 +187,6 @@ export function answerMessages(answer: readonly TextPart[], last: unknown[], ori
   if (kept.length === 0) kept.push({ blocks: [], tables: [], chars: 0, charts: 0 })
   kept.at(-1)!.blocks.push(...last)
   kept.at(-1)!.tables.push(...last)
-  const said = parts.map(p => p.text).join(' ').replace(FENCE, '').replace(/[*_#`|]+/g, '').replace(/\s+/g, ' ').trim()
+  const said = parts.map(p => p.text).join(' ').replace(FENCED, '').replace(/[*_#`|]+/g, '').replace(/\s+/g, ' ').trim()
   return kept.map(m => ({ text: plain(short(said, 200)) || 'Inhouse answered.', blocks: m.blocks, tables: m.charts > 0 ? m.tables : null }))
 }
