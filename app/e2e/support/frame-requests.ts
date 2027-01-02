@@ -9,9 +9,10 @@ export type Asked = { url: string; type: string; blocked: boolean }
 
 /**
  * The requests that left the browser and are not the app's own, each as `type address`. The app's own: a script,
- * stylesheet or font under the build's `/assets/`, the diagram frame's script (`frameScript`, its full address), once,
- * and the frame's wrapper page (`wrapperPage`, its full address), once, as a page. A second request for either, the same
- * address with any query, or that path anywhere else is counted.
+ * stylesheet or font under the build's `/assets/`, a font under `/fonts/` with no query (the app's self-hosted faces,
+ * which the browser fetches when text first needs one), the diagram frame's script (`frameScript`, its full address),
+ * once, and the frame's wrapper page (`wrapperPage`, its full address), once, as a page. A second request for the
+ * script or the page, the same address with any query, or that path anywhere else is counted.
  */
 export function strayRequests(asked: readonly Asked[], frameScript: string, wrapperPage: string): string[] {
   let frameScripts = 0
@@ -21,6 +22,9 @@ export function strayRequests(asked: readonly Asked[], frameScript: string, wrap
     if (r.url === frameScript) return r.type !== 'script' || ++frameScripts > 1
     if (r.url === wrapperPage) return r.type !== 'document' || ++wrapperPages > 1
     const url = new URL(r.url)
-    return !(url.origin === new URL(frameScript).origin && url.pathname.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.type))
+    if (url.origin !== new URL(frameScript).origin) return true
+    // `href` keeps a bare `?`, which `search` drops.
+    if (r.type === 'font' && url.pathname.startsWith('/fonts/') && !url.href.includes('?')) return false
+    return !(url.pathname.startsWith('/assets/') && ['script', 'stylesheet', 'font'].includes(r.type))
   }).map(r => `${r.type} ${r.url}`)
 }
