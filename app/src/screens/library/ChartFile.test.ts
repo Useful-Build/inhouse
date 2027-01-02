@@ -101,6 +101,13 @@ describe('the tile', () => {
     expect(t.querySelector('[data-sheet="drawn"]')!.textContent).toContain("Couldn't draw this chart.")
   })
 
+  // An open window hides the page behind it, but for a live region and what holds it: a tile with one stays, with no name.
+  test.each(['line', 'area', 'bar', 'pie', 'funnel'])('a %s holds no live region, which would keep its tile in reach behind an open window', async type => {
+    const t = await tile(file({ text: `\`\`\`chart\ntype: ${type}\nday,Orders\n2026-11-07,79\n2026-11-08,62\n2026-11-09,41\n\`\`\`\n` }))
+    expect(t.querySelector(`[data-chart="${type}"] svg`)).not.toBeNull()
+    expect(t.querySelector('[aria-live]')).toBeNull()
+  })
+
   test('reads the whole of a real file, past the 16 KB another card stops at, and says so when it cannot', async () => {
     vi.spyOn(agent, 'fileDownloadUrl').mockImplementation(id => `/api/library/${id}/download`)
     vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()

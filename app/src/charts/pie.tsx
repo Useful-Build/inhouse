@@ -143,7 +143,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still, bare
         </ul>
       )}
       <ChartTooltip tip={tip} width={width} id={tipId} />
-      <Said text={said} />
+      {!bare && <Said text={said} />}
     </div>
   )
 }

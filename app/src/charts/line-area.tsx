@@ -211,7 +211,7 @@ export function LineArea({ model, shown, width, height, still, bare }: { model: 
         <rect width={frame.innerW} height={frame.innerH} className="fill-transparent" onPointerMove={move} data-chart-hit />
       </PlotSvg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
-      <Said text={said} />
+      {!bare && <Said text={said} />}
     </>
   )
 }

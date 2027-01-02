@@ -236,7 +236,7 @@ export function Bars({ model, shown, width, height, still, bare }: { model: Char
         ))}
       </PlotSvg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
-      <Said text={said} />
+      {!bare && <Said text={said} />}
     </>
   )
 }
