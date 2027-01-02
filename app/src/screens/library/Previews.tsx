@@ -6,13 +6,14 @@ import type { DocPreview, LibraryFile } from '../../agent'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
 import { fmtCount, fmtMediaLength } from '../../lib/format'
-import { typeIcon, typeTone } from '../../lib/file-meta'
+import { GREY, typeIcon, typeTone } from '../../lib/file-meta'
 import { prettyJson } from '../chat/panel/json'
 import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
-import { cardLines, columnWidths, csvHead, isNumberCell, jsonTokens, mdBlocks } from './card-text'
+import { cardLines, columnWidths, csvHead, jsonTokens, mdBlocks } from './card-text'
 import { display } from '../../state/display'
 import { Icon, InhouseMark } from '../../ui'
 import { PAGE_SANDBOX } from '../../../shared/files/safe-markup'
+import { checkRead } from './check-read'
 
 
 export function TypeBadge({ type, size = 40 }: { type: string; size?: number }) {
@@ -24,20 +25,22 @@ export function TypeBadge({ type, size = 40 }: { type: string; size?: number }) 
 
 /** A small type chip beside a file name, or on a gallery tile; `plain` on a photo, where a tint wouldn't read. */
 export function TypeChip({ type, plain = false }: { type: string; plain?: boolean }) {
-  return <span aria-hidden="true" className={cn('inline-flex h-5 flex-none items-center rounded-sm px-[7px] font-mono text-2xs font-semibold tracking-[0.03em]', plain ? 'bg-card text-foreground shadow-xs' : typeTone(type))}>{type}</span>
+  const tone = typeTone(type)
+  // The grey is the tile's own colour, so on a tile it takes a step more.
+  return <span aria-hidden="true" className={cn('inline-flex h-5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', plain ? 'bg-card text-foreground shadow-xs' : tone, !plain && tone === GREY && 'bg-fill-hover')}>{type}</span>
 }
 
 /** First page of a document Inhouse agent made. Sizes use the page's own width, so it reads the same small or large. */
 export function DocPage({ doc }: { doc: DocPreview }) {
   // content art: a white sheet of paper, drawn the same in light and dark
   const brand = useAgentData().meta.brand.name
-  const label = 'font-mono text-[2.3cqw] tracking-[.05em] text-[#6b6b6b] uppercase'
+  const label = 'text-[2.3cqw] text-[#6b6b6b]'
   const total = doc.table?.total
   const col = (i: number) => (i === 0 ? 'flex-3 text-left' : 'flex-1 text-right')
   return (
     <div aria-hidden="true" className="@container relative aspect-[3/4] w-full overflow-hidden bg-[#fff] text-[#171717]">
       <div className="px-[7.5cqw] py-[7cqw] text-[3cqw] leading-[1.4]">
-        <div className={label}>{[brand, doc.tag].filter(Boolean).join(' · ')}</div>
+        <div className={label}>{[brand, doc.tag].filter(Boolean).join(', ')}</div>
         <div className="mt-[3.2cqw] mb-[4cqw] text-[6.2cqw] leading-[1.12] font-strong tracking-[-0.03em]">{doc.title}</div>
         <div className="grid grid-cols-[auto_1fr] gap-x-[3cqw] gap-y-[.8cqw] text-[#3d3d3d]">
           {doc.meta.map(([k, v]) => <span key={k} className="contents"><span className="text-[#6b6b6b]">{k}</span><span>{v}</span></span>)}
@@ -75,9 +78,10 @@ export function DocPage({ doc }: { doc: DocPreview }) {
  * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
  * background expects white; no token is white in both themes).
  */
-export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, checkStatus = true, onLoad, onError }: {
+export function PageFrame({ src, title, phone, fill, fileId, sandbox = PAGE_SANDBOX, checkStatus = true, onLoad, onError }: {
   src: string; title: string; phone: boolean
-  /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean
+  /** Fills the box it's in: edge to edge (the chat's side panel), or as a framed sheet (the Library's file window). */ fill?: boolean | 'framed'
+  /** The Library file this is, so a page that can't be had asks whether the sign-in ended. */ fileId?: string
   /** Narrower than PAGE_SANDBOX for a page nobody opened (the gallery's miniature); the route's CSP sandbox still applies. */ sandbox?: string
   /** Read the page's status before showing it, to say when it can't be loaded. The gallery's miniature turns this off:
    *  the status read downloads the page only to cancel its body (a failed request in the browser's log), and the frame
@@ -93,8 +97,8 @@ export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, che
   // A frame's error reaches a native listener on the frame itself; React traps its load but not its error.
   useEffect(() => {
     const el = frameEl.current
-    if (!el || !onError) return
-    const fail = () => onError()
+    if (!el) return
+    const fail = () => { setAnswer('failed'); onError?.() }
     el.addEventListener('error', fail)
     return () => el.removeEventListener('error', fail)
   }, [onError])
@@ -104,7 +108,8 @@ export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, che
     fetch(src, { credentials: 'same-origin', signal: ctl.signal }).then(
       res => {
         void res.body?.cancel()
-        setAnswer(res.ok ? 'ok' : 'failed')
+        // A frame that failed before this answer came stays failed.
+        setAnswer(was => (was !== 'failed' && res.ok ? 'ok' : 'failed'))
       },
       // Unreachable (offline, or a sign-in that redirects away): the person is told below. A fetch cut short because the
       // viewer moved on has no one left to tell.
@@ -112,9 +117,15 @@ export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, che
     )
     return () => ctl.abort()
   }, [src, checkStatus])
+  // A page whose address answered but whose frame never loads says so too. The miniature keeps its own deadline.
+  useEffect(() => {
+    if (!checkStatus || answer !== 'ok' || loaded) return
+    const timer = setTimeout(() => setAnswer('failed'), PANEL_READ_DEADLINE_MS)
+    return () => clearTimeout(timer)
+  }, [checkStatus, answer, loaded])
+  useEffect(() => { if (answer === 'failed' && fileId !== undefined) checkRead(fileId) }, [answer, fileId])
   const box = fill ? 'h-full' : phone ? 'aspect-square' : 'h-viewer-image'
-  // Filling the side panel, the page runs edge to edge; in the viewer it is a framed sheet.
-  const frame = fill ? '' : 'rounded-lg border border-border'
+  const frame = fill === true ? '' : 'rounded-lg border border-border'
   if (checkStatus && answer === 'failed') {
     return (
       <div role="status" className={cn('flex w-full items-center justify-center bg-card px-6 text-center text-sm text-muted-foreground', box, frame)}>
@@ -158,12 +169,13 @@ function bars(id: string, n: number): number[] {
 const DURATION = 'tabular-nums absolute right-2 bottom-2 inline-flex h-5 items-center rounded-sm bg-overlay px-[7px] text-2xs font-strong text-overlay-foreground'
 
 /** Video: its poster frame with a play button. Audio: a waveform. No real media is loaded. */
-export function MediaFace({ file, ratio = '16 / 9', big }: { file: LibraryFile; ratio?: string; big?: boolean }) {
+export function MediaFace({ file, fill, big }: { file: LibraryFile; /** Fills the box it's in (a gallery tile) instead of keeping a video's shape. */ fill?: boolean; big?: boolean }) {
+  const shape = fill ? 'h-full' : 'aspect-video'
   const play = big ? 64 : 40
   if (file.media === 'video') {
     return (
       // content art: the poster placeholder behind a video frame
-      <div className="relative w-full overflow-hidden bg-[#e5e1d8]" style={{ aspectRatio: ratio }}>
+      <div className={cn('relative w-full overflow-hidden bg-[#e5e1d8]', shape)}>
         {file.poster && <img src={file.poster} alt="" className="block h-full w-full object-cover" />}
         <span aria-hidden="true" className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-overlay text-overlay-foreground" style={{ width: play, height: play }}>
           <Icon name="play_arrow" size={play * 0.55} fill />
@@ -175,28 +187,40 @@ export function MediaFace({ file, ratio = '16 / 9', big }: { file: LibraryFile; 
   const n = big ? 64 : 34
   return (
     // content art: a violet waveform
-    <div className={`relative box-border flex w-full items-center justify-center bg-[#f1edf9] px-[14%] ${big ? 'gap-1' : 'gap-[3px]'}`} style={{ aspectRatio: ratio }}>
+    <div className={cn('relative box-border flex w-full items-center justify-center bg-[#f1edf9] px-[14%]', big ? 'gap-1' : 'gap-[3px]', shape)}>
       {bars(file.id, n).map((h, i) => <i key={i} className={`max-w-[6px] flex-1 rounded-xs ${i < n * 0.34 ? 'bg-[#5b3aa8]' : 'bg-[#c9b9ec]'}`} style={{ height: `${h * (big ? 62 : 56)}%` }} />)}
       <span className={DURATION}>{file.durationMs === undefined ? undefined : fmtMediaLength(file.durationMs, display())}</span>
     </div>
   )
 }
 
+/** A recording on a gallery tile: its waveform and how long it plays, on a drawn sheet. */
+export function AudioFace({ file }: { file: LibraryFile }) {
+  return (
+    <Paper className="px-[4.6cqw] pt-[5cqw]">
+      <div className="flex h-[26cqw] items-center gap-[.8cqw]">
+        {bars(file.id, 44).map((h, i) => <i key={i} className={cn('flex-1 rounded-full', i < 15 ? 'bg-brand' : 'bg-foreground/25')} style={{ height: `${h * 100}%` }} />)}
+      </div>
+      {file.durationMs !== undefined && <div className="mt-[2cqw] text-[3.5cqw] text-muted-foreground tabular-nums">{fmtMediaLength(file.durationMs, display())}</div>}
+    </Paper>
+  )
+}
+
 /** A table file, as rows. */
 export function Sheet({ table }: { table: NonNullable<LibraryFile['table']> }) {
   return (
-    <div className="max-w-full overflow-auto rounded-xl border border-border bg-card">
-      <table className="w-full border-collapse text-sm">
+    <div className="w-full overflow-auto rounded-xl bg-paper px-6.5 py-5 shadow-sheet">
+      <table className="w-full border-collapse text-base">
         <thead>
-          <tr>{table.head.map(h => <th key={h} className="mono-label border-b border-divider bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
+          <tr>{table.head.map(h => <th key={h} className="border-b border-paper-rule py-1.5 pr-4 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr>
         </thead>
         <tbody>
           {table.rows.map((r, i) => (
-            <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-divider px-3.5 py-2.25 whitespace-nowrap tabular-nums">{c}</td>)}</tr>
+            <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-paper-rule py-1.5 pr-4 whitespace-nowrap tabular-nums">{c}</td>)}</tr>
           ))}
         </tbody>
       </table>
-      <div className="px-3.5 py-2.25 text-xs text-muted-foreground">{table.total}</div>
+      <div className="pt-2.5 text-base text-muted-foreground">{table.total}</div>
     </div>
   )
 }
@@ -205,13 +229,13 @@ export function Sheet({ table }: { table: NonNullable<LibraryFile['table']> }) {
 // What sits in a gallery card's tile. A document is a sheet of paper cut off at the tile's foot, a picture fills the tile.
 // Sheets the app draws a file's text on (Markdown, CSV, JSON, text, Excel, the fallback) take the paper tokens, so they
 // go dark with light text in dark mode; a page, a PDF, a slide or a picture keeps its own colours, a step dimmer in dark
-// (preview-dim). Sizes inside a sheet read off the sheet's own width (cqw), so a wider tile shows the same lines larger.
+// (preview-dim). Sizes inside a sheet read off the sheet's own width (cqw), so a wider tile shows the same
+// lines larger; a table stops growing at the size it has in the narrowest of three tiles, so its count always fits under it.
 
 /** The sheet lifts a little when the card is hovered; never with reduced motion. */
 const LIFT = 'transition duration-200 group-hover:-translate-y-1 group-hover:shadow-sheet-lift motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'
-/** A landscape sheet (text, tables, pages) and a portrait one (a PDF's page). */
-const SHEET = 'absolute inset-x-[12%] top-[21%] -bottom-3 overflow-hidden rounded-t-[7px] shadow-sheet'
-const PORTRAIT = 'absolute inset-x-[21%] top-[16%] -bottom-3 overflow-hidden rounded-t-[7px] shadow-sheet'
+/** Every tile's sheet: one size whatever the file is, its foot a little under the tile's, so a lifted sheet leaves no gap. */
+const SHEET = 'absolute inset-x-7.5 top-9.5 -bottom-1 overflow-hidden rounded-t-lg shadow-sheet'
 
 /** The paper the app draws a file's text on. `className` sets the inside (its padding), which reads off the sheet's width. */
 function Paper({ className, children }: { className?: string; children?: React.ReactNode }) {
@@ -222,7 +246,7 @@ function Paper({ className, children }: { className?: string; children?: React.R
   )
 }
 
-/** A count on the tile's corner: "30 rows", "3 sheets", "12 slides". */
+/** A count on the tile's corner: "4 pages", "12 slides". */
 export function TilePill({ children }: { children: React.ReactNode }) {
   return <span className="absolute right-2.5 bottom-2.5 z-10 rounded-full bg-card px-2 py-1 text-2xs leading-none font-medium text-foreground-2 tabular-nums shadow-xs">{children}</span>
 }
@@ -232,48 +256,50 @@ const count = (n: number, one: string, many: string) => `${fmtCount(n, display()
 export function MarkdownFace({ text }: { text: string }) {
   const blocks = useMemo(() => mdBlocks(text, 12), [text])
   return (
-    <Paper className="px-[7cqw] pt-[6.5cqw]">
+    <Paper className="px-[4.6cqw] pt-[4cqw]">
       {blocks.map((b, i) => b.kind === 'h1'
-        ? <div key={i} className="mb-[2.5cqw] text-[9.5cqw] leading-[1.15] font-strong tracking-[-0.01em]">{b.text}</div>
+        ? <div key={i} className="mb-[2cqw] text-[4.6cqw] leading-[1.4] font-semibold tracking-[-0.01em]">{b.text}</div>
         : b.kind === 'h2'
-          ? <div key={i} className="mt-[3.5cqw] mb-[1.5cqw] text-[6cqw] leading-[1.2] font-strong">{b.text}</div>
-          : <div key={i} className={cn('text-[4.4cqw] leading-[1.5] text-muted-foreground', b.kind === 'li' ? 'relative ml-[4cqw] before:absolute before:top-[0.7em] before:-left-[3cqw] before:size-[1.2cqw] before:rounded-full before:bg-current' : 'mb-[1.5cqw]')}>{b.text}</div>)}
+          ? <div key={i} className="mt-[2.5cqw] mb-[1cqw] text-[4cqw] leading-[1.3] font-semibold">{b.text}</div>
+          : <div key={i} className={cn('text-[3.5cqw] leading-[1.45] text-muted-foreground', b.kind === 'li' ? 'relative ml-[3.2cqw] before:absolute before:top-[0.65em] before:-left-[2.4cqw] before:size-[1cqw] before:rounded-full before:bg-current' : 'mb-[1.6cqw]')}>{b.text}</div>)}
     </Paper>
   )
 }
 
-/** A table's first rows: the header on a soft row, numbers lined up on the right. Only the columns whose headers and numbers fit whole. */
-export function TableFace({ head, rows, pill }: { head: string[]; rows: string[][]; pill?: string }) {
+/** The most rows that leave room for the count under them. */
+const ROWS_OVER_TOTAL = 4
+
+/** A table's first rows under its header, and how much there is of it. Only the columns whose headers and numbers fit whole. */
+export function TableFace({ head, rows, total }: { head: string[]; rows: string[][]; total?: string }) {
   const widths = useMemo(() => columnWidths(head, rows), [head, rows])
   const shown = head.slice(0, widths.length)
-  const numeric = shown.map((_, c) => rows.some(r => (r[c] ?? '') !== '') && rows.every(r => (r[c] ?? '') === '' || isNumberCell(r[c] ?? '')))
-  const cell = (c: number) => cn('truncate border-b border-paper-rule px-[3.2cqw] py-[2.7cqw]', numeric[c] ? 'text-right tabular-nums' : 'text-left')
+  const drawn = total === undefined ? rows : rows.slice(0, ROWS_OVER_TOTAL)
+  // The rules end where the words do, so the outer cells have no padding on that side.
+  const cell = 'truncate border-b border-paper-rule p-[min(1.3cqw,4px)] text-left tabular-nums first:pl-0 last:pr-0'
   return (
-    <>
-      <Paper>
-        <table className="w-full table-fixed border-collapse text-[4.4cqw] leading-none">
-          <colgroup>{widths.map((w, c) => <col key={c} style={{ width: `${w}%` }} />)}</colgroup>
-          <thead><tr>{shown.map((h, c) => <th key={c} className={cn(cell(c), 'bg-paper-head font-semibold')}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{shown.map((_, c) => <td key={c} className={cn(cell(c), 'text-muted-foreground')}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
-        </table>
-      </Paper>
-      {pill && <TilePill>{pill}</TilePill>}
-    </>
+    <Paper className="px-[4.6cqw] pt-[min(3cqw,9px)]">
+      <table className="w-full table-fixed border-collapse text-[min(3.3cqw,10px)] leading-[1.45]">
+        <colgroup>{widths.map((w, c) => <col key={c} style={{ width: `${w}%` }} />)}</colgroup>
+        <thead><tr>{shown.map((h, c) => <th key={c} className={cn(cell, 'font-semibold')}>{h}</th>)}</tr></thead>
+        <tbody>{drawn.map((r, i) => <tr key={i}>{shown.map((_, c) => <td key={c} className={cell}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
+      </table>
+      {total !== undefined && <div className="mt-[min(2.3cqw,7px)] text-[min(3.3cqw,10px)] text-muted-foreground">{total}</div>}
+    </Paper>
   )
 }
 
 /** A CSV file's header and first rows, read from its text, with the file's row count when the whole file was read. */
 export function CsvFace({ text, cut }: { text: string; cut: boolean }) {
   const t = useMemo(() => csvHead(text, cut, 9, 6), [text, cut])
-  return <TableFace head={t.head} rows={t.rows} pill={t.total === null ? undefined : count(t.total, 'row', 'rows')} />
+  return <TableFace head={t.head} rows={t.rows} total={t.total === null ? undefined : count(t.total, 'row', 'rows')} />
 }
 
 /** JSON laid out and coloured (keys, strings, numbers), or any other code as written, in mono. */
 export function CodeFace({ text, json }: { text: string; json: boolean }) {
   const shown = useMemo(() => cardLines(json ? prettyJson(text) : text, 16), [text, json])
   return (
-    <Paper className="px-[7cqw] pt-[6.5cqw]">
-      <pre className="m-0 font-mono text-[4.6cqw] leading-[1.6] whitespace-pre text-foreground">
+    <Paper className="px-[4.6cqw] pt-[4cqw]">
+      <pre className="m-0 font-mono text-[3.15cqw] leading-[1.6] whitespace-pre text-foreground">
         {json ? jsonTokens(shown).map((t, i) => t.kind === 'plain' ? t.text : <span key={i} data-tok={JSON_TOK[t.kind]}>{t.text}</span>) : shown}
       </pre>
     </Paper>
@@ -284,8 +310,8 @@ const JSON_TOK = { key: 'function', string: 'string', literal: 'constant' } as c
 /** Plain text on its paper, wrapped. */
 export function TextFace({ text }: { text: string }) {
   return (
-    <Paper className="px-[7cqw] pt-[6.5cqw]">
-      <div className="text-[4.6cqw] leading-[1.55] wrap-anywhere whitespace-pre-wrap text-muted-foreground">{cardLines(text, 14)}</div>
+    <Paper className="px-[4.6cqw] pt-[4cqw]">
+      <div className="text-[3.5cqw] leading-[1.5] wrap-anywhere whitespace-pre-wrap text-muted-foreground">{cardLines(text, 14)}</div>
     </Paper>
   )
 }
@@ -300,23 +326,23 @@ export function IconFace({ type }: { type: string }) {
 }
 
 /** A blank sheet while a preview is on its way (or before the card comes near the view). */
-export function BlankFace({ portrait = false }: { portrait?: boolean }) {
-  return <div aria-hidden="true" className={cn('bg-paper', portrait ? PORTRAIT : SHEET)} />
+export function BlankFace() {
+  return <div aria-hidden="true" className={cn('bg-paper', SHEET)} />
 }
 
 /** A picture on a card or a row: its small copy when it has one, else (or when that can't be had) the picture itself. */
 export function SmallPicture({ file, ...img }: { file: LibraryFile; className: string; 'aria-hidden'?: 'true' }) {
   const [failed, setFailed] = useState<string>()
-  const src = file.small !== undefined && file.small !== failed ? file.small : file.src
-  return <img src={src} alt="" loading="lazy" onError={() => setFailed(file.small)} {...img} />
+  const small = file.small !== undefined && file.small !== failed
+  return <img src={small ? file.small : file.src} alt="" loading="lazy" onError={() => { if (small) setFailed(file.small); else checkRead(file.id) }} {...img} />
 }
 
 /** A picture filling the tile. Content art: a picture keeps its own colours, a step dimmer in dark. */
 export function PictureFace({ file, contain }: { file: LibraryFile; contain: boolean }) {
-  // A chart or drawing sits whole on its own white card; a photo fills the tile.
+  // A chart or drawing sits whole on its own white sheet; a photo fills the tile.
   if (contain) {
     return (
-      <div aria-hidden="true" className={cn('absolute inset-x-[22%] top-[19%] bottom-[9%] flex items-center justify-center rounded-lg bg-[#fff] p-[4%] shadow-sheet preview-dim', LIFT)}>
+      <div aria-hidden="true" className={cn('flex items-center justify-center bg-[#fff] px-3.5 pt-3 pb-4 preview-dim', SHEET, LIFT)}>
         <SmallPicture file={file} className="block max-h-full max-w-full object-contain" />
       </div>
     )
@@ -328,7 +354,7 @@ export function PictureFace({ file, contain }: { file: LibraryFile; contain: boo
 export function PageFace({ children, pill }: { children: React.ReactNode; pill?: string }) {
   return (
     <>
-      <div aria-hidden="true" data-sheet="own" className={cn('bg-[#fff] preview-dim', PORTRAIT, LIFT)}>{children}</div>
+      <div aria-hidden="true" data-sheet="own" className={cn('bg-[#fff] preview-dim', SHEET, LIFT)}>{children}</div>
       {pill && <TilePill>{pill}</TilePill>}
     </>
   )
@@ -338,8 +364,8 @@ export function PageFace({ children, pill }: { children: React.ReactNode; pill?:
 export function SlideFace({ src, pill }: { src: string; pill?: string }) {
   return (
     <>
-      <div aria-hidden="true" className="absolute inset-x-[16%] top-[17%] aspect-video scale-95 rounded-md bg-paper shadow-sheet" />
-      <div aria-hidden="true" className={cn('absolute inset-x-[12%] top-[23%] aspect-video overflow-hidden rounded-md bg-[#fff] shadow-sheet preview-dim', LIFT)}>
+      <div aria-hidden="true" className="absolute inset-x-[21%] top-[15%] aspect-video scale-95 rounded-md bg-paper shadow-sheet" />
+      <div aria-hidden="true" className={cn('absolute inset-x-[18%] top-[20%] aspect-video overflow-hidden rounded-md bg-[#fff] shadow-sheet preview-dim', LIFT)}>
         <img src={src} alt="" className="block size-full object-cover" />
       </div>
       {pill && <TilePill>{pill}</TilePill>}

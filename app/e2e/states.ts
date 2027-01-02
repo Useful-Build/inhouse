@@ -219,7 +219,7 @@ export const STATES: UiState[] = [
   page_('act-library', 'Normal', '#/library', 'Show all 36', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
-  page_('act-library-loading', 'Loading', '#/library', 'All files', true),
+  page_('act-library-loading', 'Loading', '#/library', 'Loading files', true),
   page_('act-chat-stuck', 'Normal', '#/chats/stuck', '3 orders · $556', true),
   page_('act-chats-all', 'Normal', '#/chats/all', 'Kestrel delivery times', true),
   // A 450-change batch card in its chat, and its full list.
@@ -519,8 +519,8 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // Select mode in the Library: two files picked, the selection bar with its red Delete.
-    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
+    // Select mode in the Library: two files picked, the selection bar with its actions.
+    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('button', { name: 'Select', exact: true }).click()
       const files = page.locator('main [data-file]')
@@ -530,8 +530,8 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // The Library's file viewer (the lg window, 960px less 40px on a narrow screen), on the first file, with Close on screen.
-    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
+    // The Library's file viewer (one size for every file), on the first file, with Close on screen.
+    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
     act: async page => {
       await page.locator('main [data-file]').first().click()
       const viewer = page.getByRole('dialog', { name: /^File: / })

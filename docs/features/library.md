@@ -4,12 +4,20 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Library: browse and filter
   Path:     Library (`#/library`)
-  Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
-  Expected: a type the Library holds no file of (in Recently deleted: no deleted file) has no tab, unless it's the picked one; the
-            search and the place change the counts, never which tabs show. Until the files are read only All shows, and Retry
-            after a failed read reads the deleted files again too. The tabs wrap when they don't fit one line, and All
-            files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
-            show the same files; the view picked is kept across a reload, and a view saved before the gallery
+  Selector: type tabs (`radiogroup` "File type"); the header's buttons "Search library", "Where files came from: <place>",
+            "Sort: <sort>", "Select", "Upload" (product only) and the view switch (`radiogroup` "View": Gallery, List); the
+            menus "Where files came from" and "Sort" (`menuitemradio`); a phone: the place chips, Filters and Select
+  Expected: on a computer the files take the page's full width under the title "Library"; the search and the filters are
+            icons beside it. The folder menu lists Everywhere, each place and Recently deleted, each with its count; a pick
+            turns its icon into a dark pill with the place's name and an x that shows everything again, and Sort does
+            the same with its word and a check by the pick in its menu. The search opens in place from its icon or "/", and its x or
+            Escape clears and closes it, with the focus back on the icon; a search typed on a phone-width window shows open once the window is wide. The icons hide only on a first day with no
+            file at all, where Upload shows with its word. A phone keeps its search box, place chips and filter sheet.
+            Every type has a tab, at 0 too; the search and the place change the counts. Until the files are read only
+            All shows, and Retry after a failed read reads the deleted files again too. The tabs wrap when they don't
+            fit one line. Tabs and places filter with matching counts; a search by name that matches nothing says "No files match" and "Nothing here
+            matches “x”.", a type or place that holds nothing "Try another type or place.", each with Clear, which clears the search, the type and the
+            place (Recently deleted stays); the gallery and the list show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
             In the product the files are read when the page opens and again on each change while it shows; with the page
             closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
@@ -18,30 +26,30 @@ Library: browse and filter
             the list once, however late the page's own code arrives. The list, its counts and the agent's search leave out an answer's drafts (the pictures
             an image tool made that the agent didn't name as results, and those it made for a file: chats.md, "Chat: pictures the agent makes");
             Recently deleted shows every deleted file, drafts too
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/Library.actions.test.ts (the folder menu and its x,
+            the search from / and its Clear), e2e/visual.spec.ts (the folder menu, a search with the sort menu, Recently deleted and
+            1100 px, light and dark), src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
             with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
             src/App.sweep.missing.test.ts (nothing false while an answer is missing, Retry brings it all back),
             e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
             holds, in order with ties by id), server/images/choose.test.ts (the list and the search gain the results and no draft)
-  Gaps:     no filter shows the drafts, and the pictures made for a file that was never saved show in their chat but not here;
-            a Library that holds all five types still wraps "Other" onto a second line at 1100 px; the phone's filter
-            sheet lists every type
+  Gaps:     no filter shows the drafts, and the pictures made for a file that was never saved show in their chat but not here
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
   Selector: `[role=listitem]` cards in the "Files" list; the tile `[data-tile]`; the app's own sheet
             `[data-sheet="drawn"]`, a page of its own `[data-sheet="own"]`; the file's button `[data-file]`
-  Expected: three tiles to a row at 1440 beside the places (`grid-cols-cards-sm`, 240px narrowest), every tile 16:11;
-            under each tile the name on one line and "Today · Task: ..." (Today, Yesterday, else the date, then where
-            it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
+  Expected: three tiles to a row at 1440 and two at 1100 (`grid-cols-cards-sm`), every tile 186px tall;
+            under each tile the name on one line and "Nov 16, Task: ..." (the date, then where
+            it came from; a routine's file names its routine, by its name now) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
             a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows, columns sized to their
             headers, numbers, dates (ISO, `12/21/2026`, `21.12.2026` or by month name) and weekday or month names, and only as many as fit with those whole; other words such
-            as order ids and product names may be cut) with
+            as order ids and product names may be cut, but a column that would leave the words over 15% short of room is left out), its first four rows over
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:
@@ -77,7 +85,7 @@ Library: gallery cards
             again keeps the card's one fetch),
             src/screens/library/TextCard.test.ts (which cards read their text, how many at once, a card scrolled away, a
             list read again, a failed read), server/api/library.test.ts (the list without text reads no file; a card's
-            read is the text the list sent), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
+            read is the text the list sent), server/files/routine-name.test.ts (a routine run's file names its routine), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)
@@ -92,11 +100,13 @@ Library: viewer
   Path:     Library -> open a file
   Selector: viewer window, link back to the source
   Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes
-            it; on a desktop the details rail has a hairline beside the preview, the facts Type, Size, Date and Made by
+            it; on a desktop the window is one size for every file (1000 by 640px, less in a smaller window), grows out
+            of the tile or row it was opened from and slides the next file in from its side (neither with reduced
+            motion), and its header has the type's chip and "N of M" in the list shown; the details rail has a hairline beside the preview, the facts Type, Size, Date and Made by
             or Uploaded by at regular weight, then a From block under its own hairline: a small muted label and, when
             the file has a link, one card (the place's icon, the source title on up to two lines, then Open the task,
             Open Routines or Open the approval with a chevron) that opens the source, or plain text with no icon when
-            the file has no link; Download sits at the foot of the rail behind a hairline, full width, and a phone
+            the file has no link; Download sits at the foot of the rail, full width, and a phone
             keeps the older details list and arrow link; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
             `preload="metadata"`), and a recording under its waveform, each from the file itself (the download route
             answers byte ranges, so it starts and seeks without the whole file; one with no bytes to play keeps its
@@ -110,7 +120,9 @@ Library: viewer
             points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
             panel's own cap with its note; a deck keeps its slides here after the chat that made it
             is deleted; a type with no preview (a Word file) says "No preview for this file. Download it to open it."; if the
-            sign-in has ended, opening a real file shows the signed-out screen, never the login page as the file; the demo's sample files have no bytes and keep their document page, table or text as written; downloads keep a data file's own name (tsv, log,
+            sign-in has ended, opening or downloading a real file shows the signed-out screen, never the login page as the
+            file, and a card whose preview can't be read asks the client, so it does too; a download that can't be had
+            (gone, offline) says so and saves nothing; an HTML page that answers and then errors, or never loads in 30 s, says it couldn't load; the demo's sample files have no bytes and keep their document page, table or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
@@ -123,9 +135,11 @@ Library: viewer
             range on the download), server/files-io/preview.test.ts (a deck's preview outlives its chat),
             src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
             JSON and deck open in the side panel's view; a demo file keeps its doc and table; a Word file says it has no
-            preview), src/agent/http/files.test.ts (a Library file behind an ended sign-in),
+            preview), src/agent/http/files.test.ts (a Library file behind an ended sign-in), src/agent/http/library.test.ts
+            and src/screens/library/download.test.ts (a download asked about first: ended, gone, offline),
+            src/screens/library/Previews.test.ts (a page that fails after a good answer),
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
-  Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
+  Gaps:     an HTML file's gallery miniature can't tell an ended sign-in (the app can't read what its frame was answered); the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
             live QA; the product keeps a video only as
             a connected tool's saved file (chats.md, "a connected tool's pictures and videos are kept") and no audio type, so its Library shows a recording only in the demo
@@ -219,32 +233,36 @@ Chat files: caps and GIF
 
 Library: select and delete
   Path:     Library -> Select -> Delete
-  Selector: confirm dialog, toast "Undo"
-  Expected: delete asks first, Undo restores, the delete survives a reload; a deleted file is restored later from
+  Selector: the bar (`toolbar` "Selected files"), a file's "···" menu ("Actions for <name>"), confirm dialog, toast "Undo"
+  Expected: on a computer the bar is a pill: the count, Select all, Download, Delete and Cancel. Escape closes an open menu first, then
+            ends Select; a refused Download keeps the picks. Several picked files ask
+            first; one file deleted from its own menu doesn't, and the toast names it ("Deleted <name>.", "Deleted 3 files.");
+            a second delete while the toast shows joins it, counting a file that came back only once. Undo restores, the delete survives a reload; a deleted file is restored later from
             Recently deleted (below). A delete or a restore, here or from a chat's Delete card, tells every open tab which
             files it was (at most 100, the most one request may name), so the tasks that show them say so at once
             (docs/features/chats.md, "Chat: a file deleted from the Library"). It names only files everyone on the
             team may open: the Library's, and drafts by their id
-  Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts, server/api/library.test.ts (the files a delete and a
+  Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts, src/screens/Library.actions.test.ts (one file with no question,
+            several with it, Undo, a joined delete), server/api/library.test.ts (the files a delete and a
             restore name; a refused one names none), server/api.test.ts and server/do/brand-agent/sockets.test.ts (the
             notice carries them to every tab), server/mcp/tools/library/delete.test.ts (the card's delete names them)
 
 Library: Recently deleted
-  Path:     Library -> Recently deleted (the last place in the panel; a chip on a phone)
-  Selector: the place button "Recently deleted" with its count; the "Files" list (the same list and gallery); the
-            row's "Restore <name>" button; Select -> the bar's "Restore"; the toast "Restored N files"
+  Path:     Library -> Recently deleted (the last place in the folder menu; a chip on a phone)
+  Selector: the folder menu's "Recently deleted" with its count; the "Files" list (the same list and gallery); the
+            row's "Restore <name>" button; Select -> the bar's "Restore"; the toast "Restored <name>." or "Restored N files."
   Expected: the place lists every deleted file, whoever deleted it (this page, the agent's Delete card or a teammate),
-            last deleted first, each showing when it was deleted (the list's "Deleted" column, "Deleted today" on a
+            last deleted first, each showing when it was deleted (the list's "Deleted" column, "Deleted Nov 16, Task: ..." on a
             gallery card; Newest and Oldest sort by that time there), read when the page opens and again each time the place is chosen; the line under the title
             says deleted files stay up to 30 days (the retention job's trash period) and a task's files can go sooner if the task expires (its own retention removes them with it, whatever their Library mark says); a deleted file has no viewer, no
             Open or Download (the API answers 404 for its bytes and preview) and no preview, only its type's icon, and
             Upload isn't offered there; Restore on a row, or on every picked file in Select (instead of Download and
-            Delete), puts the files back in their own place and says "Restored N files"; a request names 1 to 100
+            Delete), puts the files back in their own place and says "Restored <name>." or "Restored N files." with an Undo that deletes them again; a request names 1 to 100
             files, so past 100 picked the bar says "N selected, 100 at most" and Restore (and Delete, in a place of
             live files) waits, and a refused Restore leaves the pick as it was; after a Restore with the keyboard the
-            focus goes to the next file's Restore button (the previous one for the last), else the search box;
+            focus goes to the next file's Restore button (the previous one for the last), else the search icon;
             the two lists agree by revision, so a file read as deleted at a newer revision than the live list has it
-            leaves All files at once, and a late read of either side can't bring a deleted file back or put a
+            leaves the other places at once, and a late read of either side can't bring a deleted file back or put a
             restored one in the trash; Restore follows Delete's rule
             (route 66's matrix row is the same as route 65: members and Admins), so a file with `canDelete: false` has
             none; a failed read says "Couldn't load deleted files" with Retry; with nothing deleted it says "Nothing

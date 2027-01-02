@@ -66,16 +66,3 @@ export function leaveFile(link: LibraryLink) {
   }
   changed()
 }
-
-/**
- * The Library's own breakpoint: from this width the places sit in a panel beside the files, below it they become chips
- * above them (before the files column gets squeezed). A window width, separate from App's 760px phone flag.
- */
-const WIDE_QUERY = '(min-width: 1024px)'
-/** Whether the window is at least 1024px wide. */
-export function useWide(): boolean {
-  return useSyncExternalStore(
-    cb => { const m = matchMedia(WIDE_QUERY); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-    () => matchMedia(WIDE_QUERY).matches,
-  )
-}

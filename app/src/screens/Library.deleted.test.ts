@@ -50,18 +50,24 @@ const deletedFiles = (n: number): LibraryFile[] => {
   const base = agent.listFiles()[0]!
   return Array.from({ length: n }, (_, i) => ({ ...base, id: `f_del${String(i).padStart(4, '0')}`, name: `deleted-${i}.csv`, at: { ...base.at, ms: base.at.ms - i * 1000 } }))
 }
-// A button's text starts with its icon's name, so the bar's buttons are found by how their text ends, a row's by its label.
-const button = (name: RegExp | string) => [...document.querySelectorAll('button')].find(b => (typeof name === 'string' ? b.textContent === name : name.test(b.getAttribute('aria-label') ?? b.textContent ?? '')))
+// A button's text starts with its icon's name, so the bar's buttons are found by how their text ends, the rest by their label.
+const button = (name: RegExp | string) => [...document.querySelectorAll('button')].find(b => { const n = b.getAttribute('aria-label') ?? b.textContent ?? ''; return typeof name === 'string' ? n === name : name.test(n) })
 const inBar = (name: string) => [...(bar()?.querySelectorAll('button') ?? [])].find(b => b.textContent?.endsWith(name)) as HTMLButtonElement | undefined
 const bar = () => document.querySelector('[role="toolbar"]')
 // Its words carry the count when rows are hidden.
 const selectAll = () => [...(bar()?.querySelectorAll('button') ?? [])].find(b => /Select all( \d+)?$/.test(b.textContent ?? ''))
 const click = (el: Element | undefined) => { if (!el) throw new Error('no such button'); return act(async () => { (el as HTMLElement).click() }) }
+/** Picks Recently deleted in the header's folder menu, as a person does with the keyboard. */
+async function toDeleted() {
+  const trigger = button(/^Where files came from: /)!
+  await act(async () => { trigger.focus(); trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  await click([...document.querySelectorAll('[role="menuitemradio"]')].find(i => i.textContent?.includes('Recently deleted')))
+}
 /** Mounts the Library over `n` deleted files, in the Recently deleted place with Select on. */
 async function inDeleted(n: number) {
   vi.spyOn(agent, 'listDeletedFiles').mockReturnValue(deletedFiles(n))
   await mount()
-  await click(button(/Recently deleted/))
+  await toDeleted()
   await click(button('Select'))
 }
 
@@ -124,7 +130,7 @@ describe('Recently deleted outside Select', () => {
     const restore = vi.spyOn(agent, 'restoreFiles').mockResolvedValue()
     vi.spyOn(agent, 'listDeletedFiles').mockReturnValue(deletedFiles(2))
     await mount()
-    await click(button(/Recently deleted/))
+    await toDeleted()
     const row = document.querySelector('[data-file-id="f_del0001"]')!
     expect(row.tagName).toBe('DIV')
     await click(row)
@@ -158,7 +164,7 @@ describe('the dates in Recently deleted', () => {
       { ...base, id: 'f_old', name: 'made-first.csv', at: at(base.at.ms - 40 * day), deletedAt: at(base.at.ms) },
     ])
     await mount()
-    await click(button(/Recently deleted/))
+    await toDeleted()
     const rows = [...document.querySelectorAll('[data-file]')]
     expect(rows.map(r => r.getAttribute('data-file-id'))).toEqual(['f_old', 'f_new'])
     const made = fmtWhen(at(base.at.ms - 40 * day), nowOf(), display())
@@ -168,12 +174,12 @@ describe('the dates in Recently deleted', () => {
   })
 })
 
-test('before the files are read the row claims no type, and then shows only the types held', async () => {
+test('before the files are read the row claims no type, and then shows every type', async () => {
   const types = () => [...document.querySelectorAll('[aria-label="File type"] [role="radio"]')].map(r => r.textContent.replace(/ ?\d+$/, ''))
   demo!.setDemo({ scenario: 'Loading' })
   await mount()
   expect(types()).toEqual(['All'])
   await act(async () => demo!.setDemo({ scenario: 'Normal' }))
-  expect(types()).toContain('Images')
+  expect(types()).toEqual(['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other'])
 })
 

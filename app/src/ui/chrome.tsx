@@ -201,6 +201,20 @@ export function MenuItem({ variant = 'default', className, ...rest }: ComponentP
 }
 
 /**
+ * One choice of a menu that picks one of a few (inside a `DropdownMenuRadioGroup`), looking like `MenuItem`. `check` marks
+ * the picked one with a check at its end; leave it out where the menu's button already says what's picked.
+ */
+export function MenuPick({ check = false, className, children, ...rest }: ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & { check?: boolean }) {
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      className={cn('flex h-9.5 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-base text-foreground outline-hidden select-none focus:bg-accent', className)} {...rest}>
+      {children}
+      {check && <DropdownMenuPrimitive.ItemIndicator className="ml-auto flex"><Icon name="check" size={18} /></DropdownMenuPrimitive.ItemIndicator>}
+    </DropdownMenuPrimitive.RadioItem>
+  )
+}
+
+/**
  * A menu row with a few icon choices at its end, one picked (Theme in the account menu), looking like `Segmented`. A pick
  * keeps the menu open. Up and Down step through the choices with the menu's other rows; Left and Right move along them.
  * On the Radix item itself: the base's radio item always draws a dot at its start.
@@ -275,15 +289,17 @@ function useCentreOf(el: RefObject<HTMLElement | null> | undefined, bar: RefObje
  * Delete as `destructive`). It sits where a toast would, so it carries `data-bottom-dock` and the toasts stack above it.
  * `over` is the content it acts on (the list, the file grid): the bar centres on it, not on the window, as far as it
  * can while keeping 12px from each window edge. The page
- * gives its last row room to scroll clear of the bar (`pb-24` while it shows).
+ * gives its last row room to scroll clear of the bar (`pb-24` while it shows). `round` is the Library's: a pill with its
+ * actions as plain words (`Button variant="bar"`).
  */
-export function SelectionBar({ label, status, over, children }: { label: string; status: ReactNode; over?: RefObject<HTMLElement | null>; children: ReactNode }) {
+export function SelectionBar({ label, status, over, round = false, children }: { label: string; status: ReactNode; over?: RefObject<HTMLElement | null>; round?: boolean; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null)
   const centre = useCentreOf(over, bar)
   return (
     // w-max: the bar is as wide as its content wherever it sits (a fixed box near the right edge would otherwise shrink).
     <div ref={bar} role="toolbar" aria-label={label} data-bottom-dock style={centre === null ? undefined : { left: centre }}
-      className="fixed bottom-toast left-1/2 z-bar box-border flex w-max max-w-screen-gutter-sm -translate-x-1/2 items-center gap-1.5 rounded-xl bg-primary py-2 pr-2 pl-4 text-sm text-primary-foreground shadow-menu">
+      className={cn('fixed bottom-toast left-1/2 z-bar box-border flex w-max max-w-screen-gutter-sm -translate-x-1/2 items-center bg-primary text-primary-foreground shadow-menu',
+        round ? 'gap-1 rounded-full py-1.5 pr-1.5 pl-4.5 text-base font-medium' : 'gap-1.5 rounded-xl py-2 pr-2 pl-4 text-sm')}>
       <span className="ellipsis mr-2 min-w-0 tabular-nums">{status}</span>
       {children}
     </div>
