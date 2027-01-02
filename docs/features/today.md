@@ -435,14 +435,14 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today, 60 on the way",
             and tells a screen reader the same; the title's day still counts those on the way. However far off the end is, the days read
             keep a third of the line's width. The line never
-            costs the card a word: a card with one sits tighter above it (`card-chart` in src/index.css), and where the detail
+            costs the card a word, and its code loads after the card, which holds the line's room from the start (without one if the code won't load): a card with one sits tighter above it (`card-chart` in src/index.css), and where the detail
             would still lose a line, as under a two-line title with three lines of detail, the card has no line and its usual spacing
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
             server/stock/day-levels.test.ts (the days recorded, by shop, and how long they stay), shared/stock-days.test.ts,
-            src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts and src/screens/today/stock-card.test.ts (the card's line, and the
+            src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts, src/screens/today/stock-card-loading.test.ts and src/screens/today/stock-card.test.ts (the card's line, before and after its code loads, and the
             card without one), e2e/today-ring.spec.ts and the `act-today-stock` state (e2e/visual.spec.ts, e2e/a11y.spec.ts),
             server/mcp/tools/supply/supply.test.ts, the days a variant could sell (server/stock/task.test.ts),
             server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),

@@ -18,7 +18,7 @@ const { Today } = await import('../Today')
 const { CardRoom } = await import('./StockChart')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 // Loaded before the tests: code that first loads while one runs can arrive after it has looked.
-await Promise.all([import('../../charts'), import('./FixCard'), scenesReady])
+await Promise.all([import('./StockLine'), import('../../charts'), import('./FixCard'), scenesReady])
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
