@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+// The chart's small form. Ways it could break, written first: what was read and what is still to come look alike without
+// colour; the line doesn't end on the run-out day, or a missed day closes up; the note runs off the card or over the line;
+// two dates overlap; it takes a focus stop or a control on a card that is dragged; its sentence isn't its name.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import Chart, { type ChartModel } from '.'
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const WIDTH = 354, HEIGHT = 50
+const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => WIDTH }) })
+afterAll(() => { if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width) })
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
+afterEach(() => { act(() => root.unmount()); host.remove() })
+
+const draw = (days: string[], left: (number | null)[], note = '20 left today') => {
+  const model: ChartModel = { type: 'area', x: { kind: 'date', values: days }, series: [{ name: 'Stock', values: left, color: 'var(--chart-1)' }], format: String }
+  act(() => root.render(createElement(Chart, { model, height: HEIGHT, small: { label: 'Stock fell.', note } })))
+}
+const q = (sel: string) => host.querySelector(sel)!
+const num = (el: Element, name: string) => Number(el.getAttribute(name))
+const pointsOf = (sel: string) => [...q(sel).getAttribute('d')!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])] as const)
+const dates = () => [...host.querySelectorAll('[data-chart-x]')].map(t => t.textContent)
+const WEEK = ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', '2026-11-20']
+
+test('a solid line to the last day read, then a dashed one to an open dot on the day it ends, under one name and no control', () => {
+  draw(WEEK, [64, 58, 51, 47, 40, 33, 29, 24, 20, 0])
+  expect(q('svg').getAttribute('aria-label')).toBe('Stock fell.')
+  expect(host.querySelectorAll('button, [tabindex], [data-chart-hit], [data-chart-grid]')).toHaveLength(0)
+  const read = pointsOf('[data-chart-line]'), ahead = pointsOf('[data-chart-ahead]')
+  expect([read.length, ahead.length]).toEqual([9, 2])
+  expect(q('[data-chart-line]').hasAttribute('stroke-dasharray')).toBe(false)
+  expect(q('[data-chart-ahead]').getAttribute('stroke-dasharray')).toBe('5 4')
+  expect(ahead[0]).toEqual(read[8])
+  expect(ahead[1]![1]).toBe(HEIGHT - 17)
+  expect(num(q('[data-chart-end]'), 'cx')).toBeCloseTo(ahead[1]![0])
+  // Four days to go are as wide as four days gone.
+  expect(ahead[1]![0] - ahead[0]![0]).toBeCloseTo(read[8]![0] - read[4]![0])
+  const note = q('[data-chart-label]')
+  expect(note.textContent).toBe('20 left today')
+  expect(num(note, 'x')).toBeGreaterThan(read[8]![0])
+  expect(num(note, 'y')).toBeLessThan(read[8]![1])
+  expect(dates()).toEqual(['Nov 8', 'Nov 16', 'Nov 20'])
+})
+
+test('a day nobody read keeps its room, and days over a year\'s end say no year', () => {
+  draw(['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-02', '2027-01-08'], [9, 7, 6, 4, 0])
+  const [a, b, c] = pointsOf('[data-chart-line]')
+  expect(b![0] - a![0]).toBeCloseTo(2 * (c![0] - b![0]))
+  expect(dates()).toEqual(['Dec 28', 'Jan 2', 'Jan 8'])
+})
+
+test('gone the same day: the note stays on the card and clear of the line, and the dates don\'t run into each other', () => {
+  draw([...WEEK.slice(0, 9), '2026-11-16'], [64, 58, 51, 47, 40, 33, 29, 24, 20, 0], '1,200 left today')
+  const note = q('[data-chart-label]')
+  const x = num(note, 'x')
+  expect(x + '1,200 left today'.length * 6.6).toBeLessThanOrEqual(WIDTH)
+  const line = pointsOf('[data-chart-line]')
+  const under = line.filter((_, i) => i === line.length - 1 || line[i + 1]![0] >= x)
+  for (const [, y] of under) expect(num(note, 'y')).toBeLessThan(y)
+  expect(dates()).toEqual(['Nov 8', 'Nov 16'])
+})
+
+test('a gap has no small form: it throws, never a line through a day nobody knows', () => {
+  const quiet = console.error
+  console.error = () => {}
+  try { expect(() => draw(WEEK.slice(0, 4), [3, null, 1, 0])).toThrow('no gaps') } finally { console.error = quiet }
+})

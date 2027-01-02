@@ -126,6 +126,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
   { name: 'stock_levels', orderBy: ['variant_id'], mode: 'paged', createdColumn: null },
   { name: 'stock_out_days', orderBy: ['day_key'], mode: 'paged', createdColumn: 'read_at_ms' },
+  // 0967: a day's row is updated by each of its checks.
+  { name: 'stock_day_levels', orderBy: ['day_key'], mode: 'paged', createdColumn: null },
   // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
   // Both are bounded by the order's number, which only rises, so a line is never read without its order.
   { name: 'purchase_orders', orderBy: ['number'], mode: 'paged', createdColumn: 'number', after: ['members'] },

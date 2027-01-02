@@ -12,6 +12,7 @@ import { type ChartModel, checkModel, isLineSeries } from './model'
 import { useStill } from './motion'
 import { useElementWidth } from './parent-size'
 import { Pie } from './pie'
+import { type SmallForm, SmallLine } from './small-line'
 
 export type { ChartModel, ChartSeries } from './model'
 export { modelOfBlock } from './block-model'
@@ -20,7 +21,7 @@ export { ChartTable } from './table'
 /** The drawing's height; the legend, when there is one, sits above it. Fixed, so the card never jumps as it draws. */
 export const CHART_HEIGHT = 260
 
-function Drawing({ model, height, drawn }: { model: ChartModel; height: number; drawn: boolean }) {
+function Drawing({ model, height, drawn, small }: { model: ChartModel; height: number; drawn: boolean; small?: SmallForm }) {
   checkModel(model)
   const box = useRef<HTMLDivElement>(null)
   const width = useElementWidth(box)
@@ -42,7 +43,8 @@ function Drawing({ model, height, drawn }: { model: ChartModel; height: number; 
       )}
       <div ref={box} className="relative w-full" style={{ height }}>
         {width > 0 && (
-          model.type === 'bar' ? <Bars {...plot} />
+          small ? <SmallLine model={model} small={small} width={width} height={height} />
+            : model.type === 'bar' ? <Bars {...plot} />
             : model.type === 'pie' ? <Pie {...plot} hidden={hidden} onToggle={toggle} />
               : model.type === 'funnel' ? <Funnel model={model} width={width} height={height} still={still} />
                 : <LineArea {...plot} />
@@ -54,13 +56,14 @@ function Drawing({ model, height, drawn }: { model: ChartModel; height: number; 
 
 /**
  * `drawn`: this chart was drawn before in this page (an answer mounted again, the enlarged window), so it starts in
- * place: the entrance plays once, when a finished chart first draws.
+ * place: the entrance plays once, when a finished chart first draws. `small`: one line with its words on it and nothing to
+ * press or point at, for a card that isn't about the chart (small-line.tsx).
  */
-export default function Chart({ model, height = CHART_HEIGHT, drawn = false }: { model: ChartModel; height?: number; drawn?: boolean }) {
+export default function Chart({ model, height = CHART_HEIGHT, drawn = false, small }: { model: ChartModel; height?: number; drawn?: boolean; small?: SmallForm }) {
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
-        <Drawing model={model} height={height} drawn={drawn} />
+        <Drawing model={model} height={height} drawn={drawn} small={small} />
       </MotionConfig>
     </LazyMotion>
   )

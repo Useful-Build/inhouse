@@ -20,6 +20,7 @@ import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } fr
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
 import { SMALL_LABEL } from './small-label'
+import { CardRoom } from './StockChart'
 import { ToolLogos } from './ToolLogos'
 import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
 
@@ -195,7 +196,7 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
  */
 function wholeLines(el: HTMLParagraphElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return
-  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? []))
+  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? [], el.parentElement?.querySelector<HTMLElement>('[data-card-chart]')))
   watch.observe(el)
   // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
   const room = el.parentElement?.querySelector('[data-card-room]')
@@ -266,7 +267,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           ))}
         </div>
       )}
-      <div data-card-room className="min-h-2 flex-1" />
+      {handled?.result ? <div data-card-room className="min-h-2 flex-1" /> : <CardRoom p={p} />}
       <div className="relative flex items-baseline justify-between gap-2.5">
         {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
         {lead && (

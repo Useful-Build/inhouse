@@ -2,15 +2,9 @@
 // lines and words). Loaded with the first such card, outside Today's first load.
 import type { Problem } from '../../agent'
 import { reorderSteps } from '../../../shared/reorder'
-import { calendarOf, cardWords, daysBefore, fmtNearDay, fmtTime } from '../../lib/format'
+import { cardWords, dateOn, daysBefore, fmtNearDay, fmtTime } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { cn } from '@/lib/utils'
-
-/** The brand's local date (YYYY-MM-DD) at `at`. */
-const dateOn = (at: number, d: ReturnType<typeof display>): string => {
-  const { year, month, day } = calendarOf(at, d)
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-}
 
 export function ReorderSum({ reorder }: { reorder: NonNullable<Problem['reorder']> }) {
   const d = display()
