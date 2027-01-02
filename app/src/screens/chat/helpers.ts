@@ -9,7 +9,7 @@ import { elapsedText } from '../../lib/format'
 import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
 
-/** One step a helper made: the server's words for it and the call it made (its character, "Using one of your tools" naming its tool). */
+/** One step a helper made: the server's words for it and the call it made ("Using one of your tools" names its tool). */
 export interface HelperStep { id: string; label: string; tool?: string; failed?: boolean }
 export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
 /**
@@ -102,11 +102,16 @@ export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs' | 'outc
 export const stoppedTurn = (frames: readonly HelperFrame[]): boolean =>
   frames.some(({ ev }) => (ev.type === 'turn.finished' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')) || ev.type === 'turn.cancelled')
 
+/** A helper's pose (HelperFace.tsx). */
+export type HelperPose = 'thinking' | 'working' | 'done' | 'stopped'
+/** How a helper's house stands: looking around before its first step, then reading, then lit, or grey when it didn't finish. */
+export const poseOf = (h: HelperInfo): HelperPose => (isWorking(h) ? (h.steps.length === 0 ? 'thinking' : 'working') : h.state === 'done' ? 'done' : 'stopped')
+
 /** The status line's sentence, from the first helper's start until the answer's words come. */
 export function helpersAsked(hs: readonly HelperInfo[]): string {
   const back = hs.filter(h => !isWorking(h)).length
-  if (back === 0) return `Inhouse asked ${counted(hs.length)} to look into this`
-  return back === hs.length ? 'Everyone reported back. Putting it together' : `${back} of ${counted(hs.length)} have reported back`
+  if (back === 0) return `${counted(hs.length)} ${hs.length === 1 ? 'is' : 'are'} looking into it`
+  return back === hs.length ? 'Putting it together' : `${back} of ${counted(hs.length)} ${back === 1 ? 'has' : 'have'} reported back`
 }
 
 /**
@@ -124,27 +129,26 @@ export function helpersCounted(worked: string, c: StepsSummary['helpers'], stopp
   return `${counted(c.count)} looked into it${c.failed > 0 ? ` · ${c.failed} couldn't finish` : ''}`
 }
 
+/** How far a helper that didn't finish got, when its steps were counted. An opened row says it when the row itself says why. */
+export const stoppedAfter = (h: HelperInfo): string | null => (h.stepCount !== undefined && h.stepCount > 0 ? `Stopped after ${stepsText(h.stepCount)}` : null)
+
 /**
- * A helper row's second line: a working helper's newest step (the server's words, "Thinking" before its first) and its
- * seconds so far (none in its first second); its finding or "Done"; "Didn't finish"; "Stopped". The one step
- * timing the chat shows (DESIGN_APP.md), from the frames' times: a working helper's seconds read the browser's `now` on
- * the frames' clock (`clock`), so a browser clock ahead of the server's or behind it counts the same. `words` says a step
- * as the status line does (step-data.ts `stepWords`: "Using one of your tools" names its tool).
+ * A helper row's words and seconds. Working: its newest step (the server's words, "Thinking" before its first) and its
+ * seconds so far (none in its first second). Done: "Done, 4 steps" and how long it took. Else why it stopped, or how far
+ * it got. The one step timing the chat shows (DESIGN_APP.md), from the frames' times: a working helper's seconds read the
+ * browser's `now` on the frames' clock (`clock`), so a browser clock ahead of the server's or behind it counts the same.
+ * `words` says a step as the status line does (step-data.ts `stepWords`: "Using one of your tools" names its tool).
  */
 export function helperLine(h: HelperInfo, now: number, clock: FrameClock, words: (s: HelperStep) => string = s => plainStepWords(s.label)): { text: string; secs: string | null } {
-  const count = h.stepCount !== undefined && h.stepCount > 0 ? h.stepCount : null
-  const withReason = (lead: string) => (h.reason ? `${lead}: ${h.reason}` : lead)
+  const count = h.stepCount !== undefined && h.stepCount > 0 ? stepsText(h.stepCount) : null
+  const secs = (ms: number) => (ms < 1000 ? null : elapsedText(ms))
   switch (h.state) {
     case 'working': {
-      const ms = clock.at(now) - h.startMs
       const newest = h.steps.at(-1)
-      const text = newest === undefined
-        ? (count === null ? HELPER_THINKING : stepsText(count))
-        : (count === null ? words(newest) : `${words(newest)} · ${stepsText(count)}`)
-      return { text, secs: ms < 1000 ? null : elapsedText(ms) }
+      return { text: newest === undefined ? count ?? HELPER_THINKING : count === null ? words(newest) : `${words(newest)} · ${count}`, secs: secs(clock.at(now) - h.startMs) }
     }
-    case 'done': return { text: h.summary ?? 'Done', secs: null }
-    case 'failed': return { text: withReason(count === null ? "Didn't finish" : `Stopped after ${stepsText(count)}`), secs: null }
-    case 'stopped': return { text: withReason(count === null ? 'Stopped' : `Stopped after ${stepsText(count)}`), secs: null }
+    case 'done': return { text: count === null ? 'Done' : `Done, ${count}`, secs: secs(h.endMs - h.startMs) }
+    case 'failed': return { text: h.reason ?? stoppedAfter(h) ?? "Didn't finish", secs: null }
+    case 'stopped': return { text: h.reason ?? stoppedAfter(h) ?? 'Stopped', secs: null }
   }
 }

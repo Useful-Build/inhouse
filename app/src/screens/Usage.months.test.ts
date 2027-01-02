@@ -94,5 +94,40 @@ test('each day label on the chart sits under its own bar', async () => {
   await act(async () => root.render(createElement(Usage)))
   const slots = [...host.querySelector('[data-usage-axis]')!.children].map(c => c.textContent)
   expect(slots).toHaveLength(31)
-  expect([slots[0], slots[7], slots[30]]).toEqual(['DEC 1', 'DEC 8', 'DEC 31'])
+  expect([slots[0], slots[7], slots[30]]).toEqual(['Dec 1', 'Dec 8', 'Dec 31'])
+})
+
+const usd = (minor: number) => ({ minor, currency: 'USD' })
+async function show(patch: Partial<AgentData['usage']>) {
+  const base = agent.read()
+  const usage = { ...base.usage, month: 'December', monthKey: '2026-12', months: ['2026-12'], ...patch }
+  vi.spyOn(agent, 'read').mockReturnValue({ ...base, usage, usageMonths: [usage] })
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Usage)))
+  return host
+}
+
+test("a month with one day draws one bar of a day's width, on the month's axis", async () => {
+  const host = await show({ daily: [usd(500)] })
+  expect(host.querySelectorAll('[data-usage-bar]')).toHaveLength(1)
+  const row = host.querySelector('[role="grid"] [role="row"]')!
+  expect(row.children).toHaveLength(31)
+  expect([...row.children].every(c => c.classList.contains('flex-1'))).toBe(true)
+  const axis = [...host.querySelector('[data-usage-axis]')!.children].map(c => c.textContent)
+  expect(axis).toHaveLength(31)
+  expect(axis.filter(Boolean)).toEqual(['Dec 1', 'Dec 8', 'Dec 31'])
+})
+
+test('the limit bar turns to the warning color at the alert level', async () => {
+  const { cap, alertAt } = agent.read().usage
+  const fill = async (minor: number) => {
+    const host = await show({ total: usd(minor), daily: [usd(minor)], capReached: undefined })
+    return host.querySelector('[role="progressbar"] i')!.className
+  }
+  const level = Math.ceil(cap.minor * alertAt / 100)
+  expect(await fill(level - 1)).toContain('bg-chart-2')
+  act(() => root.unmount())
+  expect(await fill(level)).toContain('bg-warning')
 })

@@ -13,6 +13,7 @@ export const plain = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '
 export const says = (text: string, ...more: unknown[]): SlackMessage => ({ text: plain(text), blocks: [section(text), ...more] })
 
 export const linkText = (origin: string) => says('Link your Slack account first, so Inhouse knows it’s you. Then ask again.', linkButton('Link Slack', origin + SLACK_PAGE))
+export const removedText = (origin: string) => says('You’re not on the team in Inhouse any more. If an Admin adds you back, link Slack again.', linkButton('Link Slack', origin + SLACK_PAGE))
 export const guestText = () => says('Inhouse only answers full members of this workspace.')
 export const sharedText = () => says('Inhouse doesn’t work in channels shared with another company.')
 export const notHereText = (origin: string) => says('Inhouse isn’t on in this channel. An Admin can add it, or you can message Inhouse directly.', linkButton('Open Slack settings', origin + SLACK_PAGE))

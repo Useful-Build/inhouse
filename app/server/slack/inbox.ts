@@ -68,7 +68,7 @@ export async function whoIs(d: Pick<InboxDeps, 'bot' | 'store'>, on: Workspace, 
   if (who.kind === 'guest') return no(words.guestText())
   if (who.kind !== 'member') return null
   const person = await d.store.personFor(on.teamId, at.userId)
-  if (person === null) return no(words.linkText(on.origin))
+  if (person === null) return no(await d.store.wasRemoved(at.userId) ? words.removedText(on.origin) : words.linkText(on.origin))
   if (at.shared || room === 'outside') return no(words.sharedText())
   if (room === 'off') return no(words.notHereText(on.origin))
   return person

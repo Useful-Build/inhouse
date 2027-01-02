@@ -32,6 +32,11 @@ describe('usageSummary', () => {
     expect(closed(90, false)).toEqual({ hint: 'Finished under your $150 limit', capNote: 'Closed at 60% of the limit.' })
   })
 
+  test('the note at the limit holds on any later day of the month', () => {
+    const { capNote } = usageSummary({ monthKey: '2026-11', total: usd(500), cap: usd(500), alertAt: 80, daily: [usd(500)] }, true, true)
+    expect(capNote).toBe('Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')
+  })
+
   test('uses real month lengths from monthKey and defaults to 30 when absent', () => {
     // Avg $10/day: Feb (28) -> $280, leap Feb (29) -> $290, Nov (30) -> $300, Dec (31) -> $310, missing key -> $300.
     const janOrFeb = (monthKey?: string) => usageSummary({ monthKey, total: usd(100), cap: usd(500), alertAt: 80, daily: Array(10).fill(usd(10)) }, true, false).hint

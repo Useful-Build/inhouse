@@ -387,7 +387,7 @@ export function capStatus(ctx: Ctx): CapStatus {
 }
 
 /** Days in the calendar month for a `"YYYY-MM"` key, 30 when absent (the demo's months carry no key). A malformed key throws. */
-function monthLength(monthKey?: string): number {
+export function monthLength(monthKey?: string): number {
   if (monthKey === undefined) return 30
   const m = monthKey.match(/^(\d{4})-(0[1-9]|1[0-2])$/)
   if (!m) throw new Error(`usageSummary: malformed month key ${JSON.stringify(monthKey)}`)
@@ -420,7 +420,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
     ? `Closed at ${pctNum}% of the limit.`
     : noCap(m.cap) ? 'No monthly limit is set. Tasks, routines and jobs are paused until an admin sets one.'
     : reached
-      ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
+      ? 'Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
       : `Admins get a notification at ${m.alertAt}%${m.alertsChannel ? ', and your alerts channel gets a post' : ''}. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
@@ -564,7 +564,7 @@ export const STOP_WORDS: Readonly<Record<string, string>> = {
   // Someone ended it, or what it ran in is gone.
   stopped: 'It was stopped', answer_stopped: 'Its answer was stopped', interrupted: 'It was interrupted', deleted: 'Its task was deleted',
   removed: 'The person it ran for was removed from the team', not_found: 'Its task is gone', waiting_answer: 'Its task was waiting for an answer',
-  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued",
+  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued", session_reset: 'Its task was reset',
   job_done: 'Its job had already finished', job_failed: 'Its job failed', job_cancelled: 'Its job was cancelled',
   job_time: 'Its job ran out of time', job_stuck: 'Its job stopped making progress', job_taken_over: 'Someone took over its job',
   // What it could read or make.

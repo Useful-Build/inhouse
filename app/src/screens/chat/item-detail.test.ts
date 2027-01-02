@@ -158,6 +158,12 @@ describe('a stock change reads by the store’s names', () => {
     const detail = { rows: [{ ref: 'Order 1042', order: name(1042) }, { ref: 'Location 601', product: 'Main warehouse' }] }
     expect(plainLines({ lines: ['Restock the items: yes, at location 601.'], detail })).toEqual(['Restock the items: yes, at Main warehouse.'])
   })
+  test('a return’s lines name its order and where its items go; a number further on, or one the store didn’t name, stays', () => {
+    const detail = { rows: [{ ref: 'Order 7403', order: name(1001) }, { ref: 'Location 601', product: 'Shop location' }] }
+    const lines = ['Order 7403. Its items are marked received and go back in stock at location 601.', 'Note on the return: see Order 7403']
+    expect(plainLines({ lines, detail })).toEqual([`Order ${name(1001)}. Its items are marked received and go back in stock at Shop location.`, lines[1]])
+    expect(plainLines({ lines, detail: { rows: [{ ref: 'Order 7403', notFound: true }] } })).toEqual(lines)
+  })
 })
 
 describe('a price or collection change reads by the store’s names', () => {

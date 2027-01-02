@@ -111,7 +111,9 @@ Approvals: a card in its Slack thread (product)
   Selector: Slack's buttons Approve, No and Change something; "Open in Inhouse"
   Expected: the card says exactly what changes, as the app's card does. Approve covers only the version and the items it
             showed: an outdated one is redrawn and the presser told so, and items added since wait on a new card. Change
-            something opens a small form, and the agent reads what was typed. Once answered the buttons go and the card
+            something opens a small form, and the agent reads what was typed. The form opens once our own tables say the
+            presser may answer and the card still waits; Slack is asked about the person and the channel after, so a slow
+            Slack can't outlast the three seconds it takes a form in. Anyone else gets a private line and no form. Once answered the buttons go and the card
             says who answered and what came of it, counted ("38 of 40 done"). Refunds, spending, messages to customers
             and connected tools' changes show only that they wait, with "Open in Inhouse". Who may answer is the
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
@@ -122,14 +124,15 @@ Approvals: a card in its Slack thread (product)
             An order is named as the store does (#1042), by its id only when its name isn't known.
             A waiting card past a limit follows the app's card: it says why it can't be approved as it is and has no Approve,
             only No, Change something and "Open in Inhouse". A card sent back to wait says why too. An Approve drawn before
-            the limit was lowered approves nothing, and whoever presses it is told why, privately.
+            the limit was lowered approves nothing, and whoever presses it is told why, privately, and the card is redrawn.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
+            a removed one, the form before any call to Slack,
             a refund, a card, a list and a fix past a limit and back within it), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
             nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
             one keeps its buttons until someone presses one. Changing a limit doesn't redraw the cards already in Slack: one
-            drawn before keeps its Approve (a press is refused with why), and one drawn without it gets it back only when it's
+            drawn before keeps its Approve until someone presses it (refused with why), and one drawn without it gets it back only when it's
             next drawn, so until then it's approved in Inhouse.
 
 Approvals: Slack posts follow the post card (demo)
@@ -201,8 +204,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; a card past the largest price drop, a discount
-            code's limits or the largest single call (lowered since it was made) says it can't be approved as it is and offers only Change something and No, a whole fix with such
-            a step or one whose action was switched off too, and it can be approved again once the limit is raised or the action is on. The largest single call counts the whole of a call:
+            code's limits or the largest single call (lowered since it was made), or whose action an Admin switched off ("This kind of action is turned off now, so this can’t be
+            approved as it is."), says it can't be approved as it is and offers only Change something and No, a whole fix with such
+            a step too, and it can be approved again once the limit is raised or the action is on; a yes sent anyway is refused with the same words. The largest single call counts the whole of a call:
             one split into an item each is read by their sum, before the yes, at the yes and before each item goes out, and so is what's
             left of one that stopped partway; calls that joined one card are each read by their own; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
@@ -217,7 +221,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
             says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
             recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
-            items"), a Slack post its channel only ("#ops-alerts", never the message's time) and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
+            items"), a Slack post only "Sent." (its title names the channel), a processed return its units but not the place's number (the card names the place) and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
             refuses because apps can't change that item's stock says so ("It didn’t go out. Shopify doesn’t let apps change this
             item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
@@ -255,7 +259,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             "Approval waiting" when removing or moving the "members can approve" mark hands a Member's card to the
             admins, once; "Approval waiting", "A change needs a check", "An approval expired", and "Approval sent back"
             after a Pause); a brand override with no Slack has no Slack card or permission
-  Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
+  Covered:  server/outbox/card-true.test.ts (an action switched off while its card waits, and "Already allowed" only where nobody was asked),
+            server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),
             server/permissions/grants.test.ts (the row's tags from its card), server/permissions/decide.property.test.ts
             and server/permissions/claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
@@ -515,7 +520,8 @@ Approvals: create and end a discount code
             limits (50 percent, 1,000 uses and 90 days unless an Admin changed them, see "Limits on a new discount code" in settings.md)
             it's refused before anyone is asked, and the agent reads the limit. Uses and days are read again on the waiting card, at the yes and right before
             the code goes out, as the percent is: past a limit lowered since, the card names it ("A new discount code can be used at most 100 times in all, so this can’t be
-            approved as it is."), offers no Approve and No still works; a code already approved isn't sent and its card waits again, or in a whole fix
+            approved as it is."), offers no Approve and No still works; so does a card whose end date passed while it waited ("The end date of this code has
+            passed, so this can’t be approved as it is. Ask for it again with a later end."); a code already approved isn't sent and its card waits again, or in a whole fix
             that has started it's withdrawn. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
             its terms ("Used 214 of 1,000 times. Active, 10% off, ends 31 Jan 2027 (UTC).") and says it can be turned on again in Shopify. Each is an
             exact card every time, never under "Always allow", an Admin's own included. The store is read before the card: a code that exists
@@ -524,7 +530,7 @@ Approvals: create and end a discount code
             answer to the change never came, the code is read once: it's done only when the store shows exactly what was approved, else the card
             needs a check, and it's never sent twice
   Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it, a limit lowered before,
-            during and after the yes), server/outbox/group/group.test.ts and server/outbox/group/run.test.ts (the same for a step of a whole fix),
+            during and after the yes, an end that passes while the card waits), server/outbox/group/group.test.ts and server/outbox/group/run.test.ts (the same for a step of a whole fix),
             hub/outbox-entry/shopify-discount.test.ts (the terms sent, a code that exists, an answer that never came, the permission)
   Gaps:     a code takes a percent off
             everything only: no amount off, no chosen products or customers; a code that ended can't be turned on again from Inhouse;
@@ -609,7 +615,8 @@ Approvals: answer a return request and process a return
             the customer back, refund the order in Shopify.": no field that moves money is ever sent. Each is an exact card
             every time, never under "Always allow": it changes what a customer sees, and a decline or a processed return
             can't be taken back. Every card says whether Shopify is asked to email the customer ("...: yes." or "no."),
-            and the email is off unless the person asked for it. The return is named by its order and its own name, and
+            and the email is off unless the person asked for it. The return is named by its order and its own name, its lines
+            say the order's number ("Order #1042.") and where the units go by the location's name, never Shopify's ids while the store could be read, and it's
             read again right before it goes out. Nothing is sent, and the card says why, when the order has no return of
             that name, the return already is what the change would make it ("It was already set that way in Shopify."),
             it isn't at a step that takes the change, or the units left to process aren't the ones approved. An unclear
@@ -637,7 +644,8 @@ Approvals: answer a return request and process a return
             server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
             server/outbox/group/group.test.ts (a return once to a card),
             hub/packs/ecommerce-shopify/write/card-facts.test.ts, server/outbox/card-details.test.ts and
-            server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words)
+            server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words; the return card's order and place by name),
+            src/screens/chat/item-detail.test.ts (the same in its lines)
   Gaps:     a refund after a processed return can't be paid in Inhouse yet: it has to be refunded in Shopify, though the
             process tool's description still sends the agent to the refund tool; why Shopify refuses to work it out isn't proven, and the fake store
             doesn't refuse it by itself, so the tests put the refusal in; whether Shopify processes a closed return

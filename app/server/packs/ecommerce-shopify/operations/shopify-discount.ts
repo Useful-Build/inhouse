@@ -55,6 +55,10 @@ function createPast(a: DiscountCreateArgs, { discounts: most, nowMs }: Limits): 
   return Date.parse(a.endsAt) - nowMs > most.daysMax * DAY_MS ? { words: `A new discount code can end at most ${most.daysMax} days from now`, fix: 'Propose an earlier end' } : null
 }
 
+/** The same for a card that waited: its end may have passed meanwhile, and no limit an Admin raises brings it back. */
+const waitedPast = (a: DiscountCreateArgs, now: Limits): { words: string; ask?: string } | null =>
+  Date.parse(a.endsAt) <= now.nowMs ? { words: 'The end date of this code has passed', ask: 'Ask for it again with a later end.' } : createPast(a, now)
+
 /** Shop, or why these terms are refused: an end that has passed, or past what an Admin allows. */
 function createScope(a: DiscountCreateArgs, f: ResolveFacts): ScopeOf {
   if (Date.parse(a.endsAt) <= f.nowMs) return { refuse: 'invalid_args', detail: `That end date has passed, ${NOTHING} Ask the person when the code should end.` }
@@ -112,7 +116,7 @@ export const shopifyDiscountCreate: OperationEntry<DiscountCreateArgs> & { key: 
   pageLine: 'Make a percent-off code in Shopify that always has an end date and a limit on uses. No customer is told.',
   args: DiscountCreateArgsSchema,
   scope: createScope,
-  pastLimit: createPast,
+  pastLimit: waitedPast,
   units: a => a.percentOff,
   unitsLabel: 'percent',
   itemLine: (a, f) => `Discount code “${a.code}”${at(f)}: ${a.percentOff}% off everything; starts ${a.startsAt === undefined ? 'when approved' : whenWords(a.startsAt)}; ends ${whenWords(a.endsAt)}; at most ${n(a.usageLimit)} uses in all, ${onceWords(a)}; doesn’t combine with other discounts`,

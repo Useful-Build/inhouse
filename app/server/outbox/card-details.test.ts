@@ -23,6 +23,7 @@ import { approvalsWiring, callAction } from '../egress/actions.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 import { approvalHandlers } from '../mcp/tools/approvals/index.ts'
 import { cardMessage } from '../slack/cards.ts'
+import { withStockNames } from '../../shared/stock-names.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
 import { timing } from './timing.ts'
@@ -156,6 +157,25 @@ describe('a stock change', () => {
     w.rpc.cardFactsAnswer = null
     expect((await w.call('shopify_inventory_restock', { ...args, quantity: 3 })).isError).toBeUndefined()
     expect((await cardOf((await latest())!.id)).detail).toBeUndefined()
+  })
+
+  it('a processed return’s card carries its order’s number and its place’s name, and the agent reads neither', async () => {
+    await ceiling(db, 'shopify.return.process', { enabled: true, perDayMax: 1000, loweredRev: 1, unitsMax: 500 })
+    const w = setup()
+    const facts = { ...clean({ ok: true, value: { orders: [{ ...order(7403, 'Alex Moore'), name: '#1001' }], variants: null } }, { orderIds: [ORDER(7403)], variantIds: [] }), stock: { location: { id: LOCATION, name: 'Shop location' } } }
+    w.rpc.cardFactsAnswer = facts
+    const call = (returnName: string) => w.call('shopify_return_process', { orderId: ORDER(7403), returnName, locationId: LOCATION, units: 3 })
+    const r = await call('#1001-R1')
+    expect(w.rpc.cardFactsAsked).toMatchObject([{ orderIds: [ORDER(7403)], stock: { locationId: LOCATION } }])
+    const row = (await latest())!
+    const card = await cardOf(row.id)
+    expect(card.detail?.rows).toMatchObject([{ ref: 'Order 7403', order: '#1001' }, { ref: 'Location 601', product: 'Shop location' }])
+    expect(card.lines.map(l => withStockNames(l, card.detail))[0]).toBe('Order #1001. Its items are marked received and go back in stock at Shop location.')
+    expect(JSON.stringify([r, row.card_json])).not.toMatch(/Shop location|Alex/)
+    // An order that wasn't read keeps its id, and the place still has its name.
+    w.rpc.cardFactsAnswer = { ...facts, orders: null }
+    await call('#1001-R2')
+    expect((await cardOf((await latest())!.id)).detail).toEqual({ rows: [{ ref: 'Location 601', product: 'Shop location' }] })
   })
 
   it('asks only for names, of the write store, and a hub that fails them leaves the ids', async () => {
