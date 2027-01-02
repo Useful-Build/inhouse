@@ -501,7 +501,7 @@ export function draftView(ctx: Ctx, id: string): DraftView {
     lines: dr.lines,
     // A draft with no text of its own takes a note once a person writes one.
     body: agent.edits[id] ?? dr.body ?? null,
-    bodyLabel: dr.bodyLabel ?? (agent.edits[id] !== undefined ? 'Your note' : null),
+    bodyLabel: dr.bodyLabel ?? (agent.edits[id] !== undefined ? 'Your Note' : null),
     kind: dr.kind ?? (dr.body ? 'Email' : 'Draft'),
     sourceNames: srcLine,
     cta: dr.cta || 'Approve',

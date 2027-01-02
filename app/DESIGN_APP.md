@@ -185,7 +185,8 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   helpers have reported back"), over a 34px row per helper (`src/screens/chat/HelperRows.tsx`): a 20px house, the name
   (`text-base font-medium`), then its words and its seconds (`text-sm`, muted; `text-warning-text` for why one failed).
   The house (`HelperFace.tsx`, `--app-helper-*`) is the logo's own as a bare outline. Never put it in the logo's tile,
-  close its eyes when it's done, or shade it. Once the answer starts the houses line up, 3px apart, in the steps row. The
+  close its eyes when it's done, or shade it. On a Today card's suggestion it stands still
+  (`src/screens/today/NoteHouse.tsx`). Once the answer starts the houses line up, 3px apart, in the steps row. The
   line is `aria-live="off"` while it's a toggle (the sr-only status still says each step once), so the rows' ticking
   seconds aren't read out.
 - **The one step timing:** a helper row's seconds ("7s") are a step timing, which DESIGN.md says to leave
