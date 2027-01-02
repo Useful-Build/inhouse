@@ -255,10 +255,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
             routine's name, `data-run-meta` ("<when>. Finished. Took 3 min", "Stopped before it finished", "Skipped"
-            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 4 files"), `data-run-report` (the agent's
+            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
             parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box, under "In Library" unless every one is a draft, one compact row each: icon, name,
             "Excel sheet, 3 sheets, 24 KB" and one "Open"; each chart the report drew is saved at the run's end and is a row by
-            its title, "Chart, from this report", which counts as a saved file (library.md, "Library: charts"); a picture or a video opens in its own window over the sheet, with
+            its title after them, "Chart, from this report", never counted in the chip or the run's line; a private run and one that read a customer's details save none (library.md, "Library: charts"); a picture or a video opens in its own window over the sheet, with
             Download there; a document opens `data-run-preview` beside the run, the sheet widening from 560 to 960px,
             with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
@@ -305,7 +305,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
             stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
             its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
-            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"; pictures the agent kept as drafts aren't counted),
+            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"; pictures the agent kept as drafts and the report's charts aren't counted),
             served as route 86's line
             `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
             result words); route 175 also answers the approval cards the run asked for that the reader sees on

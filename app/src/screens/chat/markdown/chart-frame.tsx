@@ -87,16 +87,16 @@ function ChartStreaming({ peek, Source }: { peek: ReturnType<typeof peekChartTex
 
 /**
  * Anything that throws inside a chart block's card (a bug, the reader, or the card's or the drawings' chunk that won't
- * load) is the failed card, or `instead` where a card doesn't fit, never a broken answer or chat.
+ * load) is the failed card, or `instead` where a card doesn't fit, never a broken answer or chat. `onFail` hears of it.
  */
-export class ChartBoundary extends Component<{ source: string; instead?: ReactNode; children: ReactNode }, { failed: boolean; source: string }> {
+export class ChartBoundary extends Component<{ source: string; instead?: ReactNode; onFail?: () => void; children: ReactNode }, { failed: boolean; source: string }> {
   state = { failed: false, source: this.props.source }
   static getDerivedStateFromError() { return { failed: true } }
   // A new block (its stored text took over) gets its own try.
   static getDerivedStateFromProps(props: { source: string }, state: { source: string }) {
     return props.source === state.source ? null : { failed: false, source: props.source }
   }
-  componentDidCatch(error: unknown) { console.error('Inhouse: could not draw a chart.', error) }
+  componentDidCatch(error: unknown) { console.error('Inhouse: could not draw a chart.', error); this.props.onFail?.() }
   render() {
     if (this.state.failed) return this.props.instead ?? <ChartFailed detail="Something in it couldn't be drawn." source={this.props.source} />
     return this.props.children

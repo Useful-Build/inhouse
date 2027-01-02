@@ -8,7 +8,7 @@
 // chart (its code loads with the first one, src/charts/, one lazy chunk). A block that can't be read, or a drawing that
 // throws, is a card saying so with the reason, over the block's source.
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { CHART_MAX_FUNNEL_STAGES, chartBlockCsv, readChartBlock } from '../../../../shared/chart-block'
+import { chartBlockCsv, readDrawableChart } from '../../../../shared/chart-block'
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
 import { saveBlob } from '@/lib/save-file'
@@ -49,16 +49,6 @@ function rememberDrawn(source: string) {
   if (drawnBlocks.size > DRAWN_KEPT) drawnBlocks.delete(drawnBlocks.values().next().value!)
 }
 
-/** A block as its chart, or why it can't be drawn. */
-export function readChart(source: string, word: string): { block: ChartBlock } | { detail: string } {
-  const block = readChartBlock(source, word)
-  if ('error' in block) return { detail: block.detail }
-  if (block.type === 'funnel' && block.rows.length > CHART_MAX_FUNNEL_STAGES) {
-    return { detail: `The funnel has ${block.rows.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.` }
-  }
-  return { block }
-}
-
 /** Saves a drawn card as its PNG. Throws when the browser can't draw it. */
 export async function saveChartPng(card: HTMLElement, title: string | undefined): Promise<void> {
   saveBlob(chartFileName(title), await chartPng(card))
@@ -66,7 +56,7 @@ export async function saveChartPng(card: HTMLElement, title: string | undefined)
 
 /** A finished block: its chart card, or the failed card. The eager entry, and the boundary around it, is chart-frame.tsx `ChartFence`. */
 export function ChartFromSource({ source, word, Source }: { source: string; word: string; Source: ChartSource }) {
-  const chart = useMemo(() => readChart(source, word), [source, word])
+  const chart = useMemo(() => readDrawableChart(source, word), [source, word])
   if ('detail' in chart) return <ChartFailed detail={chart.detail} source={source} />
   return <ChartCard block={chart.block} source={source} Source={Source} />
 }

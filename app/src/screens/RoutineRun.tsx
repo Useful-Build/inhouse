@@ -188,8 +188,11 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
   const parts = page && page !== 'failed' ? reportParts(page.messages) : []
   const quote = reportQuote(parts)
   const saved = page && page !== 'failed' ? page.files : []
-  const { results, drafts } = arranged(saved, [])
+  // The report's charts are the server's copies, not something the run saved: listed after its files, never counted with them.
+  const own = saved.filter(f => chartOf(f) === null)
+  const { results, drafts } = arranged(own, [])
   const files = results.flatMap(s => (s.state === 'saved' ? [s.file] : []))
+  const listedFiles = [...files, ...saved.filter(f => chartOf(f) !== null && !f.deleted)]
   // The preview beside the report goes with its file.
   const previewGone = preview != null && saved.some(f => f.deleted && f.fileId === preview.fileId)
   useEffect(() => { if (previewGone) onPreview?.(null) }, [previewGone, onPreview])
@@ -254,25 +257,25 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
                 </div>
               )}
 
-            {files.length + drafts.length > 0 && (
+            {listedFiles.length + drafts.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
                 <div className="flex items-baseline gap-3">
                   <h3 id="run-files" className="flex-1 text-sm font-medium text-muted-foreground">Saved Files</h3>
                   {/* The Library leaves drafts out (`pick` 0), so files that are all drafts aren't in it. */}
-                  {files.some(f => f.pick !== 0) && <span className="text-sm text-muted-foreground">In Library</span>}
+                  {listedFiles.some(f => f.pick !== 0) && <span className="text-sm text-muted-foreground">In Library</span>}
                 </div>
-                {files.length > 0 && (
+                {listedFiles.length > 0 && (
                   <ul className="m-0 mt-2 list-none rounded-2xl bg-card px-4 py-1 shadow-card">
-                    {files.map(f => (
+                    {listedFiles.map(f => (
                       <RunFile key={f.fileId} file={f} tap={tap} open={preview?.fileId === f.fileId}
                         onPreview={onPreview && (() => onPreview(preview?.fileId === f.fileId ? null : f))} />
                     ))}
                   </ul>
                 )}
-                {drafts.length > 0 && <div className="mt-3"><OutputMedia files={saved} downloads draftsOnly /></div>}
+                {drafts.length > 0 && <div className="mt-3"><OutputMedia files={own} downloads draftsOnly /></div>}
               </section>
             )}
-            <DeletedFiles files={saved} className={files.length + drafts.length > 0 ? 'mt-2.5' : 'mt-7'} />
+            <DeletedFiles files={saved} className={listedFiles.length + drafts.length > 0 ? 'mt-2.5' : 'mt-7'} />
 
             <RunCards id="run-approvals" title="Drafted Approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
             <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />

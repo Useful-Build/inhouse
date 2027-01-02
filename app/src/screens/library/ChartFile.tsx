@@ -3,45 +3,43 @@
 // drawings load with the first chart. A text with no chart in it, or one that can't be drawn, says so in the same place.
 import { Suspense, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
-import { chartBlockCsv } from '../../../shared/chart-block'
+import { chartBlockCsv, readDrawableChart } from '../../../shared/chart-block'
 import type { ChartBlock } from '../../../shared/chart-block'
 import { chartsIn } from '../../../shared/chart-file'
 import { Button, Icon } from '../../ui'
 import { copyText } from '../chat/copy'
-import { ChartCard, Drawing, readChart, saveChartPng } from '../chat/markdown/chart'
-import { ChartBoundary, ChartFailed } from '../chat/markdown/chart-frame'
+import { ChartCard, Drawing, saveChartPng } from '../chat/markdown/chart'
+import { ChartFailed } from '../chat/markdown/chart-frame'
 import { ChartSheet, NoChartFace } from './Previews'
 
 /** The chart's area on a tile: what the sheet shows under its title. */
 const TILE_PX = 120
 /** What an axis would take under a plot: on a tile it runs on below the tile's foot, so the marks stand on the foot. */
 const AXIS_PX = 26
-const CANT_DRAW = "Couldn't draw this chart."
 const KIND: Readonly<Record<ChartBlock['type'], string>> = { line: 'Line chart', area: 'Area chart', bar: 'Bar chart', pie: 'Pie chart', funnel: 'Funnel' }
 
 type ChartOfFile = { block: ChartBlock; source: string } | { detail: string; source: string }
 function chartOfFile(text: string): ChartOfFile {
   const [chart] = chartsIn(text)
   if (chart === undefined) return { detail: "There's no chart in this file.", source: text }
-  return { ...readChart(chart.source, chart.word), source: chart.source }
+  return { ...readDrawableChart(chart.source, chart.word), source: chart.source }
 }
 
 /** The tile: the chart's title over its marks. The sheet is a picture, so a screen reader gets what it shows in words. */
 export function ChartFace({ name, text }: { name: string; text: string }) {
   const chart = useMemo(() => chartOfFile(text), [text])
-  const broken = <NoChartFace words={CANT_DRAW} />
-  if ('detail' in chart) return broken
+  if ('detail' in chart) return <NoChartFace />
   const { block } = chart
   const whole = block.type === 'pie' || block.type === 'funnel'
   return (
-    <ChartBoundary source={text} instead={broken}>
+    <>
       <span className="sr-only">{[...(block.title !== undefined && block.title !== name ? [block.title] : []), `${KIND[block.type]}: ${block.columns.join(', ')}`].join('. ')}</span>
       <ChartSheet title={block.title}>
         <div inert className="pointer-events-none">
           <Suspense fallback={null}><Drawing block={block} height={whole ? TILE_PX - AXIS_PX / 2 : TILE_PX + AXIS_PX} drawn bare /></Suspense>
         </div>
       </ChartSheet>
-    </ChartBoundary>
+    </>
   )
 }
 
@@ -51,7 +49,7 @@ const SourceWords = ({ text }: { text: string }) => <>{text}</>
 export function ChartFileCard({ text }: { text: string }) {
   const chart = useMemo(() => chartOfFile(text), [text])
   if ('detail' in chart) return <ChartFailed detail={chart.detail} source={chart.source} />
-  return <ChartBoundary source={chart.source}><ChartCard block={chart.block} source={chart.source} Source={SourceWords} plain /></ChartBoundary>
+  return <ChartCard block={chart.block} source={chart.source} Source={SourceWords} plain />
 }
 
 /** The window's buttons. A chart that can't be drawn has its file to download instead. `card`: what holds the drawn card. */

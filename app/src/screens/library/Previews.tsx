@@ -336,7 +336,7 @@ export function ChartSheet({ title, children }: { title?: string; children: Reac
 }
 
 /** A chart that can't be drawn, or whose file can't be read, says so on its sheet. */
-export function NoChartFace({ words }: { words: string }) {
+export function NoChartFace({ words = "Couldn't draw this chart." }: { words?: string }) {
   return (
     <>
       <span className="sr-only">{words}</span>

@@ -62,9 +62,9 @@
       "time": "16:00",
       "next": "+4d 16:00",
       "need": 1,
-      "last": { "at": "-3d 16:00", "result": "saved to Library", "summary": "Saved 4 files", "tools": ["shopify", "meta-ads"] },
+      "last": { "at": "-3d 16:00", "result": "saved to Library", "summary": "Saved 3 files", "tools": ["shopify", "meta-ads"] },
       "runs": [
-        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "summary": "Saved 4 files", "durationMs": 246000, "trace": "weekly-report" }
+        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "summary": "Saved 3 files", "durationMs": 246000, "trace": "weekly-report" }
       ]
     },
     {

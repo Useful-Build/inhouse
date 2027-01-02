@@ -1,6 +1,7 @@
 // The ids a routine's slot derives: its chat and its turn key come from the slot key alone,
 // so a re-submit after a crash names the same chat and the same turn (the original turn is answered by `(chatId,
 // clientTurnKey)` and the payload). A routine id is `rt_` + 128 random bits (audit.ts `RoutineIdSchema`).
+import { FILE_CAPS } from '../files-io/caps.ts'
 
 const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
@@ -16,8 +17,9 @@ export const slotClientKey = async (slotKey: string): Promise<string> => `rs_${(
 /** A short id from a text (a notice id, a tool's Run now key): `prefix` + 40 characters of its SHA-256. */
 export const hashId = async (prefix: string, text: string): Promise<string> => `${prefix}${(await sha256(text)).slice(0, 40)}`
 
-/** The file a run keeps its report's `n`th chart as (from 0): one id per chart, so an end delivered twice keeps one. */
-export const chartFileId = async (slotKey: string, n: number): Promise<string> => `f_${(await sha256(`chart|${slotKey}|${n}`)).slice(0, 22)}`
+/** The files a run may keep its report's charts as, in order: one id per chart, so an end delivered twice keeps one. */
+export const chartFileIds = (slotKey: string): Promise<string[]> =>
+  Promise.all(Array.from({ length: FILE_CAPS.maxFilesPerTurn }, async (_, n) => `f_${(await sha256(`chart|${slotKey}|${n}`)).slice(0, 22)}`))
 
 export const newRoutineId = (): string => `rt_${b64url(crypto.getRandomValues(new Uint8Array(16)))}`
 

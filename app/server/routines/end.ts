@@ -1,7 +1,8 @@
 // A routine run's end: the `routine-end` due task the BrandAgent schedules when the slot's turn is final (across a
-// question, once, at the true end). The report's charts are kept as files first; the rest of the end is one D1 batch and every
+// question, once, at the true end). It is one D1 batch and every
 // delivery runs all of it; each statement is idempotent, so a retry or a revive (route 51) re-runs it safely and
-// nothing doubles. A throw before the batch commits leaves nothing else written. Never `poke` an end id: `poke` schedules with
+// nothing doubles. A throw before the batch commits leaves nothing written. The report's charts are kept as files
+// after it, and change nothing it says. Never `poke` an end id: `poke` schedules with
 // no payload, and the outcome lives only in it.
 import { addNotice } from '../notices/store.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -10,8 +11,9 @@ import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { OWN_LIMITS } from '../../shared/protocol/index.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { readCustomerDetails } from '../db/customer-reads.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { hashId, slotKeyOfEndTask } from './keys.ts'
+import { chartFileIds, hashId, slotKeyOfEndTask } from './keys.ts'
 import { toolsOffOf } from './tools-off.ts'
 import { rulesOf } from '../today/rules.ts'
 import { RESULT_HANDLERS } from './results.ts'
@@ -49,20 +51,22 @@ function parsePayload(p: unknown): TurnEndPayload {
 }
 
 /**
- * Keeps the charts of the run's report as files; whether it had any. The turn's words reach D1 beside this task, so they
- * are written first. A failure is logged and the run still ends: the report draws its charts from its own words.
+ * Keeps the charts of the run's report as files; whether the Library may have a new one. None of a run that read a customer's
+ * details: what it makes is kept apart, so nobody could open one. The turn's words reach D1 beside this task, so they are
+ * written first. A failure is logged, not tried again: the run has ended, and its report draws its charts from its own words.
  */
 async function keepReportCharts(ctx: EndContext, slotKey: string, chatId: string, turnId: string): Promise<boolean> {
+  let some = false
   try {
+    if (await readCustomerDetails(ctx.env.DB, chatId)) return false
     if (!await ctx.agent.flushTurn(turnId)) throw new Error("the turn's words aren't in yet")
     const charts = await chartsOfRun(ctx.env.DB, chatId)
-    if (charts.length === 0) return false
+    some = charts.length > 0
     await keepCharts(fileStore({ db: ctx.env.DB, bucket: ctx.env.FILES }), { slotKey, chatId }, charts, ctx.nowMs)
-    return true
   } catch (err) {
     console.error({ event: 'report_charts_not_kept', slotKey, error: safeError(err) })
-    return false
   }
+  return some
 }
 
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {
@@ -97,10 +101,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // A team routine's run that finished: what it did, in fixed words (summary.ts), and whether it did nothing at all. The
   // words go to `summary_text`, never to `result_text`, so only a viewer who may read the run's chat is ever shown them.
   const teamDone = slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID && failure === null && end.outcome === 'done'
-  // Before the facts, which count them with the files the run saved. Never of a run only its maker may read
-  // (run-access.ts): the Library is the whole team's.
-  const charts = teamDone && slot.creator_personal === 0 && await keepReportCharts(ctx, slotKey, slot.chat_id, end.turnId)
-  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId], end.askedActions ?? [], now) : null
+  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId], end.askedActions ?? [], await chartFileIds(slotKey), now) : null
   // It did nothing, and a tool it called couldn't be read: that is no all-clear, so it is never quiet and never "ready".
   const couldNotRead = facts !== null && isQuiet(facts) && (end.failedReads ?? 0) > 0
   const quiet = facts !== null && isQuiet(facts) && !couldNotRead
@@ -155,6 +156,8 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     }))
   }
   await db.batch(statements)
+  // Never of a run only its maker may read (run-access.ts): the Library is the whole team's.
+  const charts = teamDone && slot.creator_personal === 0 && await keepReportCharts(ctx, slotKey, slot.chat_id, end.turnId)
   // The routine's last run, its Activity line, a failure's bell and a check's Today cards, for every open page.
   ctx.agent.changed(['routines', 'activity', 'notifications', 'problems', ...(charts ? ['library' as const] : [])], null)
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the

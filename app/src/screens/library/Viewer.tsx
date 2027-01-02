@@ -19,12 +19,15 @@ import { growFrom } from './file-motion'
 import { OPEN, openSource, sourceName, sourceWords } from './source'
 import { useTextHead } from './use-text-head'
 import type { LargeMedia } from '../chat/ImageWindow'
+import { ChartBoundary } from '../chat/markdown/chart-frame'
+import { moduleOrWait } from '../chat/markdown/chart-text'
 
 /** The chat side panel's views: their own chunks, loaded with the first real file the viewer opens. */
 const PanelView = lazy(() => import('../chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
 /** A chart kept as a file: the chart reader and the drawings load with the first one. */
-const ChartFileCard = lazy(() => import('./ChartFile').then(m => ({ default: m.ChartFileCard })))
-const ChartFileActions = lazy(() => import('./ChartFile').then(m => ({ default: m.ChartFileActions })))
+const chartFile = () => import('./ChartFile').then(moduleOrWait)
+const ChartFileCard = lazy(async () => ({ default: (await chartFile()).ChartFileCard }))
+const ChartFileActions = lazy(async () => ({ default: (await chartFile()).ChartFileActions }))
 
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
@@ -91,11 +94,11 @@ export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) 
 }
 
 
-/** A chart's preview, once its text is in. */
-function ChartPreview({ text }: { text: ReturnType<typeof useTextHead> }) {
+/** A chart's preview, once its text is in. The boundary is outside the lazy card, so its code failing to load is caught here and not by the page. */
+function ChartPreview({ text, onFail }: { text: ReturnType<typeof useTextHead>; onFail: () => void }) {
   if (text === null) return <PreviewLoading />
   if (text === 'failed') return <p role="status" className="m-0 py-10 text-center text-sm text-muted-foreground">Couldn&apos;t load this chart. Download it instead.</p>
-  return <Suspense fallback={<PreviewLoading />}><ChartFileCard text={text.text} /></Suspense>
+  return <ChartBoundary source={text.text} onFail={onFail}><Suspense fallback={<PreviewLoading />}><ChartFileCard text={text.text} /></Suspense></ChartBoundary>
 }
 
 /** The media viewer (pictures and videos, large): its own chunk with the lightbox library, loaded with the first enlarge. */
@@ -137,6 +140,8 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
   const large = largeOf(file, onDownload, shown?.id === file.id ? shown.from : undefined)
   const preview = useRef<HTMLDivElement>(null)
   const chartText = useTextHead(file, file.chart === true)
+  /** The chart file whose card couldn't be drawn or loaded, by its id: it has Download in place of the chart's buttons. */
+  const [undrawn, setUndrawn] = useState<string | null>(null)
   // Once, as the window opens: it's already in its place, so nothing waits for the move.
   const opener = useRef(from)
   useLayoutEffect(() => {
@@ -156,10 +161,10 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
     [file.madeByAgent ? 'Made by' : 'Uploaded by', file.by],
   ]
   const details: [string, ReactNode][] = rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v])
-  const drawn = (onPhone: boolean) => (file.chart ? <ChartPreview text={chartText} /> : <Preview file={file} phone={onPhone} />)
+  const drawn = (onPhone: boolean) => (file.chart ? <ChartPreview text={chartText} onFail={() => setUndrawn(file.id)} /> : <Preview file={file} phone={onPhone} />)
   const downloadButton = <Button size="lg" className={cn(!phone && 'w-full')} onClick={onDownload}><Icon name="download" size={phone ? 18 : 16} />Download</Button>
-  const actions = !file.chart || chartText === 'failed' ? downloadButton
-    : chartText && <Suspense fallback={null}><ChartFileActions key={file.id} text={chartText.text} card={preview} download={downloadButton} /></Suspense>
+  const actions = !file.chart || chartText === 'failed' || undrawn === file.id ? downloadButton
+    : chartText && <ChartBoundary source={file.id} instead={downloadButton}><Suspense fallback={null}><ChartFileActions key={file.id} text={chartText.text} card={preview} download={downloadButton} /></Suspense></ChartBoundary>
   return (
     <Window onClose={onClose} label={`File: ${file.name}`} size={phone ? 'lg' : 'file'}>
       <div className={cn('flex items-center gap-2.5 border-b border-divider pr-3.5 pl-5.5', phone ? 'pt-3.5 pb-3' : 'min-h-14.5 flex-none py-2.5')}>

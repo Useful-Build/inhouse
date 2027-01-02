@@ -176,7 +176,7 @@ test('Saved storage holding old values (persona name, morning email settings, re
 
   // Ids that no longer exist change nothing: every file is still there.
   await page.evaluate(() => { location.hash = '#/library' })
-  // 36 since PR-6 added the sample HTML dashboard, weekly-numbers-dashboard.html.
+  // 38 with the two sample charts.
   await expect(page.getByRole('radio', { name: /^All 38/ })).toBeVisible()
 
   for (const [hash, heading] of [

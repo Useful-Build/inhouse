@@ -15,7 +15,7 @@ async function openWeeklyRun(page: Page) {
   await page.getByRole('button', { name: 'Weekly numbers report', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Weekly numbers report' })
   await expect(sheet).toBeVisible()
-  await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Saved 4 files/ }).click()
+  await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Saved 3 files/ }).click()
   await expect(sheet.locator('[data-run-report]')).toBeVisible()
   return sheet
 }

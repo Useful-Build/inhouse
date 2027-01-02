@@ -291,6 +291,7 @@ describe('RoutineRun: files and approvals', () => {
     await flush()
     const rows = [...host.querySelectorAll('[data-run-file]')]
     expect(rows.map(r => [...r.querySelectorAll('span > span')].map(s => s.textContent))).toEqual([['notes.md', 'Markdown, 2 KB'], ['Revenue by day', 'Chart, from this report']])
+    expect(host.querySelector('[data-run-chips]')!.textContent).toBe('Saved 1 file')
     const open = rows[1]!.querySelector('button')!
     expect(open.getAttribute('aria-label')).toBe('Open Revenue by day')
     act(() => open.click())
