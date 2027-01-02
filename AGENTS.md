@@ -36,7 +36,7 @@ Run in `app/` unless noted. Ports, env flags, and sandbox commands are in `VERIF
 - Dev (laptop only when Wasim asks): `npm run dev` (port 5173)
 - Typecheck and lint (local): `npm run typecheck && npm run lint`
 - Unit and property tests (Vitest + in-process workerd): `npx vitest run <files>` for what you changed (local), `npm run test:unit` for all of them (CI)
-- Hub and runner unit tests (local for the files you changed, all of them in CI): `cd app/hub && npm run typecheck && npm run test:node`; `cd app/runner && npm test`
+- Hub and runner, for what you changed (local; CI runs all of it): `cd app/hub && npm run typecheck && npm run test:node -- <files>`; `cd app/runner && npm run typecheck && npx vitest run <files>`
 - Builds (CI): `npm run build` (demo), `npm run build:product`, `npm run build:product-test`, `npm run build:product-eval`
 - Bundle and config guards (CI): `node scripts/check-product-build.mjs`, `node scripts/check-hub-build.mjs`, `node scripts/check-hub-config.mjs wrangler.hub.jsonc`
 - E2E, a11y and visual (CI): the `e2e (n/8)` and `visual` jobs; the `visual` patch or `baselines.yml` updates baselines; phone projects are frozen, run only with `PHONE=1` (decision 0031). To re-check only some tests in CI, dispatch `targeted.yml` (`VERIFY.md` §4)
