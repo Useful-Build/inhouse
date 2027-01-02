@@ -47,6 +47,8 @@ export interface Row {
   onClick?: () => void
   /** The choices of a `select` row. */
   options?: string[]
+  /** A `select` row as wide as its value, in a stronger weight. */
+  fit?: true
   /** What a `select` row shows for each saved value, when the value isn't readable itself (a time zone id). */
   labels?: Record<string, string>
   /** A line under each choice of a `select` row, by its saved value. */
@@ -539,10 +541,10 @@ export function settingsPage(tab: string, env: Env): Page {
         label: IMAGE_MODELS_TITLE, text: 'Inhouse switches to another when the job needs it. Prices are for one image.', block: 'images',
         action: R('Make images', '', 'toggle', '', { key: 't:images', def: true, keywords: 'image images pictures photos generate' }),
         ...(making === 'on' || making === 'off' ? {} : { warn: { title: "Inhouse can't make images right now.", text: IMAGE_TROUBLE[making] } }),
-        rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { value: chosen.default ?? '', labels: imageNames })] : [],
+        rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { fit: true, value: chosen.default ?? '', labels: imageNames })] : [],
       },
       { label: '', tight: true, rows: imagesOn ? [
-        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, { value: imagesADay(saved['im:day']), keywords: 'limit pictures' }),
+        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, { fit: true, value: imagesADay(saved['im:day']), keywords: 'limit pictures' }),
         R('Background removal', `Cuts a product out of its photo. Always uses ${CUTOUT_FACTS.name}.`, 'value', `${CUTOUT_FACTS.price} per image`, { keywords: 'cut out transparent' }),
       ] : [] },
     ] }),

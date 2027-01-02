@@ -42,14 +42,14 @@ Settings: dropdowns and fields
 Settings: Image Models
   Path:     Settings -> Models -> Image Models
   Selector: the switch "Make images" on the section's title; the list: "Default" with the dropdown "Default image model",
-            then a row per model (`data-model`: name, maker, what it's for, "Default" on the default's, "Make default: <name>"
-            on a row that's on, shown under the pointer and with keyboard focus, the price of one image, "Quality for <name>"
+            then a row per model (`data-model`: name, what it's for, "Default" on the default's, "Make default: <name>"
+            on a row that's on, shown under the pointer and with keyboard focus, the price of one image while it's on, "Quality for <name>: <quality> <price>"
             on the three GPT Image models (Low, Medium, High, Extra high or Max) and Nano Banana (its size), a switch);
             the dropdown "Images a day" (200, 500 or 1,000) and the row "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
-            turned it off. A brand makes at most 500 pictures a day (Berlin time), or the 200 or 1,000 an Admin
-            picks (any other value is refused, and one saved before, 50 or 100, reads as 500), cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
+            turned it off. A brand makes up to 500 pictures a day (Berlin time) unless an Admin picks 200 or 1,000
+            (any other value is refused, and one saved before, 50 or 100, reads as 500), cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
             today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
             `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
             whose call names no model (FLUX 3.1 until an Admin picks another), each model's quality is its own and is what a call that names none gets, and a model that's off is refused

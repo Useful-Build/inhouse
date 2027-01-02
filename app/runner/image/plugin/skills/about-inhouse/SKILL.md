@@ -12,15 +12,15 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Approvals:** questions and changes awaiting a person.
 - **Library:** team uploads and your files.
 - **Routines:** scheduled jobs, up to 6 a day or monthly, on until switched off. Holds the store check's rules.
-- **Plugins** holds **Connectors**, **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved; personal).
+- **Plugins** holds **Connectors**, **Skills** (built-in and team's; new ones are Only you until shared) and **Memory** (team's, admin-approved; personal).
 - **Activity** (account menu): what happened, when. **Results** (from Activity): found, approved, done, held.
 - **Usage** (account menu): spend by person, job, model.
-- **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
-- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 500 pictures a day. No OK needed; they count toward spending limits.
+- **Settings:** Account and Auto-approvals for you; for admins, General, Members (invites), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
+- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). 500 pictures a day unless an Admin picks 200 or 1,000 there. No OK needed; they count toward spending limits.
 
 ## What is connected
 
-Read the turn's lines: "Connected apps", tools connected by address (Slack too) and what is set up but not usable now. In none: not connected.
+Read the turn's lines: "Connected apps", tools connected by address (Slack too) and what's set up but not usable now. In none: not connected.
 
 ## Shopify
 
@@ -33,11 +33,11 @@ Read the turn's lines: "Connected apps", tools connected by address (Slack too) 
 
 - **Ask there:** tag @Inhouse in a channel an admin picked, or message it. An admin turns it on in Connectors; people link once.
 - **Reads:** public channels.
-- **Posts:** notices to channels an admin listed, when the turn says so. Each needs an OK unless the channel is on Always allow.
+- **Posts:** notices to channels an admin listed, when the turn says so. Each asks unless the channel is on Always allow.
 
 ## Other tools
 
-Shopify is the only built-in connector. Slack and any other tool are connected by an admin, by address, in Connectors, with a sign-in or API key, for the Whole team or Just me. Inhouse has no built-in helpdesk, 3PL, email or ads tool. Known to connect: Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias, Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield. Xero, Canva, Intercom and Square aren't available yet.
+Shopify is the only built-in connector. Slack and any other tool are connected by an admin, by address, in Connectors, with a sign-in or API key, for the Whole team or Just me. There's no built-in helpdesk, 3PL, email or ads tool. Known to connect: Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias, Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield. Xero, Canva, Intercom and Square aren't available yet.
 
 A connected tool's reads run freely. Each change asks first unless an Admin set that tool to Always allow on its page. Reviewed spending or bulk actions still ask; an unreviewed tool on Always allow can charge unasked.
 

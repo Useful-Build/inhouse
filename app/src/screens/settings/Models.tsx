@@ -88,7 +88,16 @@ export function ModeCards({ rows }: { rows: readonly Row[] }) {
 
 const LINE = 'flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-divider px-4.5 py-2.25 min-h-15 first:border-t-0 @xl:flex-nowrap'
 /** A price on the page: the line over the list says what it is for, so "about" goes. */
-const shownPrice = (m: ModelRow) => m.mode.price?.replace('about ', '')
+const shownPrice = (m: ModelRow) => (m.mode.price ?? '').replace('about ', '')
+
+/** A model's quality and what it costs, which its name says too: a screen reader hears no other price on the row. */
+function QualitySelect({ row, price, onAsk }: { row: ModelRow; price: string; onAsk: (a: Ask) => void }) {
+  const quality = row.labels?.[row.value] ?? row.value
+  return (
+    <RowSelect row={row} label={`Quality for ${row.title}`} display={`${quality} ${price}`} minWidth={0} onAsk={onAsk} down
+      drawn={<><span className="text-muted-foreground">{quality}</span> <span data-price className="ml-0.5 tabular-nums">{price}</span></>} />
+  )
+}
 
 /** The image models, under the one that is the default. */
 export function ImageModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: Ask) => void }) {
@@ -111,25 +120,26 @@ export function ImageModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2">
                 <span className={cn(ROW_TITLE, !m.mode.on && 'font-normal text-foreground-3')}>{m.title}</span>
-                <span className="text-sm text-muted-foreground">{m.also}</span>
                 {m.mode.isDefault && <Badge variant="secondary">Default</Badge>}
               </div>
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
             {/* With too little room the price goes under the words, and the switch stays beside them. */}
-            <div className="order-last flex basis-full items-center justify-end gap-3.5 @xl:order-none @xl:basis-auto">
-              {m.mode.on && !m.mode.isDefault && (
-                <Button variant="ghost" size="sm" aria-label={`Make default: ${m.title}`} className="opacity-0 transition group-hover/image:opacity-100 hover:bg-fill-hover focus-visible:opacity-100"
-                  onClick={e => {
-                    pick(m)
-                    // This button goes once the row is the default: the keyboard stays in the row, on its switch.
-                    e.currentTarget.closest('[data-model]')?.querySelector<HTMLElement>('[role=switch]')?.focus()
-                  }}>Make default</Button>
-              )}
-              {m.key && m.mode.on
-                ? <RowSelect row={m} label={`Quality for ${m.title}`} minWidth={0} onAsk={onAsk} drawn={<><span className="text-muted-foreground">{m.labels?.[m.value] ?? m.value}</span> <span data-price className="ml-0.5 tabular-nums">{shownPrice(m)}</span></>} />
-                : <span data-price className={cn('pr-7.5 text-sm whitespace-nowrap tabular-nums', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{shownPrice(m)}</span>}
-            </div>
+            {m.mode.on && (
+              <div className="order-last flex basis-full items-center justify-end gap-3.5 @xl:order-none @xl:basis-auto">
+                {!m.mode.isDefault && (
+                  <Button variant="ghost" size="sm" aria-label={`Make default: ${m.title}`} className="opacity-0 transition group-hover/image:opacity-100 hover:bg-fill-hover focus-visible:opacity-100"
+                    onClick={e => {
+                      pick(m)
+                      // This button goes once the row is the default: the keyboard stays in the row, on its switch.
+                      e.currentTarget.closest('[data-model]')?.querySelector<HTMLElement>('[role=switch]')?.focus()
+                    }}>Make default</Button>
+                )}
+                {m.key
+                  ? <QualitySelect row={m} price={shownPrice(m)} onAsk={onAsk} />
+                  : <span data-price className="pr-7.5 text-sm whitespace-nowrap text-foreground-2 tabular-nums">{shownPrice(m)}</span>}
+              </div>
+            )}
             {switchOf(m)}
           </div>
         ))}
