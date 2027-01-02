@@ -36,9 +36,9 @@ export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) 
     const face = <MediaFace file={file} big />
     const card = 'overflow-hidden rounded-xl border border-border bg-card'
     if (!file.src) return <div className={`${card} preview-dim`}>{face}</div>
-    if (file.media === 'video') return <video key={file.src} src={file.src} poster={file.poster} aria-label={file.name} controls playsInline preload="metadata" className={cn('block w-full rounded-lg bg-card', tall)} />
+    if (file.media === 'video') return <video key={file.src} src={file.src} poster={file.poster} aria-label={file.name} controls playsInline preload="metadata" onError={() => checkRead(file.id)} className={cn('block w-full rounded-lg bg-card', tall)} />
     // A recording keeps its waveform face, with the player under it.
-    return <div className={card}><div className="preview-dim">{face}</div><audio key={file.src} src={file.src} aria-label={file.name} controls preload="metadata" className="block w-full" /></div>
+    return <div className={card}><div className="preview-dim">{face}</div><audio key={file.src} src={file.src} aria-label={file.name} controls preload="metadata" onError={() => checkRead(file.id)} className="block w-full" /></div>
   }
   if (file.src) return <img src={file.src} alt={file.name} onError={() => checkRead(file.id)} className={cn('block w-full rounded-lg object-contain preview-dim', tall)} />
   // Keyed by its address: the next file's page starts from its own placeholder.

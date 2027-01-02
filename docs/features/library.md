@@ -11,7 +11,7 @@ Library: browse and filter
             icons beside it. The folder menu lists Everywhere, each place and Recently deleted, each with its count; a pick
             turns its icon into a dark pill with the place's name and an x that shows everything again, and Sort does
             the same with its word and a check by the pick in its menu. The search opens in place from its icon or "/", and its x or
-            Escape clears and closes it, with the focus back on the icon. The icons hide only on a first day with no
+            Escape clears and closes it, with the focus back on the icon; a search typed on a phone-width window shows open once the window is wide. The icons hide only on a first day with no
             file at all, where Upload shows with its word. A phone keeps its search box, place chips and filter sheet.
             Every type has a tab, at 0 too; the search and the place change the counts. Until the files are read only
             All shows, and Retry after a failed read reads the deleted files again too. The tabs wrap when they don't
@@ -234,7 +234,8 @@ Chat files: caps and GIF
 Library: select and delete
   Path:     Library -> Select -> Delete
   Selector: the bar (`toolbar` "Selected files"), a file's "···" menu ("Actions for <name>"), confirm dialog, toast "Undo"
-  Expected: on a computer the bar is a pill: the count, Select all, Download, Delete and Cancel. Several picked files ask
+  Expected: on a computer the bar is a pill: the count, Select all, Download, Delete and Cancel. Escape closes an open menu first, then
+            ends Select; a refused Download keeps the picks. Several picked files ask
             first; one file deleted from its own menu doesn't, and the toast names it ("Deleted <name>.", "Deleted 3 files.");
             a second delete while the toast shows joins it, counting a file that came back only once. Undo restores, the delete survives a reload; a deleted file is restored later from
             Recently deleted (below). A delete or a restore, here or from a chat's Delete card, tells every open tab which

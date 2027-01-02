@@ -5,7 +5,9 @@
 //  - one file deleted from its menu asks a question, or has no way back; several picked go without the question;
 //  - a second delete counts a file of the first again after it came back, so the toast and its Undo name too many;
 //  - a download after the sign-in ended saves the login page as the file, or fails with nothing said;
-//  - a search or a type that matches nothing has no way back to the files.
+//  - a search or a type that matches nothing has no way back to the files;
+//  - a search typed on a narrow window filters on, unseen, once the window is wide;
+//  - an Escape meant for an open menu, or a refused download, drops what was picked.
 import { act, createElement } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -164,16 +166,79 @@ describe('downloading after the sign-in ended', () => {
   })
 })
 
+describe('a selection', () => {
+  const pickTwo = async () => {
+    const two = rows().slice(0, 2).map(r => r.getAttribute('data-file-id')!)
+    await click(button('Select'))
+    for (const id of two) await click(row(id)!)
+  }
+  const escape = () => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+
+  test.each([['folder', 'Where files came from: '], ['sort', 'Sort: ']])('Escape in the open %s menu closes the menu alone; the next one ends the selection', async (_, label) => {
+    await pickTwo()
+    await openMenu([...document.querySelectorAll<HTMLElement>('button')].find(b => nameOf(b).startsWith(label)))
+    expect(document.querySelector('[role="menu"]')!.contains(document.activeElement)).toBe(true)
+    await escape()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(bar()!.textContent).toContain('2 selected')
+    await escape()
+    expect(bar()).toBeNull()
+  })
+
+  test('a refused Download keeps the picks, and one that goes ends Select', async () => {
+    const links = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.spyOn(agent, 'fileDownloadUrl').mockImplementation(id => `/api/library/${id}/download`)
+    vi.spyOn(agent, 'checkLibraryFile').mockRejectedValueOnce(new AgentError('offline', 'No connection')).mockResolvedValue()
+    await pickTwo()
+    await click(button('Download', bar()!))
+    expect(toast()!.text).toBe("Couldn't download 2 files. Try again.")
+    expect(bar()!.textContent).toContain('2 selected')
+    await click(button('Download', bar()!))
+    expect(links).toHaveBeenCalledTimes(2)
+    expect(bar()).toBeNull()
+  })
+})
+
 describe('the search', () => {
+  const searchBox = () => document.querySelector<HTMLInputElement>('input[aria-label="Search library"]')
+  const type = (v: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchBox(), v)
+    searchBox()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const phone = (on: boolean) => act(async () => { useUi.getState().patch({ phone: on }) })
+
+  test('typed on a narrow window shows open once it is wide, and one cleared there does not', async () => {
+    await phone(true)
+    await type('refund')
+    const found = rows().length
+    await phone(false)
+    expect(searchBox()!.value).toBe('refund')
+    expect(rows()).toHaveLength(found)
+    // Emptied by hand it stays open, as one opened here does.
+    await type('')
+    expect(searchBox()).not.toBeNull()
+    await phone(true)
+    await type('refund')
+    await type('')
+    await phone(false)
+    expect(searchBox()).toBeNull()
+  })
+
+  test('/ goes back to a search that is open', async () => {
+    await click(button('Search library'))
+    await type('refund')
+    await act(async () => { button('Select')!.focus() })
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })) })
+    expect(document.activeElement).toBe(searchBox())
+    expect(searchBox()!.value).toBe('refund')
+  })
+
   test('opens from its icon or /, says what matched nothing, and Clear shows the files again', async () => {
     const before = rows().length
     await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })) })
-    const box = document.querySelector<HTMLInputElement>('input[aria-label="Search library"]')!
-    expect(document.activeElement).toBe(box)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'zzqx')
-      box.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    expect(searchBox()).not.toBeNull()
+    expect(document.activeElement).toBe(searchBox())
+    await type('zzqx')
     expect(document.body.textContent).toContain('No files match')
     expect(document.body.textContent).toContain('Nothing here matches “zzqx”.')
     await click(button('Clear'))

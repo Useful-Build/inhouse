@@ -156,13 +156,16 @@ export function Library() {
       if (e.key === '/' && !phone && tools && !inControl && !e.altKey && !e.metaKey && !e.ctrlKey && !document.querySelector('[role="dialog"], [role="menu"]')) {
         e.preventDefault()
         setSearching(true)
+        // Already open, but the focus is elsewhere.
+        filesArea.current?.querySelector<HTMLElement>('input[type="search"]')?.focus()
         return
       }
       if (e.key !== 'Escape') return
       // The delete question listens for its own Escape (Confirm), and so does the filter sheet.
       if (confirm || filters) return
       if (openId) closeFile()
-      else if (selecting) { setSelecting(false); setPicked({}) }
+      // An Escape in an open menu only closes the menu.
+      else if (selecting && !(e.target instanceof Element && e.target.closest('[role="menu"]'))) { setSelecting(false); setPicked({}) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -172,7 +175,8 @@ export function Library() {
   // A pick only makes sense for what is on screen, so changing the tab, place or search clears it.
   const pickTab = (k: Tab) => { setTab(k); setPicked({}) }
   const pickPlace = (id: string) => { setPlace(id); setPicked({}); if (id === DELETED) readDeleted() }
-  const search = (v: string) => { setQ(v); setPicked({}) }
+  // A phone's box is always there, so what's typed in it decides whether the computer's shows open: a search never filters unseen.
+  const search = (v: string) => { setQ(v); setPicked({}); if (v || phone) setSearching(v !== '') }
   // Clear leaves Recently deleted as it is: what matched nothing there is a search or a type.
   const clearFilters = () => { search(''); setSearching(false); pickTab('all'); if (!inDeleted) pickPlace('all') }
   const click = (f: LibraryFile) => {
@@ -183,12 +187,14 @@ export function Library() {
   const onClickOf = (f: LibraryFile) => (inDeleted && !selecting ? undefined : () => click(f))
   // Each file from its own download URL (an attachment, so the page stays); the demo has none. The client is asked first,
   // so an ended sign-in says so instead of its page being saved as the file.
-  const download = async (wanted: LibraryFile[]) => {
+  // Resolves false when it was refused, so a selection can be tried again.
+  const download = async (wanted: LibraryFile[]): Promise<boolean> => {
     const urls = wanted.map(f => agent.fileDownloadUrl(f.id))
-    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info' }); return }
+    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info' }); return true }
     const refusal = await downloadRefusal(wanted, agent.checkLibraryFile)
     if (refusal === null) downloadAll(urls as string[])
     else if (refusal.words !== null) showToast(refusal.words, { icon: 'error' })
+    return refusal === null
   }
   // OC 5: the team's way into "Uploaded by the team". The demo keeps nothing, so it shows no Upload button.
   const uploadInput = useRef<HTMLInputElement>(null)
@@ -226,7 +232,7 @@ export function Library() {
   }
 
   const restorePicked = () => { void restore(pickedFiles).then(ok => { if (ok) endSelect() }) }
-  const downloadPicked = () => { void download(pickedFiles); endSelect() }
+  const downloadPicked = () => { void download(pickedFiles).then(ok => { if (ok) endSelect() }) }
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
   // search box or its icon (the list is gone when the last file or search match was deleted), else the page.
