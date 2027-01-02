@@ -8,6 +8,7 @@ import type { ChatStatus, InternalSubmit, Refusal, TurnEndPayload } from '../do/
 import { submitPayloadHash } from '../do/brand-agent/run-start.ts'
 import type { DueTask, Scheduler } from '../do/brand-agent/scheduler.ts'
 import { routineEnd } from './end.ts'
+import type { EndContext } from './end.ts'
 import type { RoutineRow, SlotRow } from './rows.ts'
 import { routineTick, TICK_ID, TICK_KIND } from './tick.ts'
 import type { TickContext } from './tick.ts'
@@ -148,10 +149,12 @@ export interface Harness {
   runs: FakeRuns
   scheduler: FakeScheduler
   status: Map<string, ChatStatus>
-  ctx(now: number, d1?: D1Database): TickContext
+  ctx(now: number, d1?: D1Database): TickContext & EndContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
   /** The ids of the tasks still to run, as `ctx.tasks.due` answers. */
   due: Set<string>
+  /** Whether the ended turn's messages reach D1, as `flushTurn` answers. */
+  flush: { ok: boolean }
   /** The live notices the ticks and ends sent, one list of names per notice. */
   changed: string[][]
   /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
@@ -174,15 +177,16 @@ export function harness(): Harness {
   const status = new Map<string, ChatStatus>()
   const changed: string[][] = []
   const due = new Set<string>()
-  const ctx = (now: number, d1: D1Database = db): TickContext => ({
-    nowMs: now, env: { DB: d1, ...NO_STORE } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
+  const flush = { ok: true }
+  const ctx = (now: number, d1: D1Database = db): TickContext & EndContext => ({
+    nowMs: now, env: { DB: d1, FILES: env.FILES, ...NO_STORE } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
-    agent: { changed: lists => { changed.push([...lists]) } },
+    agent: { changed: lists => { changed.push([...lists]) }, flushTurn: async () => flush.ok },
     tasks: { due: id => due.has(id) },
   })
   const task = (id: string, kind: string, now: number, payload: unknown = null): DueTask => ({ id, kind, gen: 1, dueAtMs: now, payload, attempts: 0 })
   return {
-    runs, scheduler, status, due, ctx, changed,
+    runs, scheduler, status, due, flush, ctx, changed,
     async tick(now, id = TICK_ID, d1) {
       await routineTick(task(id, TICK_KIND, now), ctx(now, d1))
     },

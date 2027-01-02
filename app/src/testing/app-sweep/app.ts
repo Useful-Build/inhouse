@@ -29,6 +29,8 @@ export type Fate = 'answered' | 'held' | 'failed'
 
 /** The writes a page may make with nobody pressing anything: opening a task marks it read. */
 const SENT_BY_ITSELF = /^POST \/api\/chats\/[^/]+\/opened$/
+/** The file reads a page may make the same way: a chart is drawn from its file's own text. No other file is read unasked. */
+const chartReads = (server: Server) => server('/api/library?limit=100', 'libraryPage').items.filter(f => f.chart).map(f => `GET /api/library/${encodeURIComponent(f.id)}/download`)
 /** More requests than any page makes to open. */
 const MOST_ASKED = 80
 /** The page's time in one turn of `still`. */
@@ -97,7 +99,7 @@ export async function openApp(hash: string, server: Server, fate: (r: Read) => F
     const schema = schemas.get(path)
     const method = init?.method ?? 'GET'
     if (method !== 'GET' || schema === undefined) {
-      if (!SENT_BY_ITSELF.test(`${method} ${path}`)) problems.push(`the page sent ${method} ${path} by itself`)
+      if (!SENT_BY_ITSELF.test(`${method} ${path}`) && !chartReads(server).includes(`${method} ${path}`)) problems.push(`the page sent ${method} ${path} by itself`)
       return Promise.resolve(new Response('', { status: 404 }))
     }
     const read = { path, schema }

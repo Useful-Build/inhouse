@@ -21,24 +21,26 @@ export interface RunFacts {
   unfinished: number
   /** Questions it asked (`question_ask`). */
   questions: number
-  /** Files it saved for people (its turns' saved outputs, one per path however often it rewrote one), less an answer's drafts. */
+  /** Files it saved for people (its turns' saved outputs, one per path however often it rewrote one), less an answer's drafts and the charts kept from its report. */
   files: number
 }
 
 /**
  * The run's facts, in two reads: `runIds` are the run the slot started and the one it ended on, `askedActions` the actions
  * its turns were answered with (`TurnEndPayload`): the same change asked for again is the earlier run's card, in that run's chat.
+ * `chartIds` are the files its report's charts are kept as: the server's copies, never something the run did.
  */
-export async function runFacts(db: D1Database, chatId: string, runIds: readonly string[], askedActions: readonly string[], nowMs: number): Promise<RunFacts> {
+export async function runFacts(db: D1Database, chatId: string, runIds: readonly string[], askedActions: readonly string[], chartIds: readonly string[], nowMs: number): Promise<RunFacts> {
   const [row, actions] = await Promise.all([db.prepare(
     `SELECT
         (SELECT COUNT(DISTINCT n.turn_id || '|' || n.notice_sha256) FROM notify_sends n
           WHERE n.source = 'agent' AND n.outcome = 'posted' AND n.run_id IN (SELECT value FROM json_each(?))) AS notices,
         (SELECT COUNT(*) FROM questions WHERE chat_id = ?) AS questions,
-        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL AND ${IS_RESULT}) AS files,
+        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL AND ${IS_RESULT}
+          AND id NOT IN (SELECT value FROM json_each(?))) AS files,
         (SELECT COUNT(*) FROM outbox_actions WHERE id IN (SELECT value FROM json_each(?)) AND chat_id <> ? AND origin = 'routine'
           AND state = 'waiting' AND expires_at_ms > ?) AS waiting`,
-  ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(askedActions), chatId, nowMs)
+  ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(chartIds), JSON.stringify(askedActions), chatId, nowMs)
     .first<Pick<RunFacts, 'notices' | 'questions' | 'files' | 'waiting'>>(),
   db.prepare("SELECT verdict, state, approved_by, operation, lapsed_reason, result_json FROM outbox_actions WHERE chat_id = ? AND origin = 'routine'").bind(chatId)
     .all<Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by' | 'operation' | 'lapsed_reason' | 'result_json'>>()])

@@ -1,7 +1,8 @@
 // A routine run's end: the `routine-end` due task the BrandAgent schedules when the slot's turn is final (across a
-// question, once, at the true end). The whole end is one D1 batch and every
+// question, once, at the true end). It is one D1 batch and every
 // delivery runs all of it; each statement is idempotent, so a retry or a revive (route 51) re-runs it safely and
-// nothing doubles. A throw before the batch commits leaves nothing written. Never `poke` an end id: `poke` schedules with
+// nothing doubles. A throw before the batch commits leaves nothing written. The report's charts are kept as files
+// after it, and change nothing it says. Never `poke` an end id: `poke` schedules with
 // no payload, and the outcome lives only in it.
 import { addNotice } from '../notices/store.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -10,8 +11,9 @@ import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { OWN_LIMITS } from '../../shared/protocol/index.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { readCustomerDetails } from '../db/customer-reads.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { hashId, slotKeyOfEndTask } from './keys.ts'
+import { chartFileIds, hashId, slotKeyOfEndTask } from './keys.ts'
 import { toolsOffOf } from './tools-off.ts'
 import { rulesOf } from '../today/rules.ts'
 import { RESULT_HANDLERS } from './results.ts'
@@ -21,10 +23,14 @@ import { alertRoutineFailed } from '../notify-slack/alerts-notices.ts'
 import { FIGURES_TASK } from '../today/figures-task.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
 import { SUMMARY_TASK, summaryTaskId } from '../today/summary.ts'
+import { fileStore } from '../files-io/store.ts'
+import { safeError } from '../safe-error.ts'
 import { runBellLink } from '../../shared/notify/links.ts'
+import { chartsOfRun, keepCharts } from './report-charts.ts'
+import { CREATOR_PERSONAL } from './run-access.ts'
 import { COULD_NOT_READ, isQuiet, runFacts, summaryOf } from './summary.ts'
 
-export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'> & { agent: Pick<TaskContext['agent'], 'changed'> }
+export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'> & { agent: Pick<TaskContext['agent'], 'changed' | 'flushTurn'> }
 
 const OUTCOMES = new Set(['done', 'failed', 'stopped', 'interrupted', 'cancelled'])
 /** A failure code as Activity and the bell store it: a fixed code (fields.ts), else `unknown`. */
@@ -44,6 +50,25 @@ function parsePayload(p: unknown): TurnEndPayload {
   return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }), ...(v.failedReads === undefined ? {} : { failedReads: v.failedReads }), ...(v.askedActions === undefined ? {} : { askedActions: v.askedActions }) }
 }
 
+/**
+ * Keeps the charts of the run's report as files; whether the Library may have a new one. None of a run that read a customer's
+ * details: what it makes is kept apart, so nobody could open one. The turn's words reach D1 beside this task, so they are
+ * written first. A failure is logged, not tried again: the run has ended, and its report draws its charts from its own words.
+ */
+async function keepReportCharts(ctx: EndContext, slotKey: string, chatId: string, turnId: string): Promise<boolean> {
+  let some = false
+  try {
+    if (await readCustomerDetails(ctx.env.DB, chatId)) return false
+    if (!await ctx.agent.flushTurn(turnId)) throw new Error("the turn's words aren't in yet")
+    const charts = await chartsOfRun(ctx.env.DB, chatId)
+    some = charts.length > 0
+    await keepCharts(fileStore({ db: ctx.env.DB, bucket: ctx.env.FILES }), { slotKey, chatId }, charts, ctx.nowMs)
+  } catch (err) {
+    console.error({ event: 'report_charts_not_kept', slotKey, error: safeError(err) })
+  }
+  return some
+}
+
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {
   const slotKey = slotKeyOfEndTask(task.id)
   if (slotKey === null) throw new Error('routine-end: not an end task id')
@@ -52,9 +77,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   const now = ctx.nowMs
   const slot = await db.prepare(
     `SELECT s.slot_key, s.routine_id, s.run_id, s.chat_id, s.kind, s.local_date, s.local_time, s.claimed_at_ms, s.state, s.creator_id, s.requested_by,
-        s.submit_json, r.kind AS routine_kind
+        s.submit_json, r.kind AS routine_kind, ${CREATOR_PERSONAL} AS creator_personal
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.slot_key = ?`,
-  ).bind(slotKey).first<EndSlot & { run_id: string | null; chat_id: string; routine_kind: string; submit_json: string }>()
+  ).bind(slotKey).first<EndSlot & { run_id: string | null; chat_id: string; routine_kind: string; submit_json: string; creator_personal: 0 | 1 }>()
   if (!slot) {
     // Gone to retention, or never made: nothing to land on. Logged loud; the task ends.
     console.error({ event: 'routine_end_no_slot' })
@@ -76,7 +101,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // A team routine's run that finished: what it did, in fixed words (summary.ts), and whether it did nothing at all. The
   // words go to `summary_text`, never to `result_text`, so only a viewer who may read the run's chat is ever shown them.
   const teamDone = slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID && failure === null && end.outcome === 'done'
-  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId], end.askedActions ?? [], now) : null
+  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId], end.askedActions ?? [], await chartFileIds(slotKey), now) : null
   // It did nothing, and a tool it called couldn't be read: that is no all-clear, so it is never quiet and never "ready".
   const couldNotRead = facts !== null && isQuiet(facts) && (end.failedReads ?? 0) > 0
   const quiet = facts !== null && isQuiet(facts) && !couldNotRead
@@ -131,8 +156,10 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     }))
   }
   await db.batch(statements)
+  // Never of a run only its maker may read (run-access.ts): the Library is the whole team's.
+  const charts = teamDone && slot.creator_personal === 0 && await keepReportCharts(ctx, slotKey, slot.chat_id, end.turnId)
   // The routine's last run, its Activity line, a failure's bell and a check's Today cards, for every open page.
-  ctx.agent.changed(['routines', 'activity', 'notifications', 'problems'], null)
+  ctx.agent.changed(['routines', 'activity', 'notifications', 'problems', ...(charts ? ['library' as const] : [])], null)
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (alerts) await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })

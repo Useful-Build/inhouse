@@ -60,7 +60,7 @@ function Slice({ datum, index, r, focused, stop, still, label, onShow, onHide, o
   )
 }
 
-export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
+export function Pie({ model, shown, hidden, onToggle, width, height, still, bare }: {
   model: ChartModel
   shown: ChartSeries[]
   hidden: ReadonlySet<string>
@@ -68,6 +68,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
   width: number
   height: number
   still: boolean
+  bare: boolean
 }) {
   const tipId = useId()
   const [active, setActive] = useState<string | null>(null)
@@ -95,7 +96,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
   })() : null
 
   return (
-    <div className="flex h-full items-center gap-6">
+    <div className={cn('flex h-full items-center gap-6', bare && 'justify-center')}>
       <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${noValues ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined} onKeyDown={e => setSaid(moveFocus(e) ?? said)} onBlur={() => setSaid('')}>
         <g transform={`translate(${c},${c})`}>
           {arcs.map((a, i) => (
@@ -117,30 +118,32 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
           <text y={18} textAnchor="middle" className="fill-foreground-3 text-xs">Total</text>
         </g>
       </svg>
-      <ul className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm" data-chart-legend>
-        {model.series.map(s => {
-          const off = hidden.has(s.name)
-          const last = !off && shownCount === 1
-          return (
-            <li key={s.name}>
-              <button
-                type="button"
-                aria-pressed={!off}
-                aria-disabled={last || undefined}
-                onClick={() => { if (!last) onToggle(s.name) }}
-                className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', last && 'cursor-default hover:bg-transparent')}
-              >
-                <Swatch color={s.color} off={off} />
-                <span className={cn('min-w-0 flex-1 truncate', off ? 'text-faint' : 'text-foreground-2')}>{s.name}</span>
-                <span className={cn('font-semibold tabular-nums', off ? 'text-faint' : 'text-foreground')}>{valueText(s)}</span>
-                <span className="w-10 text-right text-xs tabular-nums text-foreground-3">{off ? '' : share(s)}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      {!bare && (
+        <ul className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm" data-chart-legend>
+          {model.series.map(s => {
+            const off = hidden.has(s.name)
+            const last = !off && shownCount === 1
+            return (
+              <li key={s.name}>
+                <button
+                  type="button"
+                  aria-pressed={!off}
+                  aria-disabled={last || undefined}
+                  onClick={() => { if (!last) onToggle(s.name) }}
+                  className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', last && 'cursor-default hover:bg-transparent')}
+                >
+                  <Swatch color={s.color} off={off} />
+                  <span className={cn('min-w-0 flex-1 truncate', off ? 'text-faint' : 'text-foreground-2')}>{s.name}</span>
+                  <span className={cn('font-semibold tabular-nums', off ? 'text-faint' : 'text-foreground')}>{valueText(s)}</span>
+                  <span className="w-10 text-right text-xs tabular-nums text-foreground-3">{off ? '' : share(s)}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <ChartTooltip tip={tip} width={width} id={tipId} />
-      <Said text={said} />
+      {!bare && <Said text={said} />}
     </div>
   )
 }

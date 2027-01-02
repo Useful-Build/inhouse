@@ -66,7 +66,7 @@ const scheduler = new FakeScheduler()
 const end = (s: { key: string; turnId: string; runId: string; chatId: string }, e: Partial<TurnEndPayload>) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: s.chatId, outcome: 'done', failure: null, structuredOutput: null, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: NOW, payload, attempts: 0 }
-  return routineEnd(task, { nowMs: NOW, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: CONNECTIONS } as unknown as Env, scheduler, agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs: NOW, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: CONNECTIONS } as unknown as Env, scheduler, agent: { changed: () => {}, flushTurn: async () => true } })
 }
 
 const item = (key: string, area: string, title: string, sub: string, next: string) => ({
