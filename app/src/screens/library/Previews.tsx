@@ -106,7 +106,8 @@ export function PageFrame({ src, title, phone, fill, fileId, sandbox = PAGE_SAND
     fetch(src, { credentials: 'same-origin', signal: ctl.signal }).then(
       res => {
         void res.body?.cancel()
-        setAnswer(res.ok ? 'ok' : 'failed')
+        // A frame that failed before this answer came stays failed.
+        setAnswer(was => (was !== 'failed' && res.ok ? 'ok' : 'failed'))
       },
       // Unreachable (offline, or a sign-in that redirects away): the person is told below. A fetch cut short because the
       // viewer moved on has no one left to tell.

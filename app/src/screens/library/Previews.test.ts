@@ -66,6 +66,16 @@ describe('an HTML preview', () => {
     expect(check.mock.calls).toEqual([['f1']])
   })
 
+  test('whose frame fails before its address answers stays failed when the good answer comes', async () => {
+    vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(r => { answer = r })))
+    act(() => root.render(createElement(PageFrame, { src: '/api/library/f1/preview', title: 'Preview of page.html', phone: false, fill: 'framed', fileId: 'f1' })))
+    act(() => { host.querySelector('iframe')!.dispatchEvent(new Event('error')) })
+    await act(async () => { answer(new Response('', { status: 200 })) })
+    expect(host.textContent).toBe(REFUSED)
+  })
+
   test('that never loads after a good answer says so at the deadline, and one that loaded stays', async () => {
     vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()
     vi.useFakeTimers()
