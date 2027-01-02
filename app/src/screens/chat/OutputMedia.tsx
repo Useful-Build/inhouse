@@ -118,7 +118,10 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
       if (all && came) setDraftsOpen(true)
     })
   const videos = draftsOnly ? [] : files.filter(f => !f.deleted).flatMap(inline).filter(m => m.kind === 'video')
-  const grid = results.some(p => p.shown.state !== 'saved') || results.length > (downloads ? 0 : 1)
+  // With no draft that can be shown there is no row to count: the places that failed stay after the results.
+  const shelf = drafts.some(d => d.src !== undefined)
+  const shown = shelf ? results : [...results, ...drafts]
+  const grid = shown.some(p => p.shown.state !== 'saved') || shown.length > (downloads ? 0 : 1)
 
   const largeOf = ({ shown }: Picture): Large[] => ('file' in shown ? inline(shown.file).map(m => ({
     ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const,
@@ -135,10 +138,10 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
   return (
     <>
       {grid
-        ? <PictureGrid pictures={results} moved={moved} all={all} onAll={setAll} {...on} />
-        : results.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
+        ? <PictureGrid pictures={shown} moved={moved} all={all} onAll={setAll} {...on} />
+        : shown.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
       {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => enlarge(m.fileId, from)} onFail={() => fail(m.fileId)} />)}
-      {drafts.length > 0 && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={rowCame} {...on} />}
+      {shelf && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={rowCame} {...on} />}
       {items !== undefined && (
         <Suspense fallback={null}>
           <ImageWindow items={items} index={items.findIndex(m => m.fileId === onScreen.current)} onShown={i => { onScreen.current = items[i]!.fileId }} onClose={() => setLarge(null)} />

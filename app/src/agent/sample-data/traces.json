@@ -53,7 +53,7 @@
           "startSeconds": 0,
           "endSeconds": 1.8,
           "depth": 1,
-          "detail": "Haiku 5.5 · planned 3 tool calls"
+          "detail": "Sonnet 5.6 · planned 3 tool calls"
         },
         {
           "label": "Shopify · paid orders not shipped after 3 days",
@@ -120,7 +120,7 @@
           "startSeconds": 0,
           "endSeconds": 2.1,
           "depth": 1,
-          "detail": "Haiku 5.5 · two jobs: a message and a routine"
+          "detail": "Sonnet 5.6 · two jobs: a message and a routine"
         },
         {
           "label": "ShipBob · status of #4821",
@@ -243,7 +243,7 @@
           "startSeconds": 62,
           "endSeconds": 104,
           "depth": 1,
-          "detail": "Haiku 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Updated Today",
@@ -388,7 +388,7 @@
           "startSeconds": 0,
           "endSeconds": 1.5,
           "depth": 1,
-          "detail": "Haiku 5.5 · planned 3 tool calls"
+          "detail": "Sonnet 5.6 · planned 3 tool calls"
         },
         {
           "label": "Gorgias · refund requests, last 14 days",
@@ -793,7 +793,7 @@
           "startSeconds": 0.6,
           "endSeconds": 4.6,
           "depth": 1,
-          "detail": "Haiku 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1233,7 +1233,7 @@
           "startSeconds": 0,
           "endSeconds": 1.7,
           "depth": 1,
-          "detail": "Haiku 5.5 · a schedule, a time and a job"
+          "detail": "Sonnet 5.6 · a schedule, a time and a job"
         },
         {
           "label": "Hand off to the routine builder",
@@ -1284,7 +1284,7 @@
           "startSeconds": 0,
           "endSeconds": 1.4,
           "depth": 1,
-          "detail": "Haiku 5.5 · what the skill does and which tools it needs"
+          "detail": "Sonnet 5.6 · what the skill does and which tools it needs"
         },
         {
           "label": "Wrote the skill",

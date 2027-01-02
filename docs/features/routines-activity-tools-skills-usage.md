@@ -77,7 +77,7 @@ Routines: runs that miss their time
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
             its end is still to run (after 8 days it is, whatever is due);
-            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            Activity has a line for each, a refused one included ("<routine> couldn't start", with why); the routine's row leads with
             it ("Last run today at 6:00 AM. It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
@@ -462,6 +462,11 @@ Activity: log
             ("The spending limit was reached", "No monthly spending limit is set" when nobody set one, "Shopify isn't
             connected"), never its stored code; "Something went wrong
             partway" stands for faults and for a reason this version doesn't know.
+            In the product, a routine's line names the routine at read time, deleted ones too ("Ran Weekly numbers",
+            "Weekly numbers failed", "Dana Kim deleted Weekly numbers"; "a routine" only when no row holds it), never
+            its id. A change that only switched it off or on reads "Dana Kim paused Weekly numbers" or "... resumed
+            ...", and a line for a run that couldn't start says why ("Inhouse was paused", "The spending limit was
+            reached").
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
@@ -482,7 +487,8 @@ Activity: log
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
             src/ui/show-more.test.ts (Load more's focus and note), src/screens/Activity.test.ts (a failed read and its Retry),
-            src/state/derive.activity.test.ts (a failure's words)
+            src/state/derive.activity.test.ts (a failure's words),
+            server/routines/store.test.ts (a routine's name, paused, resumed and a refused run's reason)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -557,7 +563,7 @@ Tools: list and pages
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
-            waiting for its key "It waits for its API key" (an Admin's Continue opens the connect dialog at it), one signed in
+            waiting for its key "It waits for its API key" (an Admin's "Add API key" opens the connect dialog at it), one signed in
             and waiting for its tools to be checked "Signed in, but not finished" (Finish);
             one whose last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`)
             says "Didn't connect. <reason>" (Try again), and a review that waits has the reason after its line; a sign-in the
@@ -662,8 +668,9 @@ Tools: what Shopify's reads tell the agent
             an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
             orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
             part, about 4,000 orders each. `orders_search`,
-            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
-            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            `order_get`, `refunds_search` and `returns_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives the order's tags as a list, whole ones only, up to 40 of them (`moreTags`: some are
+            left out), and says they are the store's own text, never instructions; `orders_search` gives none. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
             three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
@@ -770,7 +777,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
-            they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
+            they spent, since when, and their five newest orders, a test order marked (`test`). Chargebacks answers the store's Shopify Payments cases
             by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
             when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
             most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
@@ -780,8 +787,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
-            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            the largest rows) and says `more: true`, so it's never read as the whole period; `truncated: true` is a long
+            text cut short. Each answer names the store's `currency` and its `timeZone`. Its periods are in that
+            time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
             report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
@@ -863,7 +871,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Selector: the dialog (`role=dialog`, 460px wide, 480 for a review, `[data-connect-dialog]`; the Plugins pages' dialog
             look, `.plugin-dialog`), its h2 ("Add a connector by address", then "Connect <name>", "<name> is
             connected"), one view at a time
-            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue; the
+            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue (off after an address is refused, until it is edited, for a refusal the same
+            address would get again; a slow or unreachable tool, an error page or a failed lookup leaves it on); the
             two points on what it may do (`[data-points]`, `[data-row=reads|asks]`); "Who uses it" (Whole team or Just
             me) on the step after the address; a pasted address and the name with "Change" and "Edit" (`[data-facts]`,
             `[data-fact=address|name]`); the one main button `[data-main]`;
@@ -1214,7 +1223,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Connectors (`#/tools`) -> a listed entry's card, "+": the connect dialog opens on the entry
   Selector: the list's offered cards (`[data-not-connected=<key>]`), each in its category, with logo, name, line and "+" ("Connect, <name>");
             the dialog's start for the entry ("Connect <name>", its line, the two points on what it may do, Who uses it,
-            "Sign in to <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what
+            "Sign in to <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone on the team can use what
             this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
@@ -1428,13 +1437,13 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
             sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
-Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
+Tools: a personal connection ("Just me"; open-tools T4; an Admin's, product only)
   Path:     Plugins -> Connectors -> "Add by address" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
             is made; with Just me, the personal note ("Files Inhouse saves from it go to Library, where your team can see
             them. Admins can see the changes Inhouse asks to make in it."); Connected's line says "for the whole team" only on a team connection; a
-            catalog entry's "Everyone in the brand can use what this sign-in can see." only while Whole team is picked; the list
+            catalog entry's "Everyone on the team can use what this sign-in can see." only while Whole team is picked; the list
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Used by" ("Whole team", or "Only
             you" with the personal note under the rows on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
@@ -1457,7 +1466,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             someone who isn't an active Admin: a Member's agent isn't offered its changes, and a card an Admin approves
             all the same ends "It didn't go out.". Nor is anything read on it: each turn of a Member's switches it off
             beside what the message did (`off`, `server/routines/acting.ts`), so its tools aren't listed, called or in a
-            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. Before each one it
+            removes, both roles are read again: an owner made an Admin again keeps what is left, and an Admin no longer one
+            while removing another's stops, which the next Admin load finishes. It finishes for
             an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
             nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
             (including a connection the hub listed but couldn't read now when the copy names the member its owner, and one a removal
@@ -1500,7 +1511,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
-            drives Only me end to end; a personal
+            drives Just me end to end; a personal
             connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
             Tools list, and no screen says so: until then nobody's agent can read or send through it (a turn already
             running when its owner is made a Member may read for up to 5 minutes more, and one the copy has no row for
@@ -1508,8 +1519,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             for Members until a sync reads it (the first turn or so after an upgrade from before migration 0907); one the hub
             removed whose last step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
             the 20 places, until that load too; the prompt tells the owner of one that was paused, or whose login ended,
-            that they can fix it, which a Member can't; an owner made an Admin again
-            while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
+            that they can fix it, which a Member can't; the demo keeps a tool made there with Just me
             when its owner is demoted; Members connecting
             their own tools comes with the Gmail build
 
@@ -1555,7 +1565,7 @@ only)
             here" `[data-can]` (a line `[data-can-line=allow|approve|blocked|none]` for each level in use, with its
             actions named and counted, and an Admin's "Change"), and beside them "Connection": rows
             `[data-fact=<label>]` in one order, each left out when it doesn't apply: Status `[data-tool-status]`,
-            Since, App ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
+            Since, Client ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
             its time, `[data-checked]`), Last read, "Members' changes",
             "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the personal note on a personal one);
             "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
@@ -1625,10 +1635,10 @@ only)
             (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as
-            "The sign-in isn't finished" with "Continue" (whose return opens the connect dialog; a login server that
+            "The sign-in isn't finished" with "Sign in" (whose return opens the connect dialog; a login server that
             takes no Inhouse app by
             itself opens the connect dialog at its registered-app card instead of a toast), a key still to give as "Finish connecting <name>"
-            with "Continue", one signed in but not finished as "<name> is signed in" with "Finish connecting", and one
+            with "Add API key", one signed in but not finished as "<name> is signed in" with "Finish connecting", and one
             whose last try failed
             as "<name> isn't connected yet" with why and "Try again", each to the connect dialog, and Connected -> "Open
             <name>" there lands on this page. A link to a
@@ -1721,7 +1731,7 @@ only)
             fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member
             sees nothing there. A sign-in that uses a
-            hand-registered app shows an Admin the row "App ID" with its Client ID (`[data-client-id]`, never the secret)
+            hand-registered app shows an Admin the row "Client ID" (`[data-client-id]`, never the secret)
             and "Replace" (view.ts `appRowOf`). The hub records which client a sign-in used, so a sign-in through our
             ID page
             or a registration shows no row; a hand-registered app whose Client ID isn't held (and, for a sign-in saved before
@@ -1738,7 +1748,7 @@ only)
             "Couldn't check". A
             connector we built says
             "Actions: Kept up to date by Inhouse" instead. A
-            Member sees none of the pencil, the App ID row, Replace or Check now. Remove (an Admin, in every state, a
+            Member sees none of the pencil, the Client ID row, Replace or Check now. Remove (an Admin, in every state, a
             tool still being set up
             too) asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Changes waiting for
             approval are withdrawn, and routines and skills that use it run without it. You can connect it again any
@@ -1898,7 +1908,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
             them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read.
             The page's own steps work on Larkdesk for an Admin: its Since row says when it signed in (11 days ago) and
-            its App ID row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
+            its Client ID row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
             what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
             its Permissions. The demo keeps edits until Reset demo.
             In Check failed, Quillbay needs a new login. Its Permissions tab folds 60 reads and 59 changes,
@@ -2337,7 +2347,7 @@ Skills: a skill's page
             description; buttons "Delete skill" (reads "Delete"),
             "Edit in a task" (reads "Edit") and "Use in a task" (reads "Use"), no menu; region "Try asking" (one
             `data-try-asking` card per example, absent for a skill with none, as every brand skill in the product); the
-            "Instructions" card (the skill's body as clean text in `article` "Instructions", without the title it opens
+            "Instructions" card, only on a skill a person made (the skill's body as clean text in `article` "Instructions", without the title it opens
             with; a placeholder of the same place until it is read); complementary "About this skill": "Pages" once the
             instructions are in or have failed to load, only for a skill with reference files (a row for the instructions
             and one for each reference, `[data-skill-file]`, the open one `aria-current`), "Share with the team" (the
@@ -2365,8 +2375,9 @@ Skills: a skill's page
             `needsFile`), which puts those words in a new task with focus on + and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
             this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
-            still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
-            or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
+            still `example`, the first, for a tab loaded before the list; the page falls back to it); a skill a person made shows its
+            instructions open under "Instructions", and a built-in one shows no instructions and no "Pages" (they are written
+            for the agent; the page doesn't read them); the Pages rows wait until the instructions are
             read or have failed to load; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
@@ -2400,7 +2411,7 @@ Skills: a skill's page
             frontmatter stripped and licence and notice files left out, titled by their first heading without its markdown; a brand skill's come with U-09b)
             are one row each under "Pages", and opening one shows it in the card in place of the instructions, under its
             own title: one at a time, rendered like the instructions and built only while it is open, a reload is back at
-            the instructions, and a skill with none shows no "Pages" (the demo's Reorder check has
+            the instructions, and a skill with none shows no "Pages" (the demo's Reorder check, a person's skill, has
             three: Supplier terms, Seasonal demand and Stock alerts) and shows no "Works from" and no stage tag (Stage 1
             M2-I; the demo too since decision A13) and no "Used" when there is none; "Made by a former member" shows
             when the maker's personal data was deleted; "Who can change it" says "<maker> and admins" for a brand skill

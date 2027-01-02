@@ -83,8 +83,8 @@ const GATE_AT_EPOCH = `EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND 
 /**
  * The units and records the guard sees for a batch, over the items its approval covers (sql.ts `largestCall`), and the rows
  * they are read from: its largest call's at the batch's claim, and at an item's (`i`) those of the call it is of. So one
- * large call that joined a card never stops the small ones beside it, and the rest of a call split into items still counts
- * as the whole of it.
+ * call over the limit stops the whole card at its claim, before any of it goes out; once it's on its way each call is read
+ * by its own total, and the rest of a call split into items still counts as the whole of it.
  */
 const countsOf = (items = '') => (['units', 'records'] as const).map(c => `${largestCall(c, 'b.id', `ci.n <= b.approved_upto${items}`)} AS ${c}`).join(', ')
 const CALLED = {

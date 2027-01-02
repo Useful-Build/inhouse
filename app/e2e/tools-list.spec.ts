@@ -162,7 +162,7 @@ test('a Member reads where each tool stands, with nothing to press', async ({ pa
   await asMember(page)
   // A Member reads the same status and reason, with no Try again.
   await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect. The sign-in was refused.")
-  await expect(page.locator('[data-not-connected] button').filter({ hasText: /Continue|Finish|Review|Try again/ })).toHaveCount(0)
+  await expect(page.locator('[data-not-connected] button').filter({ hasText: /Sign in|Add API key|Finish|Review|Try again/ })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^(Connect|Remove|Try again|Review|Choose), |^More for / })).toHaveCount(0)
   await expect(headings(page).first()).toHaveText('Need an admin 3')
   await row(page, 'mcp:ledgerline').locator('[data-row-main]').click()

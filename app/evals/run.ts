@@ -1,11 +1,12 @@
 // Eval CLI. Usage (from app/):
 //   node evals/run.ts --target fake|fixture|product --out <dir> [--cases R01,T02|all] [--reps 3] [--concurrency 4]
-//     [--model claude-sonnet-5-6] [--effort medium] [--budget <usd>] [--paid] [--topic <title>] [--set main|memory|how-do-i|skill-scanner|skill-triggers|images] [--script pass|fail]
+//     [--model claude-opus-5-6] [--effort medium] [--budget <usd>] [--paid] [--topic <title>] [--set main|memory|how-do-i|skill-scanner|skill-triggers|images] [--script pass|fail]
 // `--cases all` is the whole of --set (main by default). Named cases are found in any set, so a list can mix them.
 // `--script fail` (the fake target only): the memory cases' failing scripts, which must all fail.
 // The product target refuses without --paid and --budget. A failed chat is recorded as runOk: false, never retried; a case-repeat the runner pool had no container for (pool_full) runs once more, then counts as not run.
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { EVAL_EFFORT, EVAL_MODEL } from './model.ts'
 import { ALL_CASES, SETS } from './sets.ts'
 import { giveBackOnSignals } from './run-cancel.ts'
 import { buildReport } from './report.ts'
@@ -19,7 +20,7 @@ import type { Target } from './types.ts'
 const { values: v } = parseArgs({
   options: {
     target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-    concurrency: { type: 'string', default: '4' }, model: { type: 'string', default: 'claude-sonnet-5-6' }, effort: { type: 'string', default: 'medium' },
+    concurrency: { type: 'string', default: '4' }, model: { type: 'string', default: EVAL_MODEL }, effort: { type: 'string', default: EVAL_EFFORT },
     budget: { type: 'string' }, paid: { type: 'boolean', default: false }, topic: { type: 'string' }, set: { type: 'string', default: 'main' }, script: { type: 'string' },
   },
 })

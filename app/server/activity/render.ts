@@ -6,10 +6,16 @@ import type { ActivityLine } from '../../shared/contract/activity.ts'
 import type { Instant } from '../../shared/contract/common.ts'
 import { KIND_REASONS } from '../../shared/contract/today-reasons.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
-import { ACTIVITY_TEMPLATES, isActivityTemplate } from './templates.ts'
+import { ACTIVITY_TEMPLATES, isActivityTemplate, ROUTINE_SWITCHED } from './templates.ts'
 import type { ActivityTemplate } from './templates.ts'
 
 export const FORMER = 'A former member'
+
+/**
+ * Refusals the client has no words for (the submit failed, or answered with a bare code). Its fallback says the run went
+ * wrong partway, and one refused never started, so these keep the template's own `why`.
+ */
+const UNWORDED_REFUSALS: ReadonlySet<string> = new Set(['internal', 'forbidden', 'invalid', 'conflict'])
 
 /** One `activity_lines` row. */
 export interface LineRow {
@@ -22,6 +28,11 @@ export interface LineRow {
   actor_id: string | null
   subject_id: string | null
   trace: string | null
+  source_key?: string
+  /** The current name of the routine the line's key names; null or absent when the key names none. */
+  routine_name?: string | null
+  /** Why a `routine_refused` line's run couldn't start, as its slot stored it. */
+  refused_reason?: string | null
 }
 
 export const instantOf = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
@@ -63,12 +74,18 @@ export function renderLine(row: LineRow, names: ReadonlyMap<string, string>, ite
     else slots[k] = String(v)
   }
   const at = instantOf(row.at_ms)
+  const switched = row.template === 'routine_changed' ? /\|(paused|resumed)$/.exec(row.source_key ?? '')?.[1] as keyof typeof ROUTINE_SWITCHED | undefined : undefined
+  const words = switched === undefined ? t : ROUTINE_SWITCHED[switched]
+  const name = row.routine_name?.replace(/[{}]/g, '')
+  slots.routine = name ?? (words.text.startsWith('{routine}') ? 'A routine' : 'a routine')
+  // The reason is a code, put in the sentence a failed run's line uses, so the client words both from one list.
+  const why = row.refused_reason && !UNWORDED_REFUSALS.has(row.refused_reason) ? `It stopped with ${row.refused_reason}` : fill(words.why, slots)
   const who = fill(t.who, slots)
   // `by` goes through fmtProse, which reads `{key:time}` tokens: a name has no braces (nameOf).
   const by = { text: `${who}, at {at:time}`, times: { at } }
   return {
     at, kind: row.kind,
-    text: fill(t.text, slots), who, ...(row.actor_id === null ? {} : { actorId: row.actor_id }),
-    why: fill(t.why, slots), result: fill(t.result, slots), by, ...(row.trace === null ? {} : { trace: row.trace }),
+    text: fill(words.text, slots), who, ...(row.actor_id === null ? {} : { actorId: row.actor_id }),
+    why, result: fill(words.result, slots), by, ...(row.trace === null ? {} : { trace: row.trace }),
   }
 }

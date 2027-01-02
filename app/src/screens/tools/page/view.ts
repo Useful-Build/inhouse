@@ -158,8 +158,8 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'las
   }
   if (who === 'member') return { icon, title: 'An admin is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do.", ...nobody }
   return s.waits === 'signin'
-    ? { icon, title: "The sign-in isn't finished", text: `Sign in to ${name} and Inhouse can start reading it.`, ...askFor(who, 'signin', 'Continue', admins) }
-    : { icon, title: `Finish connecting ${name}`, text: 'It waits for its API key.', ...askFor(who, 'admin', 'Continue', admins) }
+    ? { icon, title: "The sign-in isn't finished", text: `Sign in to ${name} and Inhouse can start reading it.`, ...askFor(who, 'signin', 'Sign in', admins) }
+    : { icon, title: `Finish connecting ${name}`, text: 'It waits for its API key.', ...askFor(who, 'admin', 'Add API key', admins) }
 }
 
 /** The Access card's first row (AccessRow says On or Off itself). A member's change goes as an Admin's does once it's on; each action's level still decides. */
@@ -230,7 +230,7 @@ export const checkedWords = (changed: number | null, by?: ConnectionCheckChanges
 export const APP_ID_UNSHOWN = "Its ID isn't shown here."
 
 /**
- * The App ID row of a sign-in connection: the ID of the app registered by hand it signs in with, `unshown` for an
+ * The Client ID row of a sign-in connection: the ID of the app registered by hand it signs in with, `unshown` for an
  * app saved before the hub kept its ID, null for none. The hub says which client the sign-in used. One saved before it
  * did is inferred: a login server with no registration signs in only through an app registered by hand, or our ID page
  * where the catalog says it signs in through that alone; so one of those that has signed in, with no ID held, holds an app

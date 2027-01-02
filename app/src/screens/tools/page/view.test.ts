@@ -144,7 +144,7 @@ describe('while it is being set up', () => {
     expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', false)).toMatchObject({ title: 'Kestrel Desk is signed in', text: 'Inhouse reads nothing until you finish connecting.' })
     expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin finishes connecting it next')
     // A connect left before its sign-in goes straight to the sign-in.
-    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toMatchObject({ title: "The sign-in isn't finished", text: 'Sign in to Kestrel Desk and Inhouse can start reading it.', ask: 'signin', action: 'Continue' })
+    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toMatchObject({ title: "The sign-in isn't finished", text: 'Sign in to Kestrel Desk and Inhouse can start reading it.', ask: 'signin', action: 'Sign in' })
     expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk', true)).toBeNull()
   })
 })

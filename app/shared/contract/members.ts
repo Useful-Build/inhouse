@@ -1,6 +1,7 @@
 // A member of the team.
 import { z } from 'zod'
 import { MEMBER_ID_PATTERN } from './settings-table.ts'
+import { MEMBER_TEXT_MAX } from '../member-text.ts'
 
 /**
  * A member id: 'm_' and a random or fixed suffix. No spaces or '@', so it can't carry an email or a name as typed, but
@@ -16,10 +17,10 @@ export type MemberRole = z.infer<typeof MemberRoleSchema>
 export const MemberStatusSchema = z.enum(['invited', 'active', 'removed'])
 export type MemberStatus = z.infer<typeof MemberStatusSchema>
 
-/** A display name: 1 to 80 characters after trimming. */
-export const MemberNameSchema = z.string().trim().min(1).max(80)
-/** A job title: 1 to 80 characters after trimming. One form for "no title": null (or left out of an invite), never ''. */
-export const MemberTitleSchema = z.string().trim().min(1).max(80)
+/** A display name: 1 to `MEMBER_TEXT_MAX` characters after trimming. */
+export const MemberNameSchema = z.string().trim().min(1).max(MEMBER_TEXT_MAX)
+/** A job title: 1 to `MEMBER_TEXT_MAX` characters after trimming. One form for "no title": null (or left out of an invite), never ''. */
+export const MemberTitleSchema = z.string().trim().min(1).max(MEMBER_TEXT_MAX)
 
 /**
  * A person on the team as the API serves them. `email` and `title` are null once the member is pseudonymised (the name

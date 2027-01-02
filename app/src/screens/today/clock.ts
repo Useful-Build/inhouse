@@ -28,8 +28,8 @@ export function useHourTurns(d: Display) {
 const DUE_WAIT_MS = 15_000
 const DUE_POLL_MS = 30_000
 const DUE_TRIES = 20
-/** When the server calls a check missed (its `ON_TIME_MS`), with a minute for this computer's clock running ahead. */
-export const MISSED_AFTER_MS = 11 * 60_000
+/** When the server calls a check missed (its `ON_TIME_MS`), with three minutes for this computer's clock running ahead. */
+export const MISSED_AFTER_MS = 13 * 60_000
 /** The longest `setTimeout` takes (24.8 days): a longer one fires at once. A monthly check can be further off. */
 const MAX_DELAY_MS = 2 ** 31 - 1
 

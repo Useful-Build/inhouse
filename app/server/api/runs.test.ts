@@ -165,6 +165,12 @@ describe('route 29: send a turn', () => {
     expect(await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'opus' })).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'model_off' } } })
   })
 
+  it('the mode that is gone is model_off (a tab left open from before)', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    expect(await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'model_off' } } })
+  })
+
   it("the turn runs on the brand's settings (failure 3)", async () => {
     await setting('tm:sonnet:effort', 'High')
     await setting('t:max_turns', '100')
@@ -176,7 +182,7 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([{ ownerId: alice }])
     expect(r.body).toMatchObject({ position: 'starting' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({
-      model: 'claude-sonnet-5-6', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
+      model: 'claude-sonnet-5-6', picker_id: 'sonnet', effort: 'high', side_model: 'claude-sonnet-5-6', max_turns: 100,
       web_fetch_json: '["docs.example.test","shop.example.test"]',
     })
   })
@@ -184,15 +190,15 @@ describe('route 29: send a turn', () => {
   it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 100', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
-    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
-    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', max_turns: 100, web_fetch_json: '[]', web_search: null })
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
+    expect(await turnRow(r.body.turnId as string)).toMatchObject({ model: 'claude-sonnet-5-6', effort: 'medium', max_turns: 100, web_fetch_json: '[]', web_search: null })
   })
 
   it('a t:webfetch saved empty with no mode is no host ([], #744): "Leave empty to block all websites" holds', async () => {
     await setting('t:webfetch', '')
     const id = `c-${uniq()}`
     await chat(id, alice)
-    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 100, web_fetch_json: '[]', web_search: null })
   })
 
@@ -201,7 +207,7 @@ describe('route 29: send a turn', () => {
     await setting('t:webfetch_mode', 'list')
     const id = `c-${uniq()}`
     await chat(id, alice)
-    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ web_fetch_json: '[]' })
   })
 
@@ -209,7 +215,7 @@ describe('route 29: send a turn', () => {
     await setting('t:webfetch_mode', 'open')
     const id = `c-${uniq()}`
     await chat(id, alice)
-    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ web_fetch_json: 'null' })
   })
 
@@ -217,7 +223,7 @@ describe('route 29: send a turn', () => {
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 1, ?, 'm_admin', 'r')").bind(T).run()
     const id = `c-${uniq()}`
     await chat(id, alice)
-    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ web_search: 'on' })
   })
 })

@@ -192,7 +192,7 @@ export function Tools() {
             ? <NothingHere title={`Nothing ${view === 'connected' ? 'connected ' : ''}${category === 'all' ? '' : `in ${CATEGORY_TITLE[category]} `}matches "${query.trim()}"`}
                 text={category === 'all' ? "A connector that isn't connected yet does." : 'Another connector does.'}>{seeAll}</NothingHere>
             : needle
-            ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has an MCP address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
+            ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has a connection address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
             : <NothingHere title="Nothing connected here yet" text={manage ? 'Connect one and Inhouse can start reading it.' : 'An admin connects the tools your team uses.'}>
                 {elsewhere && seeAll}
               </NothingHere>)}

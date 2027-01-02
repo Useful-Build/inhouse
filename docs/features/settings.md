@@ -12,7 +12,8 @@ Settings: menu
             how the person keeps their sidebar isn't changed, and leaving Settings brings it
             back; the Settings menu stays where it is on every page: its list and the page each
             scroll on their own with the app's slim scrollbar, and nothing around them scrolls; nothing scrolls sideways from
-            1440 to 1024px, nor at 864px with the sidebar expanded, where the Models tables put price and level under the name; the menu
+            1440 to 1024px, nor at 864px with the sidebar expanded, where the Models tables put price and level under the name
+            and a row whose control doesn't fit beside its words puts it under them; the menu
             is the same in the product and the demo, and the command palette lists the same pages. A Member's link to a
             workspace page opens About this workspace, and an Admin's link to that opens General. Old ids keep working:
             `team-agent` opens General, `team-ceiling` opens Shopify's page on Permissions, a memory id opens Memory
@@ -187,23 +188,27 @@ Settings: Task Models
   Path:     Settings -> Models -> Task Models
   Selector: a row per mode (its name, what it's for), the round default mark, "Model for <mode>" (each model with a line
             on what it's good for) and "Thinking for <mode>", the on switch; a mode that is off shows its model as text
-  Expected: Max runs Opus 5.6 at Extra high, Smart (default) Opus 5.6 at Medium, Fast Sonnet 5.6 at Medium, Instant Haiku
-            5.5 at Low, until an Admin picks another model (Fable 5.2 is there to pick; no mode ships on it) or effort.
-            A saved effort outlives a change of model: a brand that saved High for Max runs Opus 5.6 at High. The model
-            is a technical setting (`tm:<mode>:model`: `fable`, `opus`, `sonnet` or `haiku`; a mode's id only looks like
-            a model, so `fable` is Max); a value with no priced model behind it counts as not set. The message box says
-            what each mode runs on. The cost words under a name ("Highest cost", "Lower cost", "Lowest cost") show only while
-            the mode runs the model it ships on. A new model or effort applies from the next message: a task already going (a
+  Expected: Expert runs Opus 5.6 at Extra high, Smart (default) Opus 5.6 at Medium, Fast Sonnet 5.6 at Medium, until an
+            Admin picks another model (Fable 5.2 is there to pick; no mode ships on it) or effort.
+            A saved effort outlives a change of model: a brand that saved High for Expert runs Opus 5.6 at High. The model
+            is a technical setting (`tm:<mode>:model`: `fable`, `opus` or `sonnet`; a mode's id only looks like
+            a model, so `fable` is Expert); a value with no priced model behind it counts as not set, and so does `haiku`,
+            which older rows may hold. The default is saved by name (`g:mode`), Expert's as "Max", the name it had; both read
+            as Expert. Instant (`haiku`) is gone: a default saved as Instant reads as Smart, a new message on it is refused
+            (`model_off`) and the page reads its mode list again, and work stored on it (a queued message, an answered
+            question, a job, a claimed routine run) starts on the default. Only Usage and Change history still name it. The
+            message box says what each mode runs on. The cost words under a name ("Costs the most.", "Costs the least.") show
+            only while the mode runs the model it ships on. A new model or effort applies from the next message: a task already going (a
             question's or an approval's answer, a check-back, a background job's next step) finishes on the model and
             effort it started with, at that model's price and ceiling. An Opus or Fable turn's `researcher`
-            helper still runs on Sonnet 5.6 and background calls on Haiku 5.5, whatever Fast and Instant run on; switching
-            Fast or Instant off turns that off too. The round mark makes one the default for new tasks; switching one off
+            helper still runs on Sonnet 5.6, whatever Fast runs on; switching Fast off turns that off too. Background calls
+            (a new task's name, the engine's own small jobs) run on Sonnet 5.6 whatever is on or off. The round mark makes one the default for new tasks; switching one off
             hides it from the message box, and switching the default off asks which one takes over; effort persists; in
             the product an Admin gets every switch, model and effort picker (route 12: an
             Admin writes every technical setting, `me.can.editTechnical`), a Member reads them and the server refuses a
             Member's write (403); a model switched off applies from the next turn: a turn already running keeps the
             models it started with (`ADMIT_ONE_CALL`, the owner's Y2; a turn that waited in the queue or on a question
-            checks its side and helpers' models again when it starts, and one now off falls to the turn's own model;
+            checks its helpers' model again when it starts, and one now off falls to the turn's own model;
             with the switch off, from the next model call)
   Covered:  e2e/models-and-scroll.spec.ts, e2e/pages-polish.spec.ts, src/screens/settings/allowance.test.ts,
             server/api/settings.test.ts, server/api/routes-wired.test.ts, e2e/api/matrix.spec.ts,
@@ -216,8 +221,8 @@ Settings: Task Models
 Settings: Members
   Path:     Settings -> Members
   Selector: button "Invite someone", role control, a "..." menu with Remove
-  Expected: the invite window says Inhouse doesn't email the person and that the brand's sign-in (Cloudflare Access) must
-            allow their work email; "Invite to team" adds them with the Invited tag, and the toast says nobody was
+  Expected: the invite window says Inhouse doesn't email the person and that the team's sign-in (Cloudflare Access) must
+            allow their work email; name and job title stop at 80 characters; "Invite to team" adds them with the Invited tag, and the toast says nobody was
             emailed; a refused invite says why once: in the window, with what was typed kept, or as a toast
             that names the person if the window was closed meanwhile; a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
             Members page says nothing about approval rules (Remove's question and a removed member's toast don't mention
@@ -459,14 +464,20 @@ Settings: Change history
   Selector: rows, button "Download CSV"
   Expected: a row reads "<name> <what they did>", or, for a line about the agent, an action or a connected tool, a sentence
             of its own ("The agent asked for an approval") with the person in the detail; the seeded rows show; pausing the agent adds a row at the top that survives a reload and Resume takes away;
-            Download CSV saves the log with plain spaces in its times; First day and Loading show their own empty line;
+            Download CSV saves the log, its times in the
+            brand's time zone (the demo: the device's) with the zone named in the "When" column's header and a plain space in every
+            cell; in the product a download that fails (offline, refused, storage down) says so on the page and saves
+            nothing; First day and Loading show their own empty line;
             in the product one refresh's tool changes on one connection read as one line ("a connected tool offered
             4 new tools and changed 1 tool", the tools named in the detail) while the CSV keeps a row per change, and a line that
             ran, turned on or off, deleted or brought back a routine names it as it is called now (none once its row is gone; Remove now keeps it);
             an ask for a connected tool Inhouse reviewed never says it isn't reviewed yet, as its card doesn't
   Covered:  e2e/settings-agent-data.spec.ts, e2e/sample-data.spec.ts, e2e/pages-polish.spec.ts,
             e2e/settings-pages-phone.spec.ts, server/api/audit.test.ts (the joined tool changes and the routine's name),
-            server/db/audit-read.test.ts (whom a line names, a reviewed tool's ask), src/screens/settings/audit-row.test.ts, e2e/api/audit.spec.ts (the CSV is the page, a row per tool change)
+            server/db/audit-read.test.ts (whom a line names, a reviewed tool's ask), src/screens/settings/audit-row.test.ts, e2e/api/audit.spec.ts (the CSV is the page, a row per tool change),
+            src/screens/settings/data-access.test.ts (what a failed download says),
+            src/screens/settings/history-download.test.ts (one toast), src/agent/http/transport-crumbs.test.ts (a cut-off file), e2e/real/change-history-csv.spec.ts (a failed
+            download stays in the app)
   Gaps:     a refresh's tool changes split across two pages read as two lines (the page joins within a page only); the
             demo's log is sample data with no tool changes or routine lines
 

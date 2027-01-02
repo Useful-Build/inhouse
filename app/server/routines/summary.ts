@@ -40,8 +40,8 @@ export async function runFacts(db: D1Database, chatId: string, runIds: readonly 
           AND state = 'waiting' AND expires_at_ms > ?) AS waiting`,
   ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(askedActions), chatId, nowMs)
     .first<Pick<RunFacts, 'notices' | 'questions' | 'files' | 'waiting'>>(),
-  db.prepare("SELECT verdict, state, approved_by, result_json FROM outbox_actions WHERE chat_id = ? AND origin = 'routine'").bind(chatId)
-    .all<Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by' | 'result_json'>>()])
+  db.prepare("SELECT verdict, state, approved_by, operation, lapsed_reason, result_json FROM outbox_actions WHERE chat_id = ? AND origin = 'routine'").bind(chatId)
+    .all<Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by' | 'operation' | 'lapsed_reason' | 'result_json'>>()])
   if (!row) throw new Error('routine summary: the facts read answered no row')
   const unasked = actions.results.filter(wentUnasked)
   const changes = unasked.filter(a => ['approved', 'sending', 'sent'].includes(a.state) && !toolErrorOf(a)).length

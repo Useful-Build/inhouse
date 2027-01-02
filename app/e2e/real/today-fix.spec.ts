@@ -22,7 +22,7 @@ import { fakeSet, hook, hubCall, requestAction, setCeiling, type FakeSwitches } 
 import { createChat } from '../api/chat-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { dock, frontCard, turnTo } from '../support/today-ring.js'
-import { openRequest } from '../support/approvals.js'
+import { cardPanel, openRequest } from '../support/approvals.js'
 
 const dana = actor('memberA')
 const ITEM = 'p_e2eFixFromTodayAAAAAAA'
@@ -121,9 +121,9 @@ test.describe('a fix from Today', () => {
       await openRequest(page, card)
       await expect(card.locator('[data-step]')).toHaveCount(3)
       await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
-      await card.locator('[data-step="2"] button[aria-expanded]').click()
-      await expect(card.locator('[data-step="2"] [data-step-details]')).toContainText(tag)
-      await card.getByRole('button', { name: 'Approve all 3 steps' }).click()
+      await card.getByRole('button', { name: /^Show all 3 steps: / }).click()
+      await expect(cardPanel(page).locator('[data-step="2"] [data-step-details]')).toContainText(tag)
+      await cardPanel(page).getByRole('button', { name: 'Approve all 3 steps' }).click()
 
       await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 45_000 })
       await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Needs a check$/, /Didn't run$/])
@@ -282,7 +282,7 @@ test.describe('a fix from Today', () => {
     await expect(frontCard(page).locator('[data-fix-note]')).toContainText('started this. It stopped without proposing a change.')
     await expect(dock(page).getByRole('button', { name: 'Open task' })).toHaveCount(0)
     // No Admin has allowed the change yet: Dana, a Member, is told who to ask and can't start it.
-    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in Connectors > Shopify > Permissions\./)
+    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in Plugins > Connectors > Shopify > Permissions\./)
     await expect(dock(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await setCeiling(request, STOP, true)
     // The test's switch sends no notice, so the page is read again.

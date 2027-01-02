@@ -57,7 +57,7 @@ const fixes = async () => (await db.prepare('SELECT started_by, chat_id FROM tod
 describe('route 179: start a fix', () => {
   it("opens the caller's own task with the server's instruction, once however often it's clicked (failures 1 and 4)", async () => {
     const both = await Promise.all([click(alice), click(alice)])
-    const again = await click(alice, { body: { model: 'haiku' } })
+    const again = await click(alice, { body: { model: 'sonnet' } })
     for (const r of [...both, again]) expect(r).toMatchObject({ status: 200, body: { taskId: both[0].body.taskId } })
     expect(again.objects).toEqual([{ ownerId: alice }])
     const taskId = both[0].body.taskId!

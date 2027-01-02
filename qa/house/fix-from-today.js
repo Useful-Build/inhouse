@@ -152,7 +152,7 @@ const STAGES = {
         const ask = main.getByRole("radiogroup", { name: `Permission for ${name}`, exact: true }).getByRole("radio", { name: "Ask first", exact: true });
         if (!(await ask.count()) || (await ask.getAttribute("aria-checked")) !== "true") off.push(name);
       }
-      if (off.length) await skip(`set ${off.join(", ")} to Ask first in Connectors, Shopify, Permissions. Nothing was started`);
+      if (off.length) await skip(`set ${off.join(", ")} to Ask first in Plugins > Connectors, Shopify, Permissions. Nothing was started`);
       await main.getByRole("radiogroup", { name: "Permission for Hold orders", exact: true }).scrollIntoViewIfNeeded();
     });
 

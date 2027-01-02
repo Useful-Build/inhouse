@@ -208,7 +208,7 @@ describe('after it ran', () => {
   })
   test('a step the store needed nothing for says so without being opened, once; a plain send doesn’t', async () => {
     const already = 'The order was already on hold in Shopify.'
-    await show(fix({ state: 'sent', can: NONE, result: 'All 2 steps are done.' }, [{ ...STOP, state: 'done', result: 'Sent.' }, { ...STOP, n: 2, id: id(2), title: 'Hold order 9', summary: 'Hold order 9', detail: undefined, state: 'done', result: already }]))
+    await show(fix({ state: 'sent', can: NONE, result: 'Both steps are done.' }, [{ ...STOP, state: 'done', result: 'Sent.' }, { ...STOP, n: 2, id: id(2), title: 'Hold order 9', summary: 'Hold order 9', detail: undefined, state: 'done', result: already }]))
     expect(trigger(2).getAttribute('aria-expanded')).toBe('false')
     expect(step(2).querySelector('[data-step-word]')!.textContent).toBe('. Done')
     expect(step(2).querySelector('[data-step-why]')!.textContent).toBe(already)

@@ -7,7 +7,7 @@ import type { ConfigExtension } from 'tailwind-merge'
 export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
-      text: ['hero', 'plugin-lead', 'routine-when', 'routine-gone', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small', 'plugin-mark', 'doc-heading', 'spend'],
+      text: ['hero', 'plugin-lead', 'routine-when', 'routine-gone', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small', 'approval-hero', 'plugin-mark', 'doc-heading', 'spend'],
       shadow: ['composer-focus', 'selected', 'picked', 'sheet', 'sheet-lift', 'slab', 'slab-lift', 'ring-front', 'answer', 'plugin-lift', 'plugin-thumb', 'plugin-ring'],
       tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick', 'approval-title', 'doc-title'],
       leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick', 'doc'],
@@ -15,12 +15,12 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       animate: ['mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark', 'plugin-rise', 'plugin-fade'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
       container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-settings', 'page-default', 'page-wide', 'detail-rail', 'reading-measure',
-        'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'run-panel-wide', 'activity-panel',
+        'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'run-panel-wide', 'activity-panel', 'approval-panel',
         'window-sm', 'window-md', 'window-lg', 'window-xl', 'toast', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
       spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top',
         'viewer-image', 'card-meta', 'toast', 'toast-right', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'list-cap',
-        /* PR 5 */ 'selection-room'],
+        'selection-room', 'approval-card'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
       color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'mark', 'mark-house', 'plus', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall', 'answer-tint'],
     },

@@ -2,8 +2,8 @@
 // `request` as Dana, a member, in a chat of hers), read in full and approved from the screen, on desktop and phone, in
 // both themes. It would fail if:
 //  - Approvals didn't show the batch titled by what it does ("Add tags to 250 orders": each call has a tag of its own),
-//    one quiet line ("One approval covers all 250"), 2 rows, "and 248 more" with "See all 250" and "Approve all 250";
-//  - "See all 250" didn't list all 250 items in order, paged in from route 125 as the list scrolls;
+//    one quiet line ("One approval covers all 250"), 3 rows, "and 247 more" with "Show all 250" and "Approve all 250";
+//  - "Show all 250" didn't list all 250 items in order, paged in from route 125 as the list scrolls;
 //  - an approval covered anything but the count and totals the sheet showed: here 3 items join the batch while the sheet
 //    is open, the approval still covers the 250 shown (the server's `upTo` and totals), and the 3 wait on a new card;
 //  - the approved 250 didn't all go out (the fake store's log) or the card didn't settle on "Sent. 250 of 250 went out";
@@ -97,7 +97,7 @@ async function readAll(sheet: Locator, n: number) {
 }
 const batchCard = (page: Page) => page.locator(`[data-action-id="${batchId}"]`)
 
-test('Approvals shows the 250-item batch: what it does, 2 rows, See all and Approve all', async ({ page, context }) => {
+test('Approvals shows the 250-item batch: what it does, 3 rows, Show all and Approve all', async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
@@ -106,10 +106,11 @@ test('Approvals shows the 250-item batch: what it does, 2 rows, See all and Appr
   await expect(card.locator('[data-card-tool]')).toHaveText('Shopify')
   await expect(card.locator('[data-card-kicker]')).toHaveText('One approval covers all 250')
   const rows = card.locator('[data-card-rows] [data-row]')
-  await expect(rows).toHaveCount(2)
+  const shown = phone(page) ? 2 : 3
+  await expect(rows).toHaveCount(shown)
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
-  await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
-  await expect(card.locator('[data-card-more]')).toHaveText('and 248 moreSee all 250')
+  await expect(rows.first()).toHaveText(`#9001Alex Moore${phone(page) ? '' : ', '}add “${prefix}-6”$642.10`)
+  await expect(card.locator('[data-card-more]')).toHaveText(phone(page) ? 'and 248 moreSee all 250' : 'and 247 moreShow all 250')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 250', 'Change something', 'No'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
@@ -121,7 +122,7 @@ test('See all reads the 250 in full; items joining while it is open go to a new 
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
   await openRequest(page, card)
-  await card.getByRole('button', { name: /^See all 250: / }).click()
+  await card.getByRole('button', { name: /^(See|Show) all 250: / }).click()
   const sheet = page.locator('[data-batch-sheet]')
   await expect(sheet).toBeVisible()
   const items = sheet.locator('[data-item]')

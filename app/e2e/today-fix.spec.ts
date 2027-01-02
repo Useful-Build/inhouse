@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // The same card in Approvals.
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Approvals/ }).click()
-    const listed = page.locator('main [data-action-card="waiting"]').filter({ has: page.locator('[data-fix-steps]') })
+    const listed = page.locator('main [data-action-card="waiting"]').filter({ has: page.locator('[data-step]') })
     await openRequest(page, listed)
     await expect(listed.locator('[data-step]')).toHaveCount(3)
     await expect(listed.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
@@ -117,7 +117,7 @@ for (const theme of ['light', 'dark'] as const) {
     await today(page).click()
     await page.getByRole('tab', { name: /^Handled today/ }).click()
     await expect(frontCard(page)).toHaveAttribute('aria-label', OVERSELL)
-    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('CLOSED')
+    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Closed')
     await expect(note(page)).toContainText('All 7 changes done.')
     await expect(dock(page).getByRole('button', { name: 'Bring back to To do' })).toHaveCount(0)
     await axe(page)
@@ -154,7 +154,7 @@ for (const theme of ['light', 'dark'] as const) {
     await today(page).click()
     await page.getByRole('tab', { name: /^Handled today/ }).click()
     await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
-    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('CLOSED')
+    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Closed')
     await expect(note(page)).toContainText('All 6 changes done.')
   })
 }
@@ -184,7 +184,7 @@ test('the other states: a missing step, a teammate at work, and a stopped fix an
   await expect(dock(page).getByRole('button', { name: 'Prepare the evidence' })).toBeVisible()
 
   await turnTo(page, 'Paid orders still not shipped')
-  await expect(noteWords(page)).toHaveText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).')
+  await expect(noteWords(page)).toHaveText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Plugins > Connectors).')
   await shot(page, 'fix-missing-step')
 
   await turnTo(page, 'Returns open with no progress')

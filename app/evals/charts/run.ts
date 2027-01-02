@@ -17,11 +17,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CHARTS_LINE, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION } from '../../server/prompt/system.ts'
+import { EVAL_EFFORT, EVAL_MODEL } from '../model.ts'
 import { CHART_CASES, CHART_GROUPS } from './cases.ts'
 import { gradeAnswer, type ChartGrade } from './grade.ts'
 
-export const MODEL = 'claude-sonnet-5-6'
-export const EFFORT = 'medium'
+export const MODEL = EVAL_MODEL
+export const EFFORT = EVAL_EFFORT
 
 /** v21's charts line, word for word: the `before` arm. */
 const V21_CHARTS_LINE =

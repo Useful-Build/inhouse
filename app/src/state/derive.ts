@@ -5,7 +5,7 @@ import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, 
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
-import { MODEL_FACTS, MODES, modeSub } from '../../shared/modes'
+import { MODEL_FACTS, MODES, modeSavedAs, modeSub } from '../../shared/modes'
 
 export interface Ctx {
   agent: AgentState
@@ -638,7 +638,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       rows.push({ ...base, ...when(morning.at), icon: 'link_off', text: `Couldn't read ${name}: the login expired`, who: 'Skipped', kind: 'problem', trace: morning.trace,
         iconTone: 'bg-destructive-tint text-destructive', why: `The ${name} login expired ${loginExpiredAt(at, d0)}.`,
         result: `It tried 3 times, then carried on without it. Today's list may be missing updates from ${name}. Nothing was changed.`,
-        by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Connectors. It reads it again at the next check.` })
+        by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Plugins > Connectors. It reads it again at the next check.` })
     }
     // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the
     // cards on Today: another routine found some of them.
@@ -784,7 +784,7 @@ export const thinkingModes = (data: AgentData, saved: Record<string, string>): T
 /** The model a new question uses: the saved Default model if it is on, else the agent's default, else the first mode that is on. */
 export const defaultModeId = (data: AgentData, saved: Record<string, string>): string => {
   const on = thinkingModes(data, saved).filter(m => m.on)
-  return (on.find(m => m.label === saved['g:mode']) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
+  return (on.find(m => m.id === modeSavedAs(saved['g:mode'])?.id) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
 }
 
 /** The mode a question uses: the one picked in the composer if the team can still use it, else the default. Undefined when the agent has no models. */

@@ -481,11 +481,20 @@ const ENGINE_SPEND_LIMIT = `API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`
  * Code and a message id, and the turn can still go on and answer after it. Only the turn's `result` says it ended there.
  */
 const MODEL_DECLINED = 'The AI model declined this request. Try rephrasing it, or start a new task.'
+/** The same for a turn nobody typed (a routine's, a follow-up's): there is nothing to rephrase. */
+const MODEL_DECLINED_UNTYPED = 'The AI model declined this request.'
 
-/** The blocks of one SDK message the chat shows, in order; empty for anything but an assistant message or a declined end. */
-export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
+/**
+ * The blocks of one SDK message the chat shows, in order; empty for anything but an assistant message or a declined end.
+ * `typed`: a person wrote this turn's request. A `result` with another subtype (a step limit) ended for that reason,
+ * even when the model's last answer was a decline.
+ */
+export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean, typed = true): MappedBlock[] {
   if (truncated) return []
-  if (message.type === 'result') return message.is_error === true && message.stop_reason === 'refusal' ? [{ kind: 'text', text: MODEL_DECLINED }] : []
+  if (message.type === 'result') {
+    const declined = message.subtype === 'success' && message.is_error === true && message.stop_reason === 'refusal'
+    return declined ? [{ kind: 'text', text: typed ? MODEL_DECLINED : MODEL_DECLINED_UNTYPED }] : []
+  }
   if (message.type !== 'assistant') return []
   const inner = message.message
   if (!isRecord(inner) || !Array.isArray(inner.content)) return []

@@ -77,7 +77,7 @@ test('a built-in page offers its example request as a one-tap try strip', async 
 /** One of ours as the product's server lists it, in place of a sample skill. */
 async function openOurs(n: string, over: Record<string, unknown>, imagesReady?: boolean, imageRefusal?: 'credits') {
   const base = agent.read()
-  const data = { ...base, imagesReady, imageRefusal, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, n, body: 'Body.', ...over } : s)) }
+  const data = { ...base, imagesReady, imageRefusal, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, n, mine: undefined, body: 'Body.', ...over } : s)) }
   vi.spyOn(agent, 'read').mockImplementation(() => data)
   await open(n)
 }
@@ -171,6 +171,18 @@ test("the title the instructions open with isn't said again under the card's own
   await open('reorder-check')
   expect(article()!.textContent).toContain('Check stock at each run.')
   expect(article()!.textContent).not.toContain('Reorder files')
+})
+
+test('a built-in skill shows no instructions or reference pages, and reads none', async () => {
+  const load = vi.spyOn(agent, 'loadSkill')
+  await openOurs('pdf', { body: 'Write the file with reportlab.', references: [{ path: 'references/forms.md', title: 'Forms', body: 'Fill with pypdf.' }] })
+  expect(article()).toBeNull()
+  expect(host.querySelector('[data-skill-file]')).toBeNull()
+  expect(host.textContent).not.toMatch(/Instructions|reportlab|Forms/)
+  expect(host.querySelector('[data-try-asking]')).not.toBeNull()
+  act(() => root!.unmount()); host.remove()
+  await openOurs('pdf', { body: undefined })
+  expect(load).not.toHaveBeenCalled()
 })
 
 const pages = () => [...host.querySelectorAll<HTMLButtonElement>('[data-skill-file]')]

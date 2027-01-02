@@ -3,6 +3,7 @@ import type { SendTurnResult, StartStep } from '../../../shared/contract/runs.ts
 import { RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandAgentPorts, ChatFile, Refusal, SubmitTurn } from './ports.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
+import { isRetired } from '../../../shared/modes.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
 import { buildStart, connectionsOffFrom, connectionsOffOf, lastRefused, newId, noFilesOf, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
@@ -283,6 +284,8 @@ export class AgentCoreStart extends AgentCoreAdmit {
       if (f) this.fence(f, { outcome: 'stopped' })
       return
     }
+    if (isRetired(t.picker_id)) t = await this.offRetiredMode(t)
+    if (!t) return
     const atts = this.attachments(t)
     const { chat_id: chatId, owner_id: ownerId, picker_id: pickerId } = t
     const web = { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }

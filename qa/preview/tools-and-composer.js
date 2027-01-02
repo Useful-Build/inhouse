@@ -58,8 +58,8 @@ await qa.step("Tools matches the composer", async () => {
 
 await qa.step("Unfinished entries have their action and Remove", async () => {
   // Only a resumable entry has Remove (tools/list.ts); a catalog row's Try again or Connect has none.
-  // Ledgerline's sign-in was refused, so its row reads Try again rather than Continue.
-  const actions = await main.getByRole("button", { name: /^(Continue|Review tools|Try again), / }).all();
+  // Ledgerline's sign-in was refused, so its row reads Try again rather than Sign in.
+  const actions = await main.getByRole("button", { name: /^(Sign in|Add API key|Review tools|Try again), / }).all();
   await qa.check("The demo shows an unfinished entry", async () => actions.length > 0);
   for (const a of actions) {
     const name = (await a.getAttribute("aria-label")).replace(/^[^,]+, /, "");

@@ -14,6 +14,7 @@ import type { Refusal, SubmitTurn } from '../do/brand-agent/ports.ts'
 import { taintStore } from '../egress/taint.ts'
 import { answerQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
+import { tellClosed } from '../questions/agent.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
 import { submitSettings } from '../routines/brand.ts'
 import { hashId } from '../routines/keys.ts'
@@ -45,7 +46,7 @@ export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HU
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),
-      questions: { waits: ids => agent.questionWaits(ids), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs) },
+      questions: { waits: ids => agent.questionWaits(ids), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs), closed: tellClosed(agent, requestId) },
     },
   }
 }
@@ -67,7 +68,7 @@ export async function whoIs(d: Pick<InboxDeps, 'bot' | 'store'>, on: Workspace, 
   if (who.kind === 'guest') return no(words.guestText())
   if (who.kind !== 'member') return null
   const person = await d.store.personFor(on.teamId, at.userId)
-  if (person === null) return no(words.linkText(on.origin))
+  if (person === null) return no(await d.store.wasRemoved(at.userId) ? words.removedText(on.origin) : words.linkText(on.origin))
   if (at.shared || room === 'outside') return no(words.sharedText())
   if (room === 'off') return no(words.notHereText(on.origin))
   return person
@@ -158,7 +159,7 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   const key = WORKING + ask.ts
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const agent: QuestionAgent = {
-    waits: ids => d.agent.questions.waits(ids),
+    ...d.agent.questions,
     async resume(chatId, questionId, answeredAtMs) {
       const r = await d.agent.questions.resume(chatId, questionId, answeredAtMs)
       if (!('refused' in r)) await d.store.postIsFor(key, r.turnId)

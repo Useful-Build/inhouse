@@ -47,6 +47,8 @@ export type OrderNode = {
    */
   totalPriceSet?: MoneyBag
   test?: boolean
+  /** Optional as above: a missing one is an order with no tags (server.ts). */
+  tags?: string[]
   currentSubtotalLineItemsQuantity: number
   lineItems: { nodes: LineNode[] }
   refunds: RefundNode[]
@@ -191,6 +193,7 @@ const order = obj({
   totalRefundedSet: money,
   totalPriceSet: money,
   test: bool,
+  tags: list(str),
   currentSubtotalLineItemsQuantity: int,
   lineItems: nodes(obj({ id: gid, sku: nullable(str), title: str, quantity: int, variant: nullable(obj({ id: gid })), currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money, discountedUnitPriceAfterAllDiscountsSet: money }, ['id', 'quantity', 'variant', 'discountedUnitPriceAfterAllDiscountsSet'])),
   refunds: list(
@@ -223,7 +226,7 @@ const order = obj({
     estimatedDeliveryAt: nullable(instant),
     trackingInfo: list(obj({ company: nullable(str), number: nullable(str) })),
   }, ['displayStatus', 'estimatedDeliveryAt', 'trackingInfo'])),
-}, ['totalOutstandingSet', 'totalPriceSet', 'test', 'closedAt', 'fulfillments'])
+}, ['totalOutstandingSet', 'totalPriceSet', 'test', 'tags', 'closedAt', 'fulfillments'])
 const product = obj({
   id: gid,
   title: str,

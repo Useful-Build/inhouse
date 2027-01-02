@@ -14,10 +14,11 @@ import {
 } from '../../../hub/packs/ecommerce-shopify/protected-documents.ts'
 
 const usd = (amount: string) => ({ amount, currencyCode: 'USD' })
-const order = (name: string, processedAt: string, total: string, paid = 'PAID', shipped = 'FULFILLED') => ({
+const order = (name: string, processedAt: string, total: string, paid = 'PAID', shipped = 'FULFILLED', test = false) => ({
   name,
   processedAt,
   cancelledAt: null,
+  test,
   displayFinancialStatus: paid,
   displayFulfillmentStatus: shipped,
   currentTotalPriceSet: { shopMoney: usd(total) },
@@ -33,7 +34,7 @@ type SampleCustomer = {
   orders: ReturnType<typeof order>[]
 }
 
-/** Invented customers. The first is a repeat buyer with more orders than one answer holds; the second bought once. */
+/** Invented customers. The first is a repeat buyer with more orders than one answer holds; the second bought once; the third's latest order is a test. */
 export const SAMPLE_CUSTOMERS: readonly SampleCustomer[] = [
   {
     id: 'gid://shopify/Customer/7001',
@@ -60,6 +61,15 @@ export const SAMPLE_CUSTOMERS: readonly SampleCustomer[] = [
     amountSpent: usd('42.00'),
     createdAt: '2026-10-01T12:00:00Z',
     orders: [order('#9010', '2026-10-01T12:01:00Z', '42.00')],
+  },
+  {
+    id: 'gid://shopify/Customer/7003',
+    displayName: 'Cleo Placeholder',
+    defaultEmailAddress: { emailAddress: 'cleo.placeholder@example.com' },
+    numberOfOrders: '2',
+    amountSpent: usd('31.00'),
+    createdAt: '2026-08-12T09:00:00Z',
+    orders: [order('#9012', '2026-09-20T10:00:00Z', '1.00', 'PAID', 'UNFULFILLED', true), order('#9011', '2026-08-12T09:01:00Z', '30.00')],
   },
 ]
 
@@ -181,6 +191,8 @@ const GROUP_VALUES: Record<string, readonly string[]> = {
 const NAMED = ['Sample A', 'Sample B', 'Sample C']
 const RATE = /rate$/
 const MONEY = /sales|discounts|taxes|shipping_charges|order_value/
+/** The recorded store's own settings: another time zone than the brand's, so an answer that left it out would show. */
+const SHOP = { currencyCode: 'USD', ianaTimezone: 'America/New_York' } as const
 /** The recorded store's yesterday: a rolling range's days count back from it. */
 const LAST_DAY = Date.UTC(2026, 9, 3)
 const DAY_MS = 86_400_000
@@ -201,7 +213,7 @@ const rollingDays = (count: number): string[] => Array.from({ length: count }, (
  */
 function analytics(variables: Record<string, unknown>) {
   const m = typeof variables.query === 'string' ? SHOPIFYQL.exec(variables.query) : null
-  if (!m) return { shopifyqlQuery: { tableData: null, parseErrors: ['the query is not one the recorded store reads'] } }
+  if (!m) return { shop: SHOP, shopifyqlQuery: { tableData: null, parseErrors: ['the query is not one the recorded store reads'] } }
   const metrics = m[2]!.split(', ')
   const series = m[4] !== undefined
   const by = m[3] ?? m[4]
@@ -219,7 +231,7 @@ function analytics(variables: Record<string, unknown>) {
     return [{ ...(by === undefined ? {} : { [by]: group! }), ...Object.fromEntries(metrics.map((name, c) => [name, cell(name, c)])) }]
   })
   const ordered = m[7] === 'DESC' ? all.reverse() : all
-  return { shopifyqlQuery: { tableData: { columns, rows: m[8] === undefined ? ordered : ordered.slice(0, Number(m[8])) }, parseErrors: [] } }
+  return { shop: SHOP, shopifyqlQuery: { tableData: { columns, rows: m[8] === undefined ? ordered : ordered.slice(0, Number(m[8])) }, parseErrors: [] } }
 }
 
 const READS: readonly { document: string; scope: string; answer(variables: Record<string, unknown>): unknown }[] = [

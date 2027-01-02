@@ -2,15 +2,18 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
-Approvals: every request in full, two to a row
+Approvals: every card one height, two to a row
   Path:     Approvals (`#/approvals`)
   Selector: h1 "Approvals"; `[data-approvals]`; h2 `[data-section-title]` "Needs your answer", "Quick to clear", "One at a time",
             "Waiting on your team"; a request `[data-request="<id>"]`, named by its title, with `[data-section="answer|quick|alone|team"]`,
             the one the person is on `[data-at]`; the line `[data-said]`; `[data-approvals-empty]`
   Expected: the page holds only what waits (Activity opens from the account menu; see
-            routines-activity-tools-skills-usage.md). Every request is drawn in full with its answers, the same card its task
-            shows, so each takes one press and nothing is opened first. From a 1280 px window two cards share a row, the same
-            width and height, in a column of at most 1200 px; below that, one. The title stays put and the cards scroll.
+            routines-activity-tools-skills-usage.md). On a computer every card that waits is one height (328 px, `--app-approval-card`),
+            whatever it asks: at most three rows in the server's order, or its one fact large (a price as it was and will be, a few
+            words), or its message in a box; the rest is behind "Show all N" (the next entry). It grows only for what may not be
+            hidden or while a change is typed. A question stands above them across the whole page ("a question's card", below).
+            From a 1280 px window two cards share a row, in a column of at most 1200 px; below that, one. A phone keeps
+            today's cards, each drawn in full. The title stays put and the cards scroll.
             Sections in that order, each only when it holds something. One at a time holds what must be answered alone
             (shared/alone.ts), what needs a check and the demo's Slack posts: each has its own answers and is never in a group;
             Quick to clear the rest. The sidebar badge counts each question, draft and card this person can act on, and
@@ -25,21 +28,61 @@ Approvals: every request in full, two to a row
             request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
             "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened,
             but for the newest, which stays on the line under the title
-  Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/agent-asks.test.ts, e2e/approvals-page.spec.ts,
-            e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/navigation.spec.ts, e2e/states.ts
+            A read after a live notice that fails is tried again until it lands (2 s, slower each time), so no card waits on
+            for an answer it already had
+  Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/framed.test.ts, src/screens/approvals/agent-asks.test.ts,
+            e2e/approvals-page.spec.ts (one height at 1440 and 1100, no cut words), e2e/today-redesign.spec.ts,
+            e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/navigation.spec.ts, e2e/states.ts, e2e/visual.spec.ts (1440 and 1100)
   Gaps:     the phone's one column has no browser check (phone specs are frozen)
+
+Approvals: Show all, and a risky card's approval (on a computer)
+  Path:     Approvals -> a card with more than it shows -> Show all N, or Approve on a risky one
+  Selector: the rows `[data-card-rows]` `[data-row]`, a message `[data-card-message]`, a large fact `[data-card-fact]`; the line
+            `[data-card-more]` ("and 3 more", `[data-show-all]` "Show all 6", the risk `[data-card-risk]`); the panel `[data-card-sheet]`
+            (a batch's `[data-batch-sheet]`, with "Search orders") with every row whole and the card's answers
+  Expected: a row that doesn't fit whole is counted with the ones behind Show all, never cut; a text longer than its three lines
+            brings "Show all" too. A note, a warning, a refusal and a lapsed line stand outside the rows, always show and are
+            never counted. A connected tool's call says how much first, so its amount always shows. A card that moves money or spends, reaches customers, can't be undone, changes who has access or
+            uses a custom tool, and has anything behind Show all, is approved in the panel: Approve (and A, Allow once and
+            Always allow) opens it, with the caption "Shows everything it does first. You approve it there.", and the yes is given
+            there with every row in view (a batch's, and a whole fix's, once every page is read: until then, or after a read that failed, no yes goes
+            and the caption says "You can approve once every row has loaded."; No still works). So "Mark order as shipped" is never approved with
+            "If the store takes payment when an order ships, this takes it." out of sight. A risky card that shows all it does,
+            and any other card, takes one press; No is always given in place. The panel's answers are out of reach for half
+            a second as it opens, so a double press never answers in it. Groups, whole fixes (every step open in the
+            panel, no value folded), purchase orders and the demo's drafts have the same height and the same Show all. A price row names its product once
+  Covered:  src/screens/approvals/framed.test.ts, src/screens/chat/frame-rows.test.ts, src/screens/chat/item-detail.test.ts,
+            e2e/approvals-page.spec.ts, e2e/states.ts (pop-approvals-show-all)
+  Gaps:     in a chat a card keeps its own look: a short risky card shows every row there, a long one or a batch is still approved
+            on the card, with the rest behind Show more or See all
+
+Approvals: a question's card (on a computer)
+  Path:     Approvals -> Needs your answer
+  Selector: `[data-question]`; the task's name `[data-question-task]`, "Question 2 of 3" `[data-question-step]` (said, drawn as
+            dashes), Back; the answers `[data-question-options]` with `[data-question-option="1"]`, the one picked `[data-picked]`;
+            `[data-question-own]` "Something else" with Send
+  Expected: it takes the page's whole width, signed with the house mark, with when it was asked and the task's name when this tab
+            knows it. Its answers stand side by side, each with its number; 1 to 4 on the keyboard picks one when the card is the one the person is on.
+            A picked answer turns solid and the others fade for 0.4 s before the next question (none with reduced motion);
+            after the last, every answer is sent. "Something else" is the last row: Send shows once there are words, Enter sends
+            them, Back brings them back. It isn't there where the server takes an option only (`optionsOnly`: a question asked of every
+            Admin), nor on a connect or a Library delete card. An answer that got no reply says "Your answer may not have reached the
+            task." with Try again
+  Covered:  src/screens/approvals/framed.test.ts, src/screens/approvals/agent-asks.test.ts, src/screens/approvals/QuestionCard.test.ts,
+            server/questions/questions.test.ts (`optionsOnly`; a question closed by a read or a late answer tells the open tabs),
+            e2e/approvals-page.spec.ts
 
 Approvals: like requests, one answer
   Path:     Approvals -> Quick to clear -> a card with "3 like requests"
   Selector: `[data-like-group]`, each request `[data-like-card="<id>"]`; "Leave out: <title>", "Put back: <title>"; "Approve
             all 3", "Change something", "No to all"
   Expected: waiting cards with one `like.key` share a card titled by `like.what` ("Tagging orders “Wholesale”"),
-            each listed with what sets it apart. The answer goes to each card by itself at the revision shown: Allow once or
+            each listed with what sets it apart (on a computer the first three, every one behind "Show all 5"). The answer goes to each card by itself at the revision shown: Allow once or
             Approve, never Always allow. One left out, and one that arrives after the page was read, waits for its own
             answer; so does a waiting one whose newer version the server no longer marks alike. A second card for a record
             the group already holds (any order or item in common) is listed by itself, so one yes never adds an item's
             stock twice. One that failed, changed or was answered elsewhere says so on its row
-            and stays, and the line says how many didn't go through; the rest do. One that comes back needing a check is a
+            (on a computer under the rows, by its title) and stays, and the line says how many didn't go through; the rest do. One that comes back needing a check is a
             card of its own
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
@@ -47,14 +90,15 @@ Approvals: from the keyboard
   Path:     Approvals -> Up, Down, A, C, N
   Selector: the keys on the answers (`kbd`), "Up and Down to move, A to approve, N for no" at the title's right
   Expected: Up and Down move from card to card, in reading order; on the card the keyboard is on, A approves or allows once
-            (never Always allow), N says no and C asks for a change, and on none they do nothing. After an answer given
+            (never Always allow), N says no and C asks for a change, and on none they do nothing; on a question a number picks its
+            answer. In a card's open panel A, N and C press its answers and Up and Down scroll it. After an answer given
             from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
-            where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
+            where it was. Nothing while typing, with a modifier, on a held key, in any other dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
             desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
             side sheet; so do a group's three answers with their keys shown; a narrower window may wrap them. The card
-            the keyboard is on has a focus ring
-  Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
+            the keyboard is on has a focus ring, and so does the one last clicked
+  Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/framed.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
   Path:     Approvals -> a draft's About line -> Approve and send (or Edit first)
@@ -68,7 +112,9 @@ Approvals: a card in its Slack thread (product)
   Selector: Slack's buttons Approve, No and Change something; "Open in Inhouse"
   Expected: the card says exactly what changes, as the app's card does. Approve covers only the version and the items it
             showed: an outdated one is redrawn and the presser told so, and items added since wait on a new card. Change
-            something opens a small form, and the agent reads what was typed. Once answered the buttons go and the card
+            something opens a small form, and the agent reads what was typed. The form opens once our own tables say the
+            presser may answer and the card still waits; Slack is asked about the person and the channel after, so a slow
+            Slack can't outlast the three seconds it takes a form in. Anyone else gets a private line and no form. Once answered the buttons go and the card
             says who answered and what came of it, counted ("38 of 40 done"). Refunds, spending, messages to customers
             and connected tools' changes show only that they wait, with "Open in Inhouse". Who may answer is the
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
@@ -79,14 +125,15 @@ Approvals: a card in its Slack thread (product)
             An order is named as the store does (#1042), by its id only when its name isn't known.
             A waiting card past a limit follows the app's card: it says why it can't be approved as it is and has no Approve,
             only No, Change something and "Open in Inhouse". A card sent back to wait says why too. An Approve drawn before
-            the limit was lowered approves nothing, and whoever presses it is told why, privately.
+            the limit was lowered approves nothing, and whoever presses it is told why, privately, and the card is redrawn.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
+            a removed one, the form before any call to Slack,
             a refund, a card, a list and a fix past a limit and back within it), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
             nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
             one keeps its buttons until someone presses one. Changing a limit doesn't redraw the cards already in Slack: one
-            drawn before keeps its Approve (a press is refused with why), and one drawn without it gets it back only when it's
+            drawn before keeps its Approve until someone presses it (refused with why), and one drawn without it gets it back only when it's
             next drawn, so until then it's approved in Inhouse.
 
 Approvals: Slack posts follow the post card (demo)
@@ -130,7 +177,7 @@ Approvals: draft cards (demo)
   Selector: `[data-request="draft:<id>"]`; the card `[data-draft-card="<id>"]`: "Urgent"
             or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, "From {sources}"; the
             one-tap approve, Edit (not on a Slack post), Don't send
-  Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts in the
+  Expected: the approval card's look and height; a post that doesn't show whole is approved in its panel. The About line opens the review window, which steps through the waiting drafts in the
             page's order. Don't send takes it off the page with an Undo in its notice; counts leave set-aside problems out
   Covered:  e2e/today-approvals.spec.ts, e2e/page-actions.spec.ts, e2e/ship/needs-you-cards.spec.ts
 
@@ -158,8 +205,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; a card past the largest price drop, a discount
-            code's limits or the largest single call (lowered since it was made) says it can't be approved as it is and offers only Change something and No, a whole fix with such
-            a step or one whose action was switched off too, and it can be approved again once the limit is raised or the action is on. The largest single call counts the whole of a call:
+            code's limits or the largest single call (lowered since it was made), or whose action an Admin switched off ("This kind of action is turned off now, so this can’t be
+            approved as it is."), says it can't be approved as it is and offers only Change something and No, a whole fix with such
+            a step too, and it can be approved again once the limit is raised or the action is on; a yes sent anyway is refused with the same words. The largest single call counts the whole of a call:
             one split into an item each is read by their sum, before the yes, at the yes and before each item goes out, and so is what's
             left of one that stopped partway; calls that joined one card are each read by their own; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
@@ -174,7 +222,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
             says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
             recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
-            items"), a Slack post its channel only ("#ops-alerts", never the message's time) and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
+            items"), a Slack post only "Sent." (its title names the channel), a processed return its units but not the place's number (the card names the place) and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
             refuses because apps can't change that item's stock says so ("It didn’t go out. Shopify doesn’t let apps change this
             item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
@@ -212,7 +260,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             "Approval waiting" when removing or moving the "members can approve" mark hands a Member's card to the
             admins, once; "Approval waiting", "A change needs a check", "An approval expired", and "Approval sent back"
             after a Pause); a brand override with no Slack has no Slack card or permission
-  Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
+  Covered:  server/outbox/card-true.test.ts (an action switched off while its card waits, and "Already allowed" only where nobody was asked),
+            server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),
             server/permissions/grants.test.ts (the row's tags from its card), server/permissions/decide.property.test.ts
             and server/permissions/claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
@@ -323,7 +372,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             that arrive later wait for their own approval."; when one call holds several orders, so the items and the orders differ, every item count says
             "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
             "Approve all 150 changes"); after an answer `[data-left-over]`
-  Expected: a batch is always exact (Approve all, Change something and No, never Allow once or Always allow), with no badges, kicker or
+  Expected: (on Approvals on a computer a batch shows 3 rows and "Show all 450") a batch is always exact (Approve all, Change something and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab
             shows (items joining keep its rev, so no `action.updated` names them) and its count follows; "See all" opens
@@ -472,7 +521,8 @@ Approvals: create and end a discount code
             limits (50 percent, 1,000 uses and 90 days unless an Admin changed them, see "Limits on a new discount code" in settings.md)
             it's refused before anyone is asked, and the agent reads the limit. Uses and days are read again on the waiting card, at the yes and right before
             the code goes out, as the percent is: past a limit lowered since, the card names it ("A new discount code can be used at most 100 times in all, so this can’t be
-            approved as it is."), offers no Approve and No still works; a code already approved isn't sent and its card waits again, or in a whole fix
+            approved as it is."), offers no Approve and No still works; so does a card whose end date passed while it waited ("The end date of this code has
+            passed, so this can’t be approved as it is. Ask for it again with a later end."); a code already approved isn't sent and its card waits again, or in a whole fix
             that has started it's withdrawn. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
             its terms ("Used 214 of 1,000 times. Active, 10% off, ends 31 Jan 2027 (UTC).") and says it can be turned on again in Shopify. Each is an
             exact card every time, never under "Always allow", an Admin's own included. The store is read before the card: a code that exists
@@ -481,7 +531,7 @@ Approvals: create and end a discount code
             answer to the change never came, the code is read once: it's done only when the store shows exactly what was approved, else the card
             needs a check, and it's never sent twice
   Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it, a limit lowered before,
-            during and after the yes), server/outbox/group/group.test.ts and server/outbox/group/run.test.ts (the same for a step of a whole fix),
+            during and after the yes, an end that passes while the card waits), server/outbox/group/group.test.ts and server/outbox/group/run.test.ts (the same for a step of a whole fix),
             hub/outbox-entry/shopify-discount.test.ts (the terms sent, a code that exists, an answer that never came, the permission)
   Gaps:     a code takes a percent off
             everything only: no amount off, no chosen products or customers; a code that ended can't be turned on again from Inhouse;
@@ -566,7 +616,8 @@ Approvals: answer a return request and process a return
             the customer back, refund the order in Shopify.": no field that moves money is ever sent. Each is an exact card
             every time, never under "Always allow": it changes what a customer sees, and a decline or a processed return
             can't be taken back. Every card says whether Shopify is asked to email the customer ("...: yes." or "no."),
-            and the email is off unless the person asked for it. The return is named by its order and its own name, and
+            and the email is off unless the person asked for it. The return is named by its order and its own name, its lines
+            say the order's number ("Order #1042.") and where the units go by the location's name, never Shopify's ids while the store could be read, and it's
             read again right before it goes out. Nothing is sent, and the card says why, when the order has no return of
             that name, the return already is what the change would make it ("It was already set that way in Shopify."),
             it isn't at a step that takes the change, or the units left to process aren't the ones approved. An unclear
@@ -594,7 +645,8 @@ Approvals: answer a return request and process a return
             server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
             server/outbox/group/group.test.ts (a return once to a card),
             hub/packs/ecommerce-shopify/write/card-facts.test.ts, server/outbox/card-details.test.ts and
-            server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words)
+            server/outbox/words.test.ts (a refund Shopify won't work out: no card, and its words; the return card's order and place by name),
+            src/screens/chat/item-detail.test.ts (the same in its lines)
   Gaps:     a refund after a processed return can't be paid in Inhouse yet: it has to be refunded in Shopify, though the
             process tool's description still sends the agent to the refund tool; why Shopify refuses to work it out isn't proven, and the fake store
             doesn't refuse it by itself, so the tests put the refusal in; whether Shopify processes a closed return
@@ -706,7 +758,7 @@ demo's Larkdesk ticket chat)
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: up to 8, since its inputs are all the card says, so 8 inputs or fewer all show with no "Show N more"; more, up to 40, when a request's method and address or its sums need it; one that reaches a customer or can't be taken back, such as a cancel, a shipment or a return: every row when there are 8 or fewer) (the store's facts first, then the arguments or lines), then Approve and No, in view without scrolling where the card shows 2 rows; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
+  Expected: (card size cap; in a chat and on a phone, Approvals on a computer has its own above) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: up to 8, since its inputs are all the card says, so 8 inputs or fewer all show with no "Show N more"; more, up to 40, when a request's method and address or its sums need it; one that reaches a customer or can't be taken back, such as a cancel, a shipment or a return: every row when there are 8 or fewer) (the store's facts first, then the arguments or lines), then Approve and No, in view without scrolling where the card shows 2 rows; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
             (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
@@ -836,10 +888,11 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
   Path:     test build or product -> a chat asks for an image on a connected Higgsfield -> its card in the chat or on
             Approvals; the demo (Normal scenario) -> Approvals, as an Admin -> "Generate 1 image for 0.15 credits"
   Selector: `[data-action-card]`, `[data-card-spend]` with `[data-spend-row="What"]`, `"Model"`, `"Balance"` or `"Price"`,
-            `[data-card-caption]`, `[data-card-more]` ("1 input", Show more), `[data-card-sheet]`
+            `[data-card-caption]`, `[data-card-more]` ("1 input", Show more; on Approvals on a computer Show all), `[data-card-sheet]`
   Expected: the title says what will be made, how many and the price ("Generate 1 image for 0.15 credits"), the rows say
             What, Model and Balance ("1.73 credits, 1.58 after"), and the answers are Approve and No, never Allow once or
-            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." The
+            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." (on the card on Approvals on a
+            computer "Shows everything it does first. You approve it there.", and this one in its panel). The
             call's own arguments (often only a quote's id) wait behind Show more, exactly as they go out, under "These
             details are from Higgsfield's quote for this call. What goes out is below, as it's sent." The price, count
             and balance are what the tool answered our server; What and Model are what our server sent it with that quote.
@@ -850,7 +903,8 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
-            doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
+            doesn't name, and on making or changing a Linear automation, which runs nothing by itself, the caption says "This may spend
+            credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money, convert currency, analytics (billed by use) and general write, PayPal's pay order, check out cart, refund
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
             input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
@@ -863,7 +917,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             names on every surface, Slack too, unless an input would then read like another. A tool our review says changes
             many records in one call (Klaviyo's `bulk_*`, its list membership and its tag tools) always asks, never offers "Always allow this tool", and its title says
             how many: "Bulk create events in Klaviyo (25 records)" (no count when it could be wrong: no list, two that could be it, or records that hold lists of their own, as events
-            grouped by profile do). One the service bills for running (Stripe's analytics) says "This tool can cost money each
+            grouped by profile do; nor on Linear's removal of team home resources, where one entry can be a folder). One the service bills for running (Stripe's analytics) says "This tool can cost money each
             time it runs, so it always asks first." Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
@@ -978,7 +1032,8 @@ Approvals and chat: a whole fix on one card (product and demo)
   Selector: `[data-action-card] [data-fix-steps]`, `[data-step="n"][data-step-state]` with its button (`aria-expanded`),
             `[data-step-title]`, `[data-step-line]`, `[data-step-word]`, `[data-step-why]`, `[data-step-details]`,
             `[data-step-items]`; "Approve all N steps", "Change something", "No"
-  Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"): the tools' logos and "One
+  Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"), but that while it waits on Approvals on a
+            computer its steps are rows and open in the panel ("Show all 3 steps"): the tools' logos and "One
             approval covers all N steps", the server's title, and each step in order as a button with its title and one line
             on what it changes. A closed step on a tool nobody has reviewed shows its own card's first rows instead, with "and N
             more" (`[data-step-more]`), so one yes never runs an input the card neither shows nor counts. A step opens inside the card, any number at once, to everything it changes: a batch step

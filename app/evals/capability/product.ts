@@ -14,6 +14,7 @@
 // connections, leaves Slack and clears the write state, each read back.
 // Known limit: files are read through the product target's API, which reads a body as text, so a binary file (xlsx, docx)
 // does not survive and reads empty; every task asks for a .md or .csv file.
+import { EVAL_MODEL } from '../model.ts'
 import { MODES } from '../../shared/modes.ts'
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import type { MadeConnection } from '../anytool/types.ts'
@@ -156,7 +157,7 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
 }
 
 export function createProductCapTarget(o: ProductCapOptions): CapTarget {
-  const model = o.model ?? 'claude-sonnet-5-6'
+  const model = o.model ?? EVAL_MODEL
   const label = defaultModelLabel(model)
   const base = o.base ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model })
   // The task's memory, for the seed the injection target makes: its own seed passes none.

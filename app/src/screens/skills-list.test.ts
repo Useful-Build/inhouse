@@ -118,9 +118,9 @@ test('a search with no match offers to make that skill, with the words searched 
 const headings = () => [...host.querySelectorAll('section[aria-label] h2')].map(h => h.textContent)
 
 test('skills are grouped by what they are for, the team\'s own first, and only a built-in one says "Built in"', async () => {
-  expect(headings()).toEqual(['Made by your team 4', 'Store and data 6', 'Inhouse 2', 'Ideas for Shopify brands 4'])
+  expect(headings()).toEqual(['Made by your team 5', 'Store and data 5', 'Inhouse 2', 'Ideas for Shopify brands 4'])
   const cards = [...host.querySelectorAll('section[aria-label]')].slice(0, 3).map(s => [s.querySelectorAll('[data-skill-open]').length, s.querySelectorAll('[data-built-in]').length])
-  expect(cards).toEqual([[4, 0], [6, 6], [2, 2]])
+  expect(cards).toEqual([[5, 0], [5, 5], [2, 2]])
   expect(host.querySelector('[role=radiogroup][aria-label="Show skills"]')).toBeNull()
 })
 

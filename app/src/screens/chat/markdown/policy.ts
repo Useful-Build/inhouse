@@ -74,6 +74,7 @@ interface DrawnNode { type: string; value?: string; tagName?: string; properties
  */
 export const textOf = (node: DrawnNode): string => {
   if (node.type === 'text') return node.value ?? ''
+  if (node.type === 'element' && node.tagName === 'br') return ' '
   if (node.type === 'element' && node.tagName === 'img') {
     const { alt, src } = node.properties ?? {}
     return typeof alt === 'string' && alt !== '' ? alt : typeof src === 'string' ? src : ''

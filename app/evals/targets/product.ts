@@ -12,6 +12,7 @@
 //   - a case whose grading needs something no route shows is "not graded on product" (`unobservable`), with the reason named;
 //   - cost is the server's settled figure for the turn (route 33's `cost`, whole cents), never the SDK's estimate.
 // Cases run one at a time: the brand's memory is shared, so a concurrent case would read another's seeded facts.
+import { EVAL_MODEL } from '../model.ts'
 import { promptFailure, promptSentOf } from '../prompt-version.ts'
 import { shopifyNotServed } from '../shopify-served.ts'
 import { mintPerson } from '../../server/auth/test-issuer-mint.ts'
@@ -140,15 +141,15 @@ const PEOPLE_KEYS: PersonKey[] = ['current', 'tom', 'lena']
 
 /**
  * The picker ids route 29 takes, by the API model id the harness's --model names: the mode that runs that model as it
- * ships. Fable 5.2 has none (Max runs Opus 5.6), so a run on it is refused here, never graded on another model.
+ * ships. Fable 5.2 and Haiku 5.5 have none, so a run on one is refused here, never graded on another model.
  */
-export const PICKER_OF: Record<string, string> = { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
+export const PICKER_OF: Record<string, string> = { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet' }
 
 /**
- * The model that judges what the patterns can't settle: the cheapest one the brand serves, run as a turn of the eval brand,
- * so the brand's own ledger meters it and its Spending cap holds it.
+ * The mode that judges what the patterns can't settle (Opus 5.6 at Medium): a judge weaker than the model it grades calls
+ * right answers wrong. Run as a turn of the eval brand, so the brand's own ledger meters it and its Spending cap holds it.
  */
-export const JUDGE_PICKER = 'haiku'
+export const JUDGE_PICKER = 'opus'
 
 export interface ProductTargetOptions {
   paid: boolean
@@ -325,7 +326,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   if (!runTag || !/^[0-9]{1,20}(-[0-9]{1,6})?$/.test(runTag)) throw new ProductTargetRefusal('refusing: no run tag as a run id and attempt (INHOUSE_EVAL_RUN like 44971615417-1, or GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT), so the case persons would collide')
   const origin = opts.env[EVAL_ORIGIN_VAR]
   if (!origin) throw new ProductTargetRefusal(`refusing: ${EVAL_ORIGIN_VAR} is not set`)
-  const picker = PICKER_OF[opts.model ?? 'claude-sonnet-5-6']
+  const picker = PICKER_OF[opts.model ?? EVAL_MODEL]
   if (!picker) throw new ProductTargetRefusal(`refusing: no model picker id for ${JSON.stringify(opts.model)}`)
   // Before any call: every request to the eval origin passes its Access lock with the service token.
   const edge = accessHeaders(opts.env)

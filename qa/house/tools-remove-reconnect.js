@@ -27,7 +27,8 @@ const connected = () => countOf("connected");
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 // A first connect sends the default levels by itself, so the next thing after consent is this heading.
 const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
-const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
+// The dialog's own button only: an unfinished tool's card on the list behind also starts "Sign in".
+const signIn = pg.getByRole("dialog").getByRole("button", { name: /^Sign in to / });
 
 let ready = false, drafted = "";
 await qa.step(`Remove ${VENDOR}: it asks first`, async () => {
@@ -62,7 +63,7 @@ if (ready) {
 
 if ((await connected()) === 0) {
   await qa.step(`Connect ${VENDOR} again, past its consent`, async () => {
-    const start = main.getByRole("button", { name: new RegExp(`^(Connect|Continue|Finish|Sign in|Try again), ${v}$`) }).first();
+    const start = main.getByRole("button", { name: new RegExp(`^(Connect|Finish|Sign in|Add API key|Try again), ${v}$`) }).first();
     if (await start.count()) await qa.click(start, await start.getAttribute("aria-label"));
     else {
       qa.note(`no Connect button on its row: connecting from its address`);
@@ -82,14 +83,31 @@ if ((await connected()) === 0) {
     if (!onInhouse()) {
       await pg.waitForLoadState("domcontentloaded").catch(() => {});
       qa.note(`at the vendor: ${new URL(pg.url()).host}`);
-      if (await pg.getByLabel(/password/i).count()) throw new Error(`BLOCKED: ${VENDOR} asks for a sign-in; Wasim must sign in and connect ${VENDOR} again`);
       const allow = pg.getByRole("button", { name: /^(Allow|Allow access|Authorize|Approve|Accept|Grant access|Continue)$/i }).first();
-      await qa.waitFor(allow, "The vendor's consent button", { timeout: 10000 });
-      await qa.click(allow, "Allow");
+      // A sign-in or sign-up form asks for an email or a password, which a consent page never does. It can have a
+      // "Continue" of its own, so the form is looked for before any button is taken for consent. A vendor's field
+      // needn't be tied to its label, so the inputs are also taken by their type.
+      const email = pg.getByRole("textbox", { name: /e-?mail|user ?name/i }).first();
+      const password = pg.getByLabel(/password/i).first();
+      const inputs = pg.locator('input[type=email], input[type=password], input[autocomplete~="username"]');
+      const form = async () => {
+        for (const field of [email, password, ...(await inputs.all())]) if (await field.isVisible()) return true;
+        return false;
+      };
+      const blocked = `BLOCKED: ${VENDOR} asks for a sign-in; Wasim must sign in and connect ${VENDOR} again`;
+      for (const end = Date.now() + 8000; Date.now() < end && !onInhouse() && !(await form()) && !(await allow.isVisible());) await qa.hold(500);
+      if (!onInhouse() && !(await form())) {
+        await qa.waitFor(allow, "The vendor's consent button", { timeout: 2000 });
+        // A form can draw after its buttons (a cookie banner's "Accept" first): let the page settle, then look again.
+        await pg.waitForLoadState("load").catch(() => {});
+        await qa.hold(1500);
+      }
+      if (!onInhouse() && (await form())) throw new Error(blocked);
+      if (!onInhouse()) await qa.click(allow, "Allow");
       // Approving can lead on to the vendor's own login (email, password, CAPTCHA): a flow never types those.
       await pg.waitForLoadState("domcontentloaded").catch(() => {});
       await qa.hold(1500);
-      if (!onInhouse() && (await pg.getByLabel(/password/i).count())) throw new Error(`BLOCKED: ${VENDOR} asks for a sign-in after consent; Wasim must sign in and connect ${VENDOR} again`);
+      if (!onInhouse() && (await form())) throw new Error(`BLOCKED: ${VENDOR} asks for a sign-in after consent; Wasim must sign in and connect ${VENDOR} again`);
     }
     const review = main.getByRole("button", { name: `Finish, ${VENDOR}`, exact: true });
     for (const end = Date.now() + 20000; Date.now() < end;) {

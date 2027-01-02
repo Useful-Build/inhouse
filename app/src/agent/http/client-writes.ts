@@ -421,6 +421,13 @@ export class HttpAgentWrites extends HttpAgentReads {
 
   /** Where the audit log downloads from. A relative path: the browser sends it to its own origin, with its sign-in. */
   auditExportUrl = (): string | null => '/api/audit/export.csv'
+  /** A long log streams for longer than an ordinary call may take. A 401, or a 403 for a person who was removed, is the signed-out state. */
+  downloadAuditCsv = async (): Promise<Blob> => {
+    try { return (await this.http.download(this.auditExportUrl()!, 300_000)).blob } catch (e) {
+      if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
+      throw e
+    }
+  }
   /** Where Export everything downloads from (route 95, data-access.ts). */
   dataExportUrl = (): string | null => dataExportPath()
   /** Route 96, before the page navigates to route 95. A 401, or a 403 for a person who was removed, is the signed-out state. */

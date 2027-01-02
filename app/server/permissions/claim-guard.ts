@@ -32,10 +32,6 @@ import type { OperationEntry, WriteOperationKey } from '../outbox/operations/typ
 import { membersApproveSql } from './members-approve.ts'
 import { ANY_SCOPE, POLICY_REV, SWITCH_APPROVER } from './policy.ts'
 
-const list = (n: number) => Array.from({ length: n }, () => '?').join(', ')
-/** `col IN (...)` over a possibly empty list (SQLite takes `IN ()`, but say what's meant). */
-const inList = (col: string, keys: readonly string[]) => (keys.length === 0 ? '0' : `${col} IN (${list(keys.length)})`)
-
 /** The flags the guard reads from each operation's entry. */
 export type GuardTable = Readonly<Record<WriteOperationKey, Pick<OperationEntry, 'memberMay' | 'effects' | 'connector'>>>
 
@@ -51,6 +47,15 @@ export type GuardTable = Readonly<Record<WriteOperationKey, Pick<OperationEntry,
 export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { sql: string; params: unknown[] } {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('claimGuardSql: alias must be a plain identifier')
   const a = alias
+  // Each value is bound where the SQL below names it, so the parameters are always in their `?`s' order.
+  const params: unknown[] = []
+  const bind = (value: unknown) => {
+    params.push(value)
+    return '?'
+  }
+  // A list is one bound JSON value, however long: D1 refuses a statement with more than 100 bound values, so one for each
+  // operation would stop every approved send once enough operations exist.
+  const inList = (col: string, keys: readonly string[]) => `${col} IN (SELECT value FROM json_each(${bind(JSON.stringify(keys))}))`
   const memberMay = OPERATION_KEYS.filter(k => table[k].memberMay)
   const effectful = OPERATION_KEYS.filter(k => Object.values(table[k].effects).some(Boolean))
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
@@ -63,7 +68,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`
   const sql = `(
   (${inList(`${a}.operation`, off)} OR EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max))
-  AND ${a}.policy_rev = ?
+  AND ${a}.policy_rev = ${bind(POLICY_REV)}
   AND (${inList(`${a}.operation`, off)} OR EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
     AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)))
   AND EXISTS (SELECT 1 FROM members am WHERE am.id = ${a}.asked_by AND am.kind = 'person' AND am.status = 'active'
@@ -78,7 +83,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
         JOIN members gm ON gm.id = ${a}.asked_by
         WHERE g.id = ${a}.grant_id AND g.revoked_at_ms IS NULL AND g.account_id = ${a}.account_id
           AND g.account_gen = ${a}.account_gen AND g.operation = ${a}.operation
-          AND g.ceiling_rev = gc.lowered_rev AND g.policy_rev = ?
+          AND g.ceiling_rev = gc.lowered_rev AND g.policy_rev = ${bind(POLICY_REV)}
           AND ${a}.records <= gc.bulk_threshold AND ${a}.units <= g.units_max
           AND (CASE WHEN g.holder = 'brand' AND g.scope_key = '${ANY_SCOPE}' AND g.routine_id IS NULL THEN 1
             WHEN g.scope_key <> ${a}.scope_key THEN 0
@@ -95,16 +100,5 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
       AND ${inList(`${a}.operation`, mcp)})
   )
 )`
-  // Parameters in the order their `?` appear above.
-  const params: unknown[] = [
-    ...off,
-    POLICY_REV,
-    ...off,
-    ...memberMay,
-    ...slack,
-    ...effectful, ...off, POLICY_REV,
-    ...memberMay,
-    ...mcp,
-  ]
   return { sql, params }
 }

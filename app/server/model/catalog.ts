@@ -14,7 +14,7 @@ import type { Effort } from '../../shared/contract/common.ts'
 import type { ErrorReason } from '../../shared/contract/common.ts'
 import { EFFORT_LABELS } from '../../shared/contract/settings-table.ts'
 import type { ModelKey } from '../../shared/contract/settings-table.ts'
-import { MODEL_FACTS, MODES } from '../../shared/modes.ts'
+import { MODEL_FACTS, MODES, RETIRED, isRetired } from '../../shared/modes.ts'
 import type { Mode } from '../../shared/modes.ts'
 
 /** One input-token tier of a model's price card (8.3). Rates in micro-USD per million tokens. */
@@ -41,7 +41,7 @@ export interface Price {
 
 export interface CatalogModel {
   /** Its short key, the value of `tm:<mode>:model`. Never a mode's id, though the two are spelled alike: several modes may run one model. */
-  id: ModelKey
+  id: ModelKey | typeof RETIRED.id
   name: string
   /** The Messages API model id. */
   apiId: string
@@ -74,7 +74,8 @@ export const CATALOG: readonly CatalogModel[] = [
   { id: 'opus', name: MODEL_FACTS.opus.name, apiId: 'claude-opus-5-6', formerApiIds: ['claude-opus-5-5'], price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
   { id: 'sonnet', name: MODEL_FACTS.sonnet.name, apiId: 'claude-sonnet-5-6', formerApiIds: ['claude-sonnet-5-5'], price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
   {
-    id: 'haiku', name: MODEL_FACTS.haiku.name, apiId: 'claude-haiku-5-5',
+    // No mode runs on it any more: turns that started on it, or with it beside them, still finish, and are priced.
+    id: RETIRED.id, name: RETIRED.model, apiId: 'claude-haiku-5-5',
     price: {
       tiers: [
         { uptoInputTokens: 100_000, input: usd(0.1), output: usd(0.5), cacheWrite5m: usd(0.125), cacheWrite1h: usd(0.2), cacheRead: usd(0.01) },
@@ -115,7 +116,7 @@ export interface ResolvedModel {
   mode: Mode
   model: CatalogModel
   effort: Effort
-  /** The API id the engine's background calls use (Haiku while Instant is on and it is priced, else the turn's model). */
+  /** The API id the engine's background calls and the chat's title use (`SIDE_MODEL`, or the turn's model when it has no price). */
   sideApiId: string
 }
 
@@ -124,35 +125,54 @@ export type ModelRefusal = { code: 'invalid' } | { code: 'forbidden'; reason: Ex
 /** Switched off only when `tm:<id>:on` is exactly `'off'`; a missing key or `'on'` is on (as derive.ts reads it). */
 const isOn = (modeId: string, settings: SettingsView) => settings[`tm:${modeId}:on`] !== 'off'
 
+/** The model a new turn's background calls run on. No mode's switch reaches it: with Fast off it still does them, not the turn's dearer model. */
+const SIDE_MODEL: ModelKey = 'sonnet'
+
+/** Whether a turn may make its background calls on `apiId`: a model we can price, the one a turn was stored with before today's included. */
+export const sideModelOn = (apiId: string): boolean => (modelByApiId(apiId)?.price ?? null) !== null
+
 /**
- * The cheap model the engine uses by itself beside the turn's own (Haiku for background calls, Sonnet for the
- * `researcher`), or null when the brand has it off. Its switch is the mode of the same id's. Never the model an Admin gave
- * that mode: Instant on Opus must not put every background call on Opus.
+ * The cheap model a dearer turn's `researcher` runs on (Sonnet), or null when the brand has Fast off. Never the model an
+ * Admin gave Fast: Fast on Opus must not put every helper on Opus.
  */
-export function helperModel(id: 'haiku' | 'sonnet', settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG): string | null {
-  const model = catalog.find(m => m.id === id)
-  return model && model.price !== null && isOn(id, settings) ? model.apiId : null
+export function helperModel(settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG): string | null {
+  const model = catalog.find(m => m.id === 'sonnet')
+  return model && model.price !== null && isOn(model.id, settings) ? model.apiId : null
 }
 
 /**
- * What a turn runs on, from the mode's id and the brand's settings: an unknown mode → `invalid`; one switched off, or with
- * no priced model → `forbidden`/`model_off`. The model is `tm:<id>:model`'s when it's one we can price, else the mode's
- * own; the effort is `tm:<id>:effort`'s label, else the mode's own.
+ * What a turn runs on, from the mode's id and the brand's settings: an unknown mode → `invalid`; one switched off or gone
+ * (`RETIRED`), or with no priced model → `forbidden`/`model_off`. The model is `tm:<id>:model`'s when it's one a mode may
+ * run on and we can price, else the mode's own; the effort is `tm:<id>:effort`'s label, else the mode's own.
  * `catalog` is for tests only (a priced copy); every caller uses the default.
  */
 export function resolveModel(
   modeId: string, settings: SettingsView, catalog: readonly CatalogModel[] = CATALOG,
 ): ResolvedModel | { refused: ModelRefusal } {
+  if (isRetired(modeId)) return { refused: { code: 'forbidden', reason: 'model_off' } }
   const mode = MODES.find(m => m.id === modeId)
   if (!mode) return { refused: { code: 'invalid' } }
-  const priced = (key: unknown) => catalog.find(m => m.id === key && m.price !== null)
+  const priced = (key: unknown) => catalog.find(m => m.id === key && m.id !== RETIRED.id && m.price !== null)
   const model = priced(settings[`tm:${mode.id}:model`]) ?? priced(mode.model)
   if (!model || !isOn(mode.id, settings)) return { refused: { code: 'forbidden', reason: 'model_off' } }
   const label = settings[`tm:${mode.id}:effort`]
   const effort = typeof label === 'string' && Object.hasOwn(EFFORT_BY_LABEL, label)
     ? EFFORT_BY_LABEL[label as keyof typeof EFFORT_BY_LABEL]
     : mode.effort
-  return { mode, model, effort, sideApiId: helperModel('haiku', settings, catalog) ?? model.apiId }
+  return { mode, model, effort, sideApiId: priced(SIDE_MODEL)?.apiId ?? model.apiId }
+}
+
+/**
+ * The model a turn under way asks for, when it may still call it under the brand's settings now: its own by the switch of
+ * the mode it runs in (one that is gone included, so a turn that started on it finishes), its side model by none, and its
+ * helpers' by the switch of the mode spelled like it (`helperModel`). Null: off, or a model the catalogue doesn't know.
+ */
+export function modelStillOn(apiId: string, turn: { model: string; sideModel: string; pickerId?: string }, settings: SettingsView): CatalogModel | null {
+  const entry = modelByApiId(apiId)
+  if (!entry || entry.price === null) return null
+  if (apiId !== turn.model && apiId === turn.sideModel) return entry
+  const mode = apiId === turn.model ? turn.pickerId ?? entry.id : entry.id
+  return (isRetired(mode) || MODES.some(m => m.id === mode)) && isOn(mode, settings) ? entry : null
 }
 
 /** Whether `a` is a weaker, cheaper model than `b` (API ids, former ones included): the catalogue is strongest first. */

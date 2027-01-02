@@ -158,6 +158,18 @@ describe('cleanPushedAnswers', () => {
       expect(await stamped(written, [T(1)])).toEqual({ text: written, stamp: [T(1)] })
     })
 
+    it('a <br> before an address in a label, which the chat reads as a space, leaves no list to hide behind: the place is checked and removed', async () => {
+      const { leaks, asked } = refusing('SECRET')
+      const written = `| Items |\n| --- |\n| [<br>https:// see](${T(1)})/SECRET |`
+      const out = await cleanPushedAnswers([assistant(written)], { leaks, tool: async hrefs => new Set(hrefs.filter(h => h === T(1))) })
+      const block = ((out.events[0] as Extract<RunEvent, { type: 'sdk' }>).message.message as { content: Record<string, unknown>[] }).content[0]!
+      expect(asked).toContain(`${T(1)})/SECRET`)
+      expect(out.removed).toBe(1)
+      // The link is what held the address: what stays after it is words, with no address in front of them.
+      expect(block.text).toBe(`| Items |\n| --- |\n| ${LINK_REMOVED}/SECRET |`)
+      expect(block[TOOL_LINKS]).toBeUndefined()
+    })
+
     it('a recorded link whose label a blocked address touches stays blocked, and its clean copy elsewhere is kept', async () => {
       const written = `[a](${B})[buyer.k](${T(1)})@shop-example.net`
       expect(await stamped(written, [T(1)])).toEqual({ text: written, stamp: [] })

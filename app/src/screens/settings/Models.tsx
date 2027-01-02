@@ -6,6 +6,7 @@ import { agent } from '../../agent'
 import { Button, Switch, Window } from '../../ui'
 import { useEscape } from '../../ui/fields'
 import { RadioDot, RadioGroup, RadioOption } from '../../ui/radio'
+import { savedMode } from '../../../shared/modes'
 import type { Row } from './content'
 import { CARD, ROW_TEXT, ROW_TITLE, RowSelect, SavedMark, type Ask } from './SettingRow'
 import { sayWhenSaved } from './saved'
@@ -32,7 +33,7 @@ interface Kind {
 }
 const KINDS: Record<'task' | 'image', Kind> = {
   // The everyday model, then the quick one.
-  task: { name: 'task model', columns: '@xl:grid-cols-models', level: 'Thinking', setting: 'g:mode', saves: m => m.title, next: ['Smart', 'Fast'] },
+  task: { name: 'task model', columns: '@xl:grid-cols-models', level: 'Thinking', setting: 'g:mode', saves: m => savedMode({ id: m.mode.id, label: m.title }), next: ['Smart', 'Fast'] },
   image: { name: 'image model', columns: '@xl:grid-cols-image-models', level: 'Quality', setting: 'im:default', saves: m => m.mode.id, next: [] },
 }
 const LAST_ONE = 'One model has to stay on'

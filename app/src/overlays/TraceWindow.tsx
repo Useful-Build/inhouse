@@ -132,7 +132,7 @@ function TechDetail({ row, dur }: { row: TraceRow; dur: string }) {
   const failed = kind === 'fail' || row.outcome === 'error'
   const detail = row.detail ?? ''
   const parts = [detail, row.io?.input ? `Input:\n${row.io.input}` : '', row.errorText ? `Error:\n${row.errorText}` : ''].filter(Boolean)
-  const body = parts.join('\n\n') || '—'
+  const body = parts.join('\n\n')
   return (
     <CodeBlock size="sm" variant={failed ? 'destructive' : 'default'} className="relative z-raised">
       <CodeBlockHeader>
@@ -145,10 +145,14 @@ function TechDetail({ row, dur }: { row: TraceRow; dur: string }) {
           {row.io?.denied && <Badge variant="destructive">denied</Badge>}
         </CodeBlockTitle>
       </CodeBlockHeader>
-      <CodeBlockActions>
-        <CodeBlockCopyButton value={body} />
-      </CodeBlockActions>
-      <CodeBlockContent wrap>{body}</CodeBlockContent>
+      {body !== '' && (
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={body} />
+        </CodeBlockActions>
+      )}
+      {body === ''
+        ? <p className="px-3 py-2 text-sm text-muted-foreground">Nothing else was recorded for this step.</p>
+        : <CodeBlockContent wrap>{body}</CodeBlockContent>}
     </CodeBlock>
   )
 }
