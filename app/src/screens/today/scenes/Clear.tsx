@@ -13,7 +13,7 @@ import { leadLine, salesChange, type ReceiptGroup, type ReceiptRow } from '../..
 import { saidPlainly } from '../../../state/new-task-sets'
 import { Icon, LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
-import { AskRow, Lead, SceneTitle, Slab, Tag } from './parts'
+import { AskRow, Lead, Eyebrow, SceneTitle, Slab } from './parts'
 
 const pct = (n: number) => `${(Math.abs(n) * 100).toFixed(1)}%`
 
@@ -66,7 +66,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
           // No run in the window Today shows: nothing was checked, so no count and no all clear; when the next one runs.
           <>
             <div className="flex items-center gap-3">
-              <Tag tone="neutral">NEXT CHECK</Tag>
+              <Eyebrow>Next Check</Eyebrow>
               <span className="flex-1 text-sm font-medium text-foreground-3">{next ?? 'The morning check'}</span>
             </div>
             <SceneTitle className="mt-3.5">No recent check to show.</SceneTitle>
@@ -75,7 +75,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
         ) : (
           <>
             <div className="flex items-center gap-3">
-              {leftOut ? <Tag tone="neutral">CHECKED</Tag> : <Tag tone="success">ALL CLEAR</Tag>}
+              <Eyebrow>{leftOut ? 'Checked' : 'All Clear'}</Eyebrow>
               <span className="flex-1 text-sm font-medium text-foreground-3">{title}</span>
               {took && <span data-took className="text-note text-muted-foreground tabular-nums">{took}</span>}
             </div>
@@ -152,7 +152,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
           {leads.length > 0 && (
             <Slab label="Worth a look" data-worth-a-look className="px-4.5 pt-4.5 pb-4">
               <div className="flex items-center gap-3 px-1">
-                <Tag tone="neutral">WORTH A LOOK</Tag>
+                <Eyebrow>Worth a look</Eyebrow>
                 <span className="flex-1 text-sm text-muted-foreground">Not urgent, just close to a line</span>
               </div>
               <div className="mt-3 flex flex-col gap-1.5">

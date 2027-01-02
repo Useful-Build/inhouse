@@ -584,7 +584,7 @@ Chat: what the agent made (S-50, S-51)
             leaves the answer; a video keeps its file card below, a picture has none (its Download is on it)
             unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
             pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
-            stays on one line
+            stays on one line, and a `<br>` between two items in a cell breaks the line (any other HTML shows as written)
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
             e2e/file-download.spec.ts (the demo's saved SVG as one card with one Download; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
@@ -756,7 +756,7 @@ Chat: the results the agent chose, and its drafts
   Expected: the results show in the agent's order, six first as ever, then any picture it never chose (one made later, one it
             left out). Under them one closed row, "Show 13 drafts" ("Show 1 draft"), with the quiet words "Pictures made
             along the way"; open, the drafts are small tiles with what any picture has on it. A picture that failed goes in with the
-            drafts, uncounted, and stays after the results when there are none. In an answer with no choice nothing changes: every
+            drafts, uncounted, and stays after the results when there are none (none made, or none that can be read: then there's no row). In an answer with no choice nothing changes: every
             picture shows as it was made and there's no row; the same for one stopped before the choice, and for one
             that saved only drafts. A deleted result leaves its place empty, never to a draft, and a deleted draft isn't
             counted in the row; both count in the line that says how many are deleted. Pictures made for a page, a PDF or a
@@ -767,7 +767,8 @@ Chat: the results the agent chose, and its drafts
             moves. With Show all open the drafts start open. A choice that is the first thing to draw (only pictures
             made for a file, or saved by the agent's own code) waits the same way, with nothing there until then. A second choice
             changes it once more, and only what it moved; a drafts row already there stays still. The keyboard stays on the same
-            control of the same picture, or goes to the first result when that picture is behind the row or folded away. A
+            control of the same picture, or goes to the first result when that picture is behind the row or folded away (only
+            focus that shows: after a mouse press nothing is focused, so no tooltip opens). A
             reload, another tab or coming back to the task shows the same at once, with no motion. In the large viewer the
             results are one set and the drafts another, each with its own count, and a picture open through the change stays open.
             A chosen picture no image model made fills its tile at its own shape, as a made one does, once the server has
@@ -1119,8 +1120,9 @@ Chat: the model service refuses or can't measure a step
             at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
             answer right now. Write to Inhouse support at ...", alone, without the engine's "API Error: 400". A request the
             model itself declines never moves to another model: it's asked once more on the same one. When that ends the turn,
-            the task says "The AI model declined this request. Try rephrasing it, or start a new task." above "Your Inhouse
-            agent couldn't finish this answer.", and the steps so far are charged; a turn that goes on and answers says
+            the task says "The AI model declined this request. Try rephrasing it, or start a new task." (for a turn nobody
+            typed, a routine's or a follow-up's, only the first sentence) above "Your Inhouse agent couldn't finish this
+            answer.", and the steps so far are charged; a turn that goes on and answers says
             nothing about it. Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
@@ -1231,7 +1233,7 @@ Chat: New Task's composer
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
-  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "NEEDS ATTENTION" and
+  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "Needs Attention" and
             one `[data-attention-row=<key>]` per tool; src/components/tools-attention.ts (which tools and why),
             src/components/ToolsAttention.tsx (the rows)
   Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
@@ -1913,7 +1915,8 @@ Chat: the steps window ("What your Inhouse agent did")
             sheet too). A "Problems" (Technical
             "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press.
             A step that asked for approval says "Asked for approval", which stays true once the card is answered. "Waits"
-            counts each approval card and question the run put to a person, answered or not, never a change Always allow let through
+            counts each approval card and question the run put to a person, answered or not, never a change Always allow let through. In Technical view a step with nothing recorded says "Nothing else was recorded for this step.", with
+            no Copy
   Covered:  src/overlays/TraceWindow.test.ts, server/do/brand-agent/asks.test.ts (when a run asked a person), server/api/routines.test.ts (route 33),
             server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
             src/screens/chat/traces.test.ts (reading a running trace again, the growing wait)
@@ -2117,7 +2120,8 @@ Chat: queue and edit
             its answer is followed even when a question sent meanwhile fails. Stop pressed before a question has left
             keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused
             with Edit, Send now and Remove, and Send now never asks it twice; a reload keeps its words, not its files
-            (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload
+            (product). Its failed line has no Try again of its own: the waiting message's Send now is the one way to send
+            it. A question in the thread that failed, or whose send hadn't answered, comes back from a reload
             the same way, each of several, whatever the composer holds, but never one that was edited or deleted
             (product); one that had files or a quote says under its words that they weren't kept
             (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was

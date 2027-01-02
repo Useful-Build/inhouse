@@ -12,6 +12,7 @@
 //   - a case whose grading needs something no route shows is "not graded on product" (`unobservable`), with the reason named;
 //   - cost is the server's settled figure for the turn (route 33's `cost`, whole cents), never the SDK's estimate.
 // Cases run one at a time: the brand's memory is shared, so a concurrent case would read another's seeded facts.
+import { EVAL_MODEL } from '../model.ts'
 import { promptFailure, promptSentOf } from '../prompt-version.ts'
 import { shopifyNotServed } from '../shopify-served.ts'
 import { mintPerson } from '../../server/auth/test-issuer-mint.ts'
@@ -325,7 +326,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   if (!runTag || !/^[0-9]{1,20}(-[0-9]{1,6})?$/.test(runTag)) throw new ProductTargetRefusal('refusing: no run tag as a run id and attempt (INHOUSE_EVAL_RUN like 44971615417-1, or GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT), so the case persons would collide')
   const origin = opts.env[EVAL_ORIGIN_VAR]
   if (!origin) throw new ProductTargetRefusal(`refusing: ${EVAL_ORIGIN_VAR} is not set`)
-  const picker = PICKER_OF[opts.model ?? 'claude-sonnet-5-6']
+  const picker = PICKER_OF[opts.model ?? EVAL_MODEL]
   if (!picker) throw new ProductTargetRefusal(`refusing: no model picker id for ${JSON.stringify(opts.model)}`)
   // Before any call: every request to the eval origin passes its Access lock with the service token.
   const edge = accessHeaders(opts.env)

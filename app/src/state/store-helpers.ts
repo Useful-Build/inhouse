@@ -10,6 +10,8 @@ import { closedPanel } from './side-panel'
 import { openChatKey, own, without } from './store-types'
 import type { ChatEntry, UiState, ChatAdds } from './store-types'
 
+export { forgetTaskClock } from '../screens/chat/task-clock'
+
 /** Unique per page load, so ids made after a reload (chats, messages) never take an older one's. */
 export const chatSession = Date.now().toString(36)
 let msgSeq = 0

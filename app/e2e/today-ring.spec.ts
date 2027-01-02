@@ -70,8 +70,8 @@ test('dark: the board at 1440 x 900: the header, the ring, the dock and its line
   await expect(page.locator('[data-today-stake]')).toHaveText('$2,036.94')
   await expect(page.locator('[data-today-side]')).toContainText('at stake in 3 of 6')
   await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
-  await expect(bandDots(page)).toContainText('NOW')
-  await expect(bandDots(page)).toContainText('TODAY')
+  await expect(bandDots(page)).toContainText('Now')
+  await expect(bandDots(page)).toContainText('Today')
   await expect(bandDots(page).getByRole('button')).toHaveCount(6)
   // The old small "Today" title is gone from the top bar.
   await expect(page.getByRole('banner').locator('[data-topbar-title]')).toHaveText('')
@@ -91,7 +91,7 @@ test('dark: the board at 1440 x 900: the header, the ring, the dock and its line
 
   // The front card, top to bottom.
   const front = frontCard(page).locator('[data-ring-front-face]')
-  for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
+  for (const text of ['Now', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
     await expect(front).toContainText(text)
   // Each card leads with the number for its own problem and the words for it, as one line.
   for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
@@ -152,7 +152,7 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await page.keyboard.press('Enter')
   const back = page.locator('[data-ring-back]')
   await expect(back.getByRole('button', { name: 'Back to the card' })).toBeFocused()
-  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Nov 4', 'Reply due', 'Nov 18, 11:59 PM', 'Carrier status', 'Delivered Oct 31', 'First found yesterday.', 'Read only, nothing was changed.'])
+  for (const text of ['How I found this', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Nov 4', 'Reply due', 'Nov 18, 11:59 PM', 'Carrier status', 'Delivered Oct 31', 'First found yesterday.', 'Read only, nothing was changed.'])
     await expect(back).toContainText(text)
   // The check's report for everyone, its steps for an admin.
   await expect(back.getByRole('link', { name: 'Open check report' })).toHaveAttribute('href', /^#\/routines\/routine-morning-check\/runs\//)
@@ -339,7 +339,7 @@ test('An unsent Ask Inhouse card returns after Approvals with its chip and quest
   await expect(ringCards(page)).toHaveCount(5)
   await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
   await page.getByRole('tab', { name: /^Handled today/ }).click()
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Asked Inhouse')
   await dock(page).getByRole('button', { name: 'Open task' }).click()
   await expect(page).toHaveURL(task)
 })
@@ -398,10 +398,10 @@ test('What a later check changed: NEW and MOVED UP on the card, when it was foun
   await open(page, fx)
   await turnTo(page, UNSHIPPED)
   const front = frontCard(page).locator('[data-ring-front-face]')
-  await expect(front.locator('[data-fresh=up]')).toContainText('MOVED UP')
+  await expect(front.locator('[data-fresh=up]')).toContainText('Moved Up')
   await expect(front.getByRole('button', { name: 'How I found this, from Shopify and ShipBob', exact: true })).toBeVisible()
   await turnTo(page, REFUNDS)
-  await expect(front.locator('[data-fresh=new]')).toContainText('NEW')
+  await expect(front.locator('[data-fresh=new]')).toContainText('New')
   await front.locator('[data-fresh=new]').hover()
   await expect(page.getByRole('tooltip')).toHaveText(/^New since the 7:30\sAM check$/)
   await expect(front.locator('[data-clock]')).toHaveText(/Found at 7:30\sAM$/)
@@ -452,7 +452,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   // Newest first.
   await expect(ringCards(page)).toHaveCount(3)
   await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('NOT A PROBLEM')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Not a problem')
   // Found by a later check, but handled: no NEW beside the stamp, so the area still fits.
   await expect(page.locator('main [data-fresh]')).toHaveCount(0)
   await expect(dock(page).locator('[data-dock-note]')).toHaveText(/^Not a problem at \d{1,2}:\d\d\s[AP]M$/)
@@ -462,7 +462,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
   await expect(ringCards(page)).toHaveCount(2)
   await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('BACK TOMORROW')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Back Tomorrow')
 
   await page.getByRole('tablist', { name: "Today's cards" }).getByRole('tab', { selected: true }).focus()
   await page.keyboard.press('ArrowLeft')
@@ -470,7 +470,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await expect(ringCards(page)).toHaveCount(4)
   await bandDots(page).getByRole('button', { name: `${DISPUTE}, done. Open Handled today`, exact: true }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('DONE')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Done')
   // The last one back returns to To do.
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()

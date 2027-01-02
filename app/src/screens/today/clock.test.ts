@@ -68,6 +68,15 @@ test('a page opened just after a time that passed still reads once it counts as 
   page.unmount()
 })
 
+test("a computer clock three minutes fast still reads after the server calls the check missed", async () => {
+  const at: number[] = []
+  const page = mount(() => at.push(Date.now()))
+  page.show(null, DUE)
+  await act(() => vi.advanceTimersByTimeAsync(20 * 60_000))
+  expect(at[0]! - 3 * 60_000).toBeGreaterThanOrEqual(DUE + ON_TIME_MS)
+  page.unmount()
+})
+
 test('a time further off than a timer can wait reads nothing until it comes', async () => {
   const month = 31 * 86_400_000
   const read = vi.fn()

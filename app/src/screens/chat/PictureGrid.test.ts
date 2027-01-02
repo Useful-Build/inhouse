@@ -411,6 +411,31 @@ describe('once the agent chose its results', () => {
     expect(document.activeElement).toBe(button(`Enlarge ${files[1]!.name}`))
   })
 
+  test('a mouse press the settle would strand moves no focus, so no tooltip opens by itself', async () => {
+    await render(files, calls)
+    const pressed = button('Edit image 7')!
+    // A press lands on the icon or the words inside the button, and the button takes the focus.
+    await act(async () => { (pressed.firstElementChild ?? pressed).dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    pressed.focus()
+    // What a browser answers for a button focused by the mouse.
+    const matches = Element.prototype.matches
+    vi.spyOn(pressed, 'matches').mockImplementation(s => s !== ':focus-visible' && matches.call(pressed, s))
+    await render(chose([2, 3, 4, 5, 6, 8, 7, 9]), calls)
+    await draw()
+    expect(document.activeElement?.getAttribute('aria-label') ?? null).not.toBe(`Enlarge ${files[1]!.name}`)
+  })
+
+  test("an answer whose only draft can't be read draws no drafts row, and a place that failed stays after the results", async () => {
+    await render(chose([1]).slice(0, 2), [call(3, { live: false, notMade: [{ n: 3, name: 'riviera-prints-3', why: 'late' }] })])
+    await draw()
+    await act(async () => { row()!.click() })
+    const draft = [...host.querySelectorAll<HTMLImageElement>('ol[aria-label="Drafts"] img')]
+    expect(draft).toHaveLength(1)
+    await act(async () => { draft[0]!.dispatchEvent(new Event('error')) })
+    expect(row()).toBeNull()
+    expect(host.querySelector('[data-picture="failed"]')).not.toBeNull()
+  })
+
   test('with the drafts open, the keyboard follows a picture in among them', async () => {
     await render(files, calls)
     await press(showAll())

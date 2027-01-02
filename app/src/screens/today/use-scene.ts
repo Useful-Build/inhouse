@@ -1,5 +1,4 @@
 // What Today's scenes share: the store's name, the words for a check's time, and the header's figure and ring for a scene.
-import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import type { Ctx } from '../../state/derive'
 import { useCtx } from '../../state/store'
@@ -36,7 +35,7 @@ export function useSceneMeter({ scene, steps, now, d }: Pick<SceneProps, 'scene'
       const { receipt, leftOut = [] } = ctx.data.todayScene
       const next = morningCheck(ctx)?.next
       const read = receiptRows(receipt ?? [], leftOut).filter(r => r.state !== 'notRead' || r.leftOut).length
-      return sceneMeter({ scene, checks: receipt === null ? null : read || PROBLEM_KEYS.length, next: next && next.ms > now ? nextCheckLabel(ctx, now, d) : null, leftOut: leftSome(ctx) })
+      return sceneMeter({ scene, checks: receipt === null ? null : read, next: next && next.ms > now ? nextCheckLabel(ctx, now, d) : null, leftOut: leftSome(ctx) })
     }
     case 'first': return sceneMeter({ scene, done: steps.filter(s => s.state === 'done').length, steps: steps.length })
     case 'failed': {

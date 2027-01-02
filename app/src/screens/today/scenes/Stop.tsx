@@ -7,7 +7,7 @@ import { bandOfCard } from '../../../state/today'
 import { LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { ToolLogos } from '../ToolLogos'
-import { AskRow, BandTag, Eyebrow, Lead, SceneButton, SceneTitle, Slab, Tag, type TagTone } from './parts'
+import { AskRow, BandTag, Eyebrow, Lead, SceneButton, SceneTitle, Slab, type TagTone } from './parts'
 
 /** `tools`: the logos under the words; `dim`: tools it never got to. */
 export interface StopRow { k: string; v: string; tone: 'warning' | 'success' | 'plain' | 'quiet'; tools?: readonly string[]; dim?: boolean }
@@ -15,7 +15,7 @@ export interface StopAction { label: string; go: () => void; busy?: boolean }
 
 const ROW_TONE = { warning: 'text-warning-text', success: 'text-success', plain: 'text-foreground', quiet: 'text-muted-foreground' } as const
 const BAND: Record<'now' | 'today' | 'week', { word: string; tone: TagTone }> = {
-  now: { word: 'NOW', tone: 'destructive' }, today: { word: 'TODAY', tone: 'warning' }, week: { word: 'WEEK', tone: 'neutral' },
+  now: { word: 'Now', tone: 'destructive' }, today: { word: 'Today', tone: 'warning' }, week: { word: 'Week', tone: 'brand' },
 }
 
 /** The status card on the left. */
@@ -25,7 +25,7 @@ export function StopCard({ scene, tag, area, title, sub, rows, main, second }: {
   return (
     <Slab label={title} data-scene-card={scene} className="px-6 pt-5.5 pb-5">
       <div className="flex items-center gap-3">
-        <Tag tone="warning">{tag}</Tag>
+        <Eyebrow>{tag}</Eyebrow>
         <span className="flex-1 text-sm font-medium text-foreground-3">{area}</span>
       </div>
       <SceneTitle className="mt-3.5">{title}</SceneTitle>
@@ -51,12 +51,12 @@ export function StopCard({ scene, tag, area, title, sub, rows, main, second }: {
   )
 }
 
-/** The right column: a caps title, an optional note beside it (how many, or how old), the rows, and a line under them. */
+/** The right column: a title, an optional note beside it (how many, or how old), the rows, and a line under them. */
 export function KeepList({ title, when, note, children }: { title: string; when: string | null; note: string; children: ReactNode }) {
   return (
-    <Slab label={title.charAt(0) + title.slice(1).toLowerCase()} data-keep className="px-4.5 pt-4.5 pb-3.5">
+    <Slab label={title} data-keep className="px-4.5 pt-4.5 pb-3.5">
       <div className="flex items-center gap-3 px-1">
-        <Eyebrow>{title}</Eyebrow>
+        <Eyebrow className="flex-1">{title}</Eyebrow>
         {when && <span className="text-note text-muted-foreground">{when}</span>}
       </div>
       <div className="mt-2.5 flex flex-col gap-1.5">{children}</div>

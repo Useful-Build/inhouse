@@ -71,6 +71,13 @@ export const checkDay = (ctx: Ctx, at: Instant, now: number, d: Display): string
   return days === 0 ? checkClock(ctx, at, d) : days === 1 ? 'yesterday' : fmtNearDay(at, now, d)
 }
 
+/** The clear card's name for its check: "The 2:00 PM check", or with the day when it wasn't today's. */
+export const checkTitle = (ctx: Ctx, at: Instant, now: number, d: Display): string => {
+  const days = daysBefore(at, now, d)
+  const clock = checkClock(ctx, at, d)
+  return days === 0 ? `The ${clock} check` : days === 1 ? `Yesterday's ${clock} check` : `The ${clock} check on ${fmtNearDay(at, now, d)}`
+}
+
 /** One tool of the running check: what it reads there and how far it is. */
 export interface CheckingTool { tool: string; name: string; note: string; state: 'done' | 'reading' | 'waiting' | 'skipped' }
 /**
@@ -174,7 +181,7 @@ export function sceneMeter(i: MeterInput): SceneMeter | null {
   const meter = (m: Omit<SceneMeter, 'label'>): SceneMeter => ({ ...m, label: `${m.big}, ${m.small}` })
   switch (i.scene) {
     case 'checking': return meter({ big: `${i.read} of ${i.sources}`, small: 'tools read', share: frac(i.read, i.sources), tone: 'brand', inside: { kind: 'text', text: `${Math.round(frac(i.read, i.sources) * 100)}%` } })
-    case 'clear': return i.checks === null
+    case 'clear': return i.checks === 0 ? null : i.checks === null
       ? meter({ big: i.next ?? 'Not checked', small: i.next ? 'next check' : 'no recent check', share: 0, tone: 'brand', inside: { kind: 'text', text: '' } })
       : meter({ big: i.leftOut ? 'Checked' : 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, ${i.leftOut ? 'some left out' : 'nothing found'}`, share: 1, tone: 'success', inside: { kind: 'check' } })
     case 'first': return meter({ big: `${i.done} of ${i.steps}`, small: 'steps done', share: frac(i.done, i.steps), tone: 'brand', inside: { kind: 'text', text: `${i.done}/${i.steps}` } })

@@ -399,7 +399,8 @@ export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now
   const first = firstName(userName(ctx))
   if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your Inhouse agent ready.", sub: null }
   const greeting = `Good ${input.partOfDay}, ${first}.`
-  if (input.kind === 'loading' || input.kind === 'error') return { greeting, headline: ' ', sub: null }
+  if (input.kind === 'loading') return { greeting, headline: 'Loading your day.', sub: null }
+  if (input.kind === 'error') return { greeting, headline: ' ', sub: null }
   if (input.kind === 'cards') return { greeting, headline: `${input.cards} ${input.cards === 1 ? 'thing needs' : 'things need'} you today.`, sub: null }
   const status = checkStatus(ctx)
   if (input.kind === 'check-failed' && status) {
