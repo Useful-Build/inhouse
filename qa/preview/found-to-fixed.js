@@ -23,8 +23,8 @@ async function handled(title, line) {
   await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Today" }), "Today");
   await qa.click(pg.getByRole("tab", { name: /^Handled today/ }), "Handled today");
   await qa.waitFor(front.getByText(line), line, { timeout: 5000 });
-  await qa.check("It's this problem's card, stamped CLOSED", async () =>
-    (await front.getAttribute("aria-label")) === title && (await front.locator("[data-band-chip]").innerText()).trim() === "CLOSED");
+  await qa.check("It's this problem's card, stamped Closed", async () =>
+    (await front.getAttribute("aria-label")) === title && (await front.locator("[data-band-chip]").innerText()).trim() === "Closed");
 }
 
 try {
