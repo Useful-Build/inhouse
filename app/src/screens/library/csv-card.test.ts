@@ -30,8 +30,8 @@ function drawn(text: string) {
 
 test('every header a card shows fits whole, and a column with no room is left out', () => {
   const d = drawn('date,day,orders,sales_total,cancelled\n2026-12-21,Monday,5,438.00,1\n2026-12-24,Thursday,8,765.50,0\n')
-  // Whole dates and days leave no room for the fourth column.
-  expect(d.heads).toEqual(['date', 'day', 'orders'])
+  // Whole dates and days leave no room for the fifth column.
+  expect(d.heads).toEqual(['date', 'day', 'orders', 'sales_total'])
   expect(d.cells).toBe(d.heads.length)
   d.heads.forEach((h, i) => expect(fits(h, d.widths[i]!), h).toBe(true))
   expect(d.widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
@@ -42,14 +42,14 @@ test('every header a card shows fits whole, and a column with no room is left ou
 
 test('a number is never cut: its column takes the room it needs, before words and later columns', () => {
   const d = drawn('Settlement,Paid,Expected,Gap\nOct 30 to Nov 12,"$18,420","$19,660","-$1,240"\n')
-  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected'])
+  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected', 'Gap'])
   expect(fits('$18,420', d.widths[1]!)).toBe(true)
   // An unrounded spreadsheet value: whole beside a short column, else its column is left out.
   const long = '0.03333333333333333'
   const short = columnWidths(['SKU', 'Rate'], [['A1', long]])
   expect(short).toHaveLength(2)
   expect(fits(long, short[1]!)).toBe(true)
-  expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
+  expect(columnWidths(['A header long enough to need the room', 'SKU', 'Rate'], [['A1', 'B2', long]])).toHaveLength(2)
   expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
 })
 
@@ -66,6 +66,22 @@ test('a short date or day is never cut beside a long header', () => {
 test('order ids and product names may be cut, so the money column stays', () => {
   const d = drawn('Order,Product,Units,Fee charged\n114-2231,Ridge 30L Pack,4,$96.30\n114-2247,Trail Shell Jacket,3,$72.20\n')
   expect(d.heads).toEqual(['Order', 'Product', 'Units', 'Fee charged'])
+})
+
+test('a column that would cut the ones before it to a few letters is left out', () => {
+  const head = ['Order', 'Product', 'Units', 'Fee charged', 'Correct fee']
+  const rows = [['114-2231', 'Ridge 30L Pack', '4', '$96.30', '$27.40'], ['114-2247', 'Trail Shell Jacket', '3', '$72.20', '$19.80']]
+  // Every header and number of the five would fit, with nothing left for the order ids and the product names.
+  expect(columnWidths(head, rows)).toHaveLength(4)
+})
+
+test('a longer file shows four rows over its count', () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  act(() => root.render(createElement(CsvFace, { text: `SKU,Units\n${[1, 2, 3, 4, 5, 6].map(n => `A${n},${n}`).join('\n')}\n`, cut: false })))
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(4)
+  expect(host.textContent).toContain('6 rows')
+  act(() => root.unmount())
 })
 
 test('dates are told in the forms spreadsheets write them, and a version or a fraction is not one', () => {

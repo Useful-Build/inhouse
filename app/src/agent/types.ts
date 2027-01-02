@@ -480,6 +480,8 @@ export interface AgentClient {
   refresh(list: RefreshList): Promise<void>
   /** Where the audit log downloads from, or null when the client builds the file itself (the demo, with shared/csv.ts). */
   auditExportUrl(): string | null
+  /** The export at that address, as a file to save. Rejects with an `AgentError` and saves nothing when it doesn't arrive whole. */
+  downloadAuditCsv(): Promise<Blob>
   /** Where Data and access's "Export everything" downloads from (route 95), or null when the client builds the file itself (the demo's invented sample). */
   dataExportUrl(): string | null
   /** Route 96: resolves when Export everything (route 95) would start now; rejects with an `AgentError` (a conflict for a brand too big for one download, a refusal, storage down). Nothing is checked in the demo, which builds its sample itself. */
@@ -490,6 +492,12 @@ export interface AgentClient {
    * serves a sample file.
    */
   downloadFile(fileId: string, o?: { preview?: boolean; library?: boolean }): Promise<{ blob: Blob; name: string | null }>
+  /**
+   * Resolves when this Library file would download now; rejects with an `AgentError` (gone, offline). The browser saves and
+   * draws files by their address, where an ended sign-in looks like any file: asking here puts the client in the
+   * signed-out state. Nothing is checked in the demo.
+   */
+  checkLibraryFile(id: string): Promise<void>
   /** Whether this client keeps attachments on the server (the real one). The demo doesn't: its files stay in the composer and the send names them by a made-up id. */
   uploadsFiles(): boolean
   /** Route 39: keeps `file` in the chat (which must exist) and answers its id. Rejects with an `AgentError` (a refusal has its `reason`) or `UploadCancelled` when `signal` aborts. */

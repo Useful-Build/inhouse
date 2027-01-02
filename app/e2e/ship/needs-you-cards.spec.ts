@@ -38,7 +38,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
     await expect(page.locator('main [data-finding]')).toHaveCount(3)
     await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
     const face = front(page).locator('[data-ring-front-face]')
-    await expect(face).toContainText('NOW')
+    await expect(face).toContainText('Now')
     await expect(face).toContainText('Orders')
     await expect(face).toContainText('14 open orders on Shopify')
     await expect(face).toContainText('5 units short')
@@ -47,7 +47,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
     // The flip shows every source it read, the rule, and that it changed nothing.
     await front(page).getByRole('button', { name: /^How I found this/ }).click()
     const back = page.locator('[data-ring-back]')
-    await expect(back).toContainText('HOW I FOUND THIS')
+    await expect(back).toContainText('How I found this')
     await expect(back).toContainText('The rule: any variant with more open orders than stock to ship them.')
     await expect(back).toContainText('Shopify')
     await expect(back).toContainText('ShipBob')

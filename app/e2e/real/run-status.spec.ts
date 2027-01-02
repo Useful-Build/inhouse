@@ -56,6 +56,9 @@ test('the line comes only from events and goes with the answer; the composer is 
   frame({ type: 'step', turnId: TURN, stepId: `${TURN}.s0`, label: 'Searching memory', tool: 'mcp__inhouse__memory_search' })
   await expect(said).toHaveText('Checking what it remembers')
   await expect(line.locator('[data-mark=searching]')).toHaveCount(1)
+  // Its stored end takes them away, with no live state to say the model moved on, as in a chat opened mid-answer.
+  frame({ type: 'step.ended', turnId: TURN, stepId: `${TURN}.s0` })
+  await expect(said).toHaveText('Thinking')
 
   // The answer's words as they're written: Writing your answer, then the words in the line's place, inert (a link, an in-app link
   // and a picture stay text and nothing is loaded), until their stored part takes their place.

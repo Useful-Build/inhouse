@@ -14,7 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
+import { DEFAULT_SETTINGS, MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { AFTER_CUT_OFF, CARRY_ON, allEvents, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
@@ -511,6 +511,18 @@ describe('the 8-hour cap, Cancel, Pause and authority', () => {
     expect(jobsOf(h)[0]).toMatchObject({ outcome: 'failed' })
   }))
 
+  it("a job that started on the mode that is gone carries on on the brand's default, whole", () => inAgent(async h => {
+    const { rootId, deps } = await startJob(h)
+    h.sql.exec("UPDATE turns SET model = 'claude-haiku-5-5', picker_id = 'haiku', effort = 'low' WHERE turn_id = ?", rootId)
+    deps.settingsAnswer = { refused: 'model_off' }
+    deps.defaultSettings = async () => DEFAULT_SETTINGS
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running' })
+    expect(liveTurn(h)).toMatchObject({ job_n: 2, model: 'claude-opus-5-6', picker_id: 'opus', effort: 'medium', side_model: 'claude-sonnet-5-6' })
+  }))
+
   it('a drain holds the continuation: tried again a minute later, then it starts', () => inAgent(async h => {
     await startJob(h)
     h.push(liveTurn(h)!.turn_id, ...maxTurns(5))
@@ -829,6 +841,7 @@ describe('review round 1', () => {
     expect(h.core.chatJob(CHAT)).toMatchObject({ outcome: 'budget', cause: 'month_cap' })
     const notice = jobNoticeInput(deps.sent[0])
     expect(notice.body).toBe(MONTH_CAP_BODY)
+    expect(MONTH_CAP_BODY).toContain('The workspace reached')
     expect(() => checkNotice(NOTICE_TEMPLATES, notice)).not.toThrow()
   }))
 })

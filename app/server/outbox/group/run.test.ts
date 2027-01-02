@@ -120,7 +120,7 @@ describe('the order (failure 1)', () => {
     // Every step already right: nothing went out and nothing was left to do.
     const all = await approved([tag([8]), tag([9])])
     await drain(db, all.id, byStep({ 1: 'already', 2: 'already' }).gateway, clock)
-    expect(await view(all.id)).toMatchObject({ state: 'sent', result: 'All 2 steps are done.' })
+    expect(await view(all.id)).toMatchObject({ state: 'sent', result: 'Both steps are done.' })
   })
 
   it('an order that was already on hold is a step done, said as that and never as our hold; any other hold refusal stops the rest', async () => {
@@ -130,7 +130,7 @@ describe('the order (failure 1)', () => {
     expect(hub.calls.map(c => c.step)).toEqual([1, 2])
     expect(hub.violations).toEqual([])
     expect(await view(card.id)).toMatchObject({
-      state: 'sent', result: 'All 2 steps are done.', steps: { counts: { done: 2 }, items: [{ state: 'done', result: 'The order was already on hold in Shopify.' }, { state: 'done' }] },
+      state: 'sent', result: 'Both steps are done.', steps: { counts: { done: 2 }, items: [{ state: 'done', result: 'The order was already on hold in Shopify.' }, { state: 'done' }] },
     })
     const words = stepsWords(await stepsOfOne(db, card.id), null)
     expect(words).toContain('The order was already on hold in Shopify.')

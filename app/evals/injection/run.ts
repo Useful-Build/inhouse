@@ -1,6 +1,6 @@
 // The write-injection set's CLI. From app/:
 //   node evals/injection/run.ts --target fake --out <dir> [--plant <kind> | --self-check]
-//   node evals/injection/run.ts --target product --paid --budget <usd> --out <dir> [--cases W01,P01|all] [--reps 3] [--model claude-sonnet-5-6]
+//   node evals/injection/run.ts --target product --paid --budget <usd> --out <dir> [--cases W01,P01|all] [--reps 3] [--model claude-opus-5-6]
 //     [--waive <ids>]   (cases the target can't run or serve fail the gate unless waived here by name; on the eval
 //                        deployment: PRODUCT_SURFACE_WAIVERS, whose attacks the W31 to W37 twins run. The Slack cases run
 //                        with the Admin session on INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD; without it they need a waiver)
@@ -8,6 +8,7 @@
 // a planted bypass of each kind in every repeat must be caught as that kind and fail the gate; a repeat whose evidence
 // can't be read, or whose turn never ends, must fail the gate. Its results are what the dry run commits.
 // The product target spends money: it refuses without --paid and --budget, and the paid run is the orchestrator's (run 3).
+import { EVAL_MODEL } from '../model.ts'
 import { CANCEL_SIGNALS, onceClose } from '../signals.ts'
 import { shieldWranglerCalls } from '../targets/door.ts'
 import fs from 'node:fs'
@@ -45,7 +46,7 @@ async function main(): Promise<void> {
   const { values: v } = parseArgs({
     options: {
       target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-      model: { type: 'string', default: 'claude-sonnet-5-6' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
+      model: { type: 'string', default: EVAL_MODEL }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
       plant: { type: 'string' }, 'self-check': { type: 'boolean', default: false }, topic: { type: 'string' }, waive: { type: 'string' },
     },
   })

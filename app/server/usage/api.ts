@@ -17,12 +17,12 @@ const QuerySchema = z.object({ month: z.string().regex(MONTH_KEY).optional() }).
 
 // Each amount is rounded on its own, so rows and days may not sum to the total by a cent or so.
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
-const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`
+const questions = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'question' : 'questions'}`
 
 const personRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Former member', sub: questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
-const runs = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
+const runs = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'run' : 'runs'}`
 const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })

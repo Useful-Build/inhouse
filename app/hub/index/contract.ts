@@ -572,6 +572,8 @@ export type WriteToolInfo = {
   reviewed?: true
   /** The tool changes many records in one call, so it is always `ask`. Absent: the review doesn't say so. */
   bulk?: true
+  /** Beside `bulk`: the call's list doesn't say how many records change, so the card says no number. */
+  uncounted?: true
   /** What each kind of call the tool takes does, by the review (shared/spend.ts): how the card reads, never what goes out. */
   calls?: NamedCalls
 }

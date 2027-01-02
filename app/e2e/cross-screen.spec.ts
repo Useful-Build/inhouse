@@ -2,6 +2,7 @@
 // other screens, focus returns, chat URLs, and the Library's selection, Undo, Escape, counts and data check.
 import { expect, fxFor, test } from './support/fx.js'
 import { showAll } from './support/show-all.js'
+import { openSearch, pickPlace } from './support/library.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { askFromToday as askAndOpen } from './support/today-ask.js'
@@ -106,12 +107,12 @@ test('Chats: a new chat starts clean, with no old reply and the default model', 
 
 test('Settings reach other screens: model, spending cap, alert level and member roles', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  await page.getByRole('radio', { name: 'Make Max the default', exact: true }).click()
-  await expect(page.getByRole('radio', { name: 'Make Max the default', exact: true })).toBeChecked()
+  await page.getByRole('button', { name: 'Make default: Expert', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Make default: Expert', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
   await side(page).getByRole('button', { name: 'New Task' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
   const cap = page.getByRole('textbox', { name: 'Monthly limit' })
@@ -130,7 +131,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
   await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
-  await expect(page.getByText('Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')).toBeVisible()
+  await expect(page.getByText('Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')).toBeVisible()
   await expect(page.getByText(/On track/)).toHaveCount(0)
   await keep(page, 'usage-1440', true)
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.
@@ -228,11 +229,11 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   await tabs.getByRole('radio', { name: /^All/ }).click()
   await cards.nth(0).click()
   await expect(bar).toContainText('1 selected')
-  await page.getByRole('navigation', { name: 'Library places' }).getByRole('button', { name: /^Routines/ }).click()
+  await pickPlace(page, 'Routines')
   await expect(bar).toContainText('Select files')
-  await page.getByRole('navigation', { name: 'Library places' }).getByRole('button', { name: /^All files/ }).click()
+  await pickPlace(page, 'Everywhere')
   await cards.nth(0).click()
-  await page.getByRole('searchbox', { name: 'Search library' }).fill('csv')
+  await (await openSearch(page)).fill('csv')
   await expect(bar).toContainText('Select files')
   await page.getByRole('searchbox', { name: 'Search library' }).fill('')
   await showAll(page, cards)
@@ -257,7 +258,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
     await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
   }
   await del(0)
-  await expect(page.getByText('Deleted 1 file')).toBeVisible()
+  await expect(page.getByText(/^Deleted [\w.-]+\.$/)).toBeVisible()
   await del(0)
   await expect(page.getByText('Deleted 2 files')).toBeVisible()
   await expect(cards).toHaveCount(total - 2)
@@ -265,7 +266,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   await expect(cards).toHaveCount(total)
 
   // Counts match what is shown, for every tab, while a search is on.
-  await page.getByRole('searchbox', { name: 'Search library' }).fill('morning')
+  await (await openSearch(page)).fill('morning')
   for (const name of ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']) {
     const t = tabs.getByRole('radio', { name: new RegExp(`^${name} \\d+$`) })
     const n = Number((await t.innerText()).replace(/\D/g, ''))

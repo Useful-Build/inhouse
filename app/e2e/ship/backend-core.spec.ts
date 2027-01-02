@@ -22,7 +22,7 @@
 import { deflateSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { AUDIT_CSV_HEADER } from '../../shared/csv.ts'
+import { auditCsvHeader } from '../../shared/csv.ts'
 import { parseCsv } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
@@ -222,7 +222,7 @@ test('S3: The change history shows that change with your name and the time; Expo
   const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Download CSV' }).click()])
   expect(download.suggestedFilename()).toBe('inhouse-audit-log.csv')
   const rows = parseCsv(await readFile(await download.path(), 'utf8'))
-  expect(rows[0]).toEqual([...AUDIT_CSV_HEADER])
+  expect(rows[0]).toEqual(auditCsvHeader(zone.id))
   // The file runs newest first too: its first setting line is this write.
   const newest = rows.slice(1).find(r => r[2] === 'changed a setting')
   expect(newest?.[1], 'the newest setting line in the file is the Admin\'s').toBe(people.admin.name)

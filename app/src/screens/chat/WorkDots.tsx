@@ -30,11 +30,10 @@ const DRAWN: Partial<Record<DotsState, ReactNode>> = {
 
 /**
  * A change of `state` plays the seam: the row folds into its middle dot and splits into the next move. The first state has
- * none. `still`: the state's last frame, for a turn that ended before this was drawn. `beat`: a count whose change plays the
- * seam too, though the state stays (a helper reported back).
+ * none. `still`: the state's last frame, for a turn that ended before this was drawn.
  */
-export function WorkDots({ state, still = false, beat = 0 }: { state: DotsState; still?: boolean; beat?: number }) {
-  const { n } = useChanges(`${state} ${beat}`)
+export function WorkDots({ state, still = false }: { state: DotsState; still?: boolean }) {
+  const { n } = useChanges(state)
   return (
     // Keyed by the change, so the seam and the next move start together from their first frame.
     <svg key={n} viewBox="0 0 24 24" aria-hidden="true" data-mark={state} data-seam={n > 0 || undefined} data-still={still || undefined}

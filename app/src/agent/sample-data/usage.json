@@ -93,20 +93,14 @@
     "model": [
       [
         "Sonnet 5.6",
-        "Fast · answers and drafted work",
-        46.4,
-        268,
-        "Fast · answers, drafted work, tasks in {channel}"
-      ],
-      [
-        "Haiku 5.5",
-        "Instant · morning check, routines, sorting tickets",
-        19.8,
-        112
+        "Fast · answers, routines and sorting tickets",
+        66.2,
+        380,
+        "Fast · answers, routines, tasks in {channel}"
       ],
       [
         "Opus 5.6",
-        "Smart and Max · hard questions and month-end checks",
+        "Smart and Expert · hard questions and month-end checks",
         12.2,
         32
       ]
@@ -243,20 +237,14 @@
       "model": [
         [
           "Sonnet 5.6",
-          "Fast · answers and drafted work",
-          147.96,
-          855,
-          "Fast · answers, drafted work, tasks in {channel}"
-        ],
-        [
-          "Haiku 5.5",
-          "Instant · morning check, routines, sorting tickets",
-          63.14,
-          357
+          "Fast · answers, routines and sorting tickets",
+          211.1,
+          1212,
+          "Fast · answers, routines, tasks in {channel}"
         ],
         [
           "Opus 5.6",
-          "Smart and Max · hard questions and month-end checks",
+          "Smart and Expert · hard questions and month-end checks",
           38.9,
           102
         ]

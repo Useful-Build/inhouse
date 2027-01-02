@@ -190,8 +190,13 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       // Refused as paused: the page may not know yet (an Admin paused after it loaded), and a known pause may carry another
       // time and person: read the real state, once, instead of guessing it.
       if (e instanceof AgentError && e.reason === REASON.paused) void this.loadPause()
+      this.modelRefused(e)
       throw e
     }
+  }
+  /** Refused for its model: the list this tab holds is older than the team's choice, or than the app, so it's read again and a retry starts on a mode that runs. */
+  private modelRefused(e: unknown): void {
+    if (e instanceof AgentError && e.reason === REASON.modelOff) void this.refreshModels()
   }
   /** Routes 30 and 31. */
   interrupt = (turnId: string): Promise<void> => guard(postTurnAction(this.http, turnId, 'interrupt').then(() => undefined, (e: unknown) => { throw this.fail(e) }))
@@ -593,6 +598,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const theirs = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.todayFix.safeParse(e.current) : null
       if (theirs?.success) show(theirs.data)
       else if (e instanceof AgentError && e.code === NOT_FOUND) void this.refreshList('problems', true)
+      this.modelRefused(e)
       throw e
     }
   })

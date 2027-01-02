@@ -1,11 +1,11 @@
 // Pure selectors: agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, RoutineHistoryRun, RoutineRunOutcome, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, type Display } from '../lib/format'
+import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, fmtWeekdayAt, majorOf, moneyOf, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, MODEL_KEYS, checkToolsOff } from '../../shared/contract/settings-table'
-import { MODEL_FACTS, MODES, modeSub } from '../../shared/modes'
+import { MODEL_FACTS, MODES, modeSavedAs, modeSub } from '../../shared/modes'
 
 export interface Ctx {
   agent: AgentState
@@ -311,7 +311,8 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   }
 }
 
-const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const uncap = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /** Names as a sentence lists them: "Shopify, Amazon and Meta Ads" (no Oxford comma). */
@@ -387,7 +388,7 @@ export function capStatus(ctx: Ctx): CapStatus {
 }
 
 /** Days in the calendar month for a `"YYYY-MM"` key, 30 when absent (the demo's months carry no key). A malformed key throws. */
-function monthLength(monthKey?: string): number {
+export function monthLength(monthKey?: string): number {
   if (monthKey === undefined) return 30
   const m = monthKey.match(/^(\d{4})-(0[1-9]|1[0-2])$/)
   if (!m) throw new Error(`usageSummary: malformed month key ${JSON.stringify(monthKey)}`)
@@ -420,7 +421,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
     ? `Closed at ${pctNum}% of the limit.`
     : noCap(m.cap) ? 'No monthly limit is set. Tasks, routines and jobs are paused until an admin sets one.'
     : reached
-      ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
+      ? 'Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
       : `Admins get a notification at ${m.alertAt}%${m.alertsChannel ? ', and your alerts channel gets a post' : ''}. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
@@ -501,7 +502,7 @@ export function draftView(ctx: Ctx, id: string): DraftView {
     lines: dr.lines,
     // A draft with no text of its own takes a note once a person writes one.
     body: agent.edits[id] ?? dr.body ?? null,
-    bodyLabel: dr.bodyLabel ?? (agent.edits[id] !== undefined ? 'Your note' : null),
+    bodyLabel: dr.bodyLabel ?? (agent.edits[id] !== undefined ? 'Your Note' : null),
     kind: dr.kind ?? (dr.body ? 'Email' : 'Draft'),
     sourceNames: srcLine,
     cta: dr.cta || 'Approve',
@@ -564,7 +565,7 @@ export const STOP_WORDS: Readonly<Record<string, string>> = {
   // Someone ended it, or what it ran in is gone.
   stopped: 'It was stopped', answer_stopped: 'Its answer was stopped', interrupted: 'It was interrupted', deleted: 'Its task was deleted',
   removed: 'The person it ran for was removed from the team', not_found: 'Its task is gone', waiting_answer: 'Its task was waiting for an answer',
-  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued",
+  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued", session_reset: 'Its task was reset',
   job_done: 'Its job had already finished', job_failed: 'Its job failed', job_cancelled: 'Its job was cancelled',
   job_time: 'Its job ran out of time', job_stuck: 'Its job stopped making progress', job_taken_over: 'Someone took over its job',
   // What it could read or make.
@@ -637,7 +638,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       rows.push({ ...base, ...when(morning.at), icon: 'link_off', text: `Couldn't read ${name}: the login expired`, who: 'Skipped', kind: 'problem', trace: morning.trace,
         iconTone: 'bg-destructive-tint text-destructive', why: `The ${name} login expired ${loginExpiredAt(at, d0)}.`,
         result: `It tried 3 times, then carried on without it. Today's list may be missing updates from ${name}. Nothing was changed.`,
-        by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Connectors. It reads it again at the next check.` })
+        by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Plugins > Connectors. It reads it again at the next check.` })
     }
     // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the
     // cards on Today: another routine found some of them.
@@ -719,11 +720,11 @@ export const whenOf = (r: { freq?: string; day?: string; time?: ClockTime; times
   return `${days} at ${clocksOf(r.times && r.times.length > 1 ? r.times : [r.time])}`
 }
 
-/** A routine's last run: "Last run today at 6:00 AM · found 6 things", "Last run Fri, Nov 13 · saved to Library". */
+/** A routine's last run: "Last run today at 6:00 AM. Found 6 things", "Last run Fri, Nov 13. Saved to Library". */
 export const lastRunLine = (last: { at: Instant; result?: string }, now: number): string => {
   const d0 = display()
   const day = fmtDayWord(last.at, now, d0)
-  return `Last run ${day === 'today' ? `today at ${fmtTime(last.at, d0)}` : day}${last.result ? ` · ${last.result}` : ''}`
+  return `Last run ${day === 'today' ? `today at ${fmtTime(last.at, d0)}` : day}${last.result ? `. ${cap1(last.result)}` : ''}`
 }
 
 /** Up to two capital letters from a name. */
@@ -783,7 +784,7 @@ export const thinkingModes = (data: AgentData, saved: Record<string, string>): T
 /** The model a new question uses: the saved Default model if it is on, else the agent's default, else the first mode that is on. */
 export const defaultModeId = (data: AgentData, saved: Record<string, string>): string => {
   const on = thinkingModes(data, saved).filter(m => m.on)
-  return (on.find(m => m.label === saved['g:mode']) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
+  return (on.find(m => m.id === modeSavedAs(saved['g:mode'])?.id) ?? on.find(m => m.id === data.defaultModel) ?? on[0])?.id ?? data.defaultModel
 }
 
 /** The mode a question uses: the one picked in the composer if the team can still use it, else the default. Undefined when the agent has no models. */
@@ -805,17 +806,17 @@ export function fillActivity(ctx: Ctx) {
 export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string; chatId?: string }
 
 /**
- * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today, 6:00 AM" or "Fri, Nov 13,
- * 6:00 AM", and the result. A Run now reads "Run now · <result>", or plain "Run now" while it runs.
+ * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today at 6:00 AM" or "Fri, Nov 13 at
+ * 6:00 AM", and the result. A Run now reads "Run now. <Result>", or plain "Run now" while it runs.
  */
 export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number): RoutineRunLine[] {
   const d0 = display()
   return runs.map((x, i): RoutineRunLine => {
     const t = fmtTime(x.at, d0)
     // A Run now with no result of its own ("It finished", the words for a run with nothing to report) reads plain "Run now".
-    const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now · ${x.result}`
+    const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now. ${cap1(x.result)}`
     return {
-      key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today, ${t}` : `${fmtWeekday(x.at, d0)}, ${t}`, text, outcome: x.outcome,
+      key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today at ${t}` : fmtWeekdayAt(x.at, d0), text, outcome: x.outcome,
       ...(x.trace ? { trace: x.trace } : {}), ...(x.chatId ? { chatId: x.chatId } : {}),
     }
   })

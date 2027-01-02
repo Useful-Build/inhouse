@@ -13,7 +13,7 @@ import { storedAnswers } from '../../shared/question-answers.ts'
 import type { QuestionAnswer } from '../../shared/question-answers.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import type { QuestionAt, QuestionStore } from './store.ts'
-import { answersOf, askedOfViewer, isChoiceCard, stepsOf } from './types.ts'
+import { answersOf, askedOfViewer, stepsOf, takesOptionsOnly } from './types.ts'
 import type { QuestionRow, QuestionViewer } from './types.ts'
 
 /** What the flow needs of the BrandAgent: the question each chat waits on, and the resume. */
@@ -22,6 +22,11 @@ export interface QuestionAgent {
   waits(chatIds: string[]): Promise<Record<string, string | null>>
   /** Resumes the chat's wait on this question with the answer given then (core.ts `resumeDeferred`, decision `allow`). */
   resume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal>
+  /**
+   * A question was closed here, by a read or a refused answer, which tell nobody: its notice is settled with it, so open
+   * tabs read their bells and Approvals again. It never throws. None where the object closes its own (an expiry).
+   */
+  closed?(): Promise<void>
 }
 
 /**
@@ -48,6 +53,7 @@ export async function deliver(store: QuestionStore, agent: QuestionAgent, row: Q
   }
   if (waitedOut(r)) return 'later'
   await store.unanswerable(row.id)
+  await agent.closed?.()
   return 'closed'
 }
 
@@ -73,12 +79,7 @@ export async function answerQuestion(
   const givenAtMs = p.givenAtMs ?? p.at.nowMs
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
-  // Own words go only into a chat that is the answerer's to read (decision 0032): their own, or the run chat of a
-  // routine they made. A question asked of every Admin sits in a system routine's run chat, which other Admins read and
-  // which holds no person's words, or in the run chat of a creator who isn't active; the resume would copy the words
-  // into that chat's tool calls and transcript. So, like a connect or a Library delete card, it takes one of its options only.
-  const optionsOnly = isChoiceCard(row) || row.asked_as === 'admins'
-  const answers = storedAnswers(stepsOf(row), optionsOnly, p.answer)
+  const answers = storedAnswers(stepsOf(row), takesOptionsOnly(row), p.answer)
   if (answers === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {
     if (p.at.nowMs >= row.expires_at_ms) return { refused: 'closed', current: row }
@@ -88,6 +89,7 @@ export async function answerQuestion(
     const waits = await agent.waits([row.chat_id])
     if (waits[row.chat_id] !== row.id) {
       await store.withdraw(row.id, p.at.nowMs)
+      await agent.closed?.()
       return { refused: 'closed', current: (await store.get(row.id))! }
     }
     await store.answer(row.id, answers, p.at, givenAtMs)
@@ -137,6 +139,7 @@ export async function openQuestions(store: QuestionStore, agent: QuestionAgent, 
     if (waits[r.chat_id] === r.id) live.push(r)
     else await store.withdraw(r.id, nowMs)
   }
+  if (live.length < rows.length) await agent.closed?.()
   return live
 }
 

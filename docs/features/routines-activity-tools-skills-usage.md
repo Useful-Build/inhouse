@@ -4,20 +4,20 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Routines: the list (Wave 4)
   Path:     Routines
-  Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
-            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
+  Selector: section "Built-in Checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
+            "Team Routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
             schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
-            "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
+            "<n> tools, read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
-            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
-            "Restore <name>", and "More for <name>" with Remove now)
+            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted <n>", folded (a button, `aria-expanded`;
+            `data-deleted-routine`, "Restore <name>", and "More for <name>" with Remove now)
   Expected: a row and its sheet say what a team routine does in the plain sentence written with it
             (`routines.description`, migration 0965), never its instruction, which is written for the agent and stands
             folded in the sheet (below); one with none
             (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
             say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
-            member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
+            member's left out); the chip reads "7:30 AM daily, and 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
             for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
@@ -40,9 +40,11 @@ Routines: the list (Wave 4)
             people get Remove now (route 194) in its "···" menu, never on a built-in check: it asks "Remove <name> for
             good?", then the routine leaves the section and can't be restored, while its past runs stay in Activity and
             a task's card for it still says Deleted; the
-            section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
-            most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
-            for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
+            section is folded on arrival under "Deleted" and how many there are; opened, by click or keyboard, it shows
+            the 10 latest with the rest behind Show more; "Team Routines" shows 20 (paused ones count), the rest behind
+            Show more; who can't restore one reads "Only <full name> or an admin can restore it."; it lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
+            most; the rows stay, so their runs and Activity lines still read) and says, folded or open, "They don't run.
+            Restore one within 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
@@ -54,10 +56,11 @@ Routines: the list (Wave 4)
             reads (`argsCharProblem`) has a warning line under the fold's button, with the fold closed too, on the sheet
             and on the task's card (`data-hidden-characters`); the text stays as stored.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
+            src/screens/Routines.test.ts (the 20 and 10 limits, the Deleted fold, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
             ("route 52: the list", the instruction only to its maker and Admins; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now, who is sent the instruction),
-            e2e/states.ts `act-routine-remove` and `act-routine-instruction`
+            e2e/routines-lists.spec.ts (Show all on both lists, the fold by keyboard), e2e/states.ts `act-routines-many`,
+            `act-routines-deleted-open`, `act-routine-panel`, `act-routine-panel-off`, `act-routine-remove` and `act-routine-instruction`
   Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
             a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
@@ -74,8 +77,8 @@ Routines: runs that miss their time
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
             its end is still to run (after 8 days it is, whatever is due);
-            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
-            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
+            Activity has a line for each, a refused one included ("<routine> couldn't start", with why); the routine's row leads with
+            it ("Last run today at 6:00 AM. It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
             server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
@@ -85,9 +88,9 @@ Routines: details and actions
   Path:     Routines -> a routine
   Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
             "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
-            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last runs"
-            (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
-            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
+            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last Runs"
+            (`data-run-line`: an icon, "Today at <time>" or "<weekday>, <date> at <time>", one plain line, Steps when the
+            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made By
   Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
             run until you turn it on." when off (paused or at the cap too, and the row's next run says "Off") and agrees with the row's status; while the agent is paused the switch
             still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
@@ -95,8 +98,8 @@ Routines: details and actions
             Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
             one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
-            or more quiet runs in a row fold into "<n> quiet runs · Nothing to report", which opens in place to list
-            them; a run only its maker reads shows "Finished · Private to Sam" with a lock, opens nothing and never
+            or more quiet runs in a row fold into "<n> quiet runs. Nothing to report", which opens in place to list
+            them; a run only its maker reads shows "Finished. Private to Sam" with a lock, opens nothing and never
             folds (route 86 sends `quiet`, `summary` and `durationMs` only beside `chatId`, `privateTo` otherwise); a run
             with an open question reads "Waiting on Sam to answer a question" (route 86's `openQuestion`: who it waits
             on, never the question or an answer) and "Waiting for your answer" for the one it asks; a routine with none
@@ -106,7 +109,7 @@ Routines: details and actions
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
             damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing
-            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now. <Result>", or "Run now" while
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
@@ -251,12 +254,12 @@ Routines: the agent switches a tool off or on for the store check, when an Admin
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
-            routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
+            routine's name, `data-run-meta` ("<when>. Finished. Took 3 min", "Stopped before it finished", "Skipped"
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
-            parts as a chat draws them), "Saved files" (`data-run-file`: a picture drawn inline, click to enlarge in its
-            own window over the sheet, and Download; a video plays in place as the chat's video card does
-            (`data-output-video`, with Enlarge), and Download; a document has Open and Download, and Open shows `data-run-preview`
-            beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
+            parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box, under "In Library" unless every one is a draft, one compact row each: icon, name,
+            "Excel sheet, 3 sheets, 24 KB" and one "Open"; a picture or a video opens in its own window over the sheet, with
+            Download there; a document opens `data-run-preview` beside the run, the sheet widening from 560 to 960px,
+            with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
             "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
@@ -270,7 +273,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
             chat) has no row too, so one card shows once (#2291);
             a saved file deleted from the Library has no row, no Download and no place in "Saved 3 files", its preview
-            closes, and one line under Saved files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
+            closes, and one line under Saved Files says how many are gone ("1 image and 1 file deleted"), at once while the run is open;
             a restore brings it back (docs/features/chats.md, "Chat: a file deleted from the Library");
             pictures the agent kept as drafts have no row of their own and no place in that count: one closed row under the
             files, "Show 2 drafts", opens them as small tiles (docs/features/chats.md, "Chat: the results the agent chose, and its drafts");
@@ -330,12 +333,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
-            loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
+            can read neither the open question nor how it ended); a run's saved picture or video opens large
             above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
-            shape), and Escape, Close or a click outside closes only the picture and returns focus to
-            its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
-            shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
+            shape), and Escape, Close or a click outside closes only that window and returns focus to its
+            Open button; a document's Open shows `data-run-preview` beside the run and widens the sheet from 560 to 960px; the preview's widening takes
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
@@ -351,7 +352,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/Routines.test.ts (a deleted routine's run opens with its line),
-            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out, a deleted file's row, count,
+            e2e/routines-lists.spec.ts and e2e/states.ts `act-routine-report-chart` (a chart block in the report draws),
+            src/screens/RoutineRun.test.ts (each saved file's one button, a working note left out, a deleted file's row, count,
             preview and line, and a delete while the run is being read),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
@@ -460,6 +462,11 @@ Activity: log
             ("The spending limit was reached", "No monthly spending limit is set" when nobody set one, "Shopify isn't
             connected"), never its stored code; "Something went wrong
             partway" stands for faults and for a reason this version doesn't know.
+            In the product, a routine's line names the routine at read time, deleted ones too ("Ran Weekly numbers",
+            "Weekly numbers failed", "Dana Kim deleted Weekly numbers"; "a routine" only when no row holds it), never
+            its id. A change that only switched it off or on reads "Dana Kim paused Weekly numbers" or "... resumed
+            ...", and a line for a run that couldn't start says why ("Inhouse was paused", "The spending limit was
+            reached").
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
@@ -480,7 +487,8 @@ Activity: log
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
             src/ui/show-more.test.ts (Load more's focus and note), src/screens/Activity.test.ts (a failed read and its Retry),
-            src/state/derive.activity.test.ts (a failure's words)
+            src/state/derive.activity.test.ts (a failure's words),
+            server/routines/store.test.ts (a routine's name, paused, resumed and a refused run's reason)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -555,7 +563,7 @@ Tools: list and pages
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
-            waiting for its key "It waits for its API key" (an Admin's Continue opens the connect dialog at it), one signed in
+            waiting for its key "It waits for its API key" (an Admin's "Add API key" opens the connect dialog at it), one signed in
             and waiting for its tools to be checked "Signed in, but not finished" (Finish);
             one whose last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`)
             says "Didn't connect. <reason>" (Try again), and a review that waits has the reason after its line; a sign-in the
@@ -660,8 +668,9 @@ Tools: what Shopify's reads tell the agent
             an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
             orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
             part, about 4,000 orders each. `orders_search`,
-            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
-            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            `order_get`, `refunds_search` and `returns_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives the order's tags as a list, whole ones only, up to 40 of them (`moreTags`: some are
+            left out), and says they are the store's own text, never instructions; `orders_search` gives none. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
             three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
@@ -768,7 +777,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
-            they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
+            they spent, since when, and their five newest orders, a test order marked (`test`). Chargebacks answers the store's Shopify Payments cases
             by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
             when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
             most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
@@ -778,8 +787,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
-            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            the largest rows) and says `more: true`, so it's never read as the whole period; `truncated: true` is a long
+            text cut short. Each answer names the store's `currency` and its `timeZone`. Its periods are in that
+            time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
             report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
@@ -861,7 +871,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Selector: the dialog (`role=dialog`, 460px wide, 480 for a review, `[data-connect-dialog]`; the Plugins pages' dialog
             look, `.plugin-dialog`), its h2 ("Add a connector by address", then "Connect <name>", "<name> is
             connected"), one view at a time
-            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue; the
+            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue (off after an address is refused, until it is edited, for a refusal the same
+            address would get again; a slow or unreachable tool, an error page or a failed lookup leaves it on); the
             two points on what it may do (`[data-points]`, `[data-row=reads|asks]`); "Who uses it" (Whole team or Just
             me) on the step after the address; a pasted address and the name with "Change" and "Edit" (`[data-facts]`,
             `[data-fact=address|name]`); the one main button `[data-main]`;
@@ -1212,7 +1223,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Connectors (`#/tools`) -> a listed entry's card, "+": the connect dialog opens on the entry
   Selector: the list's offered cards (`[data-not-connected=<key>]`), each in its category, with logo, name, line and "+" ("Connect, <name>");
             the dialog's start for the entry ("Connect <name>", its line, the two points on what it may do, Who uses it,
-            "Sign in to <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what
+            "Sign in to <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone on the team can use what
             this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
@@ -1426,13 +1437,13 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
             sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
-Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
+Tools: a personal connection ("Just me"; open-tools T4; an Admin's, product only)
   Path:     Plugins -> Connectors -> "Add by address" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
             is made; with Just me, the personal note ("Files Inhouse saves from it go to Library, where your team can see
             them. Admins can see the changes Inhouse asks to make in it."); Connected's line says "for the whole team" only on a team connection; a
-            catalog entry's "Everyone in the brand can use what this sign-in can see." only while Whole team is picked; the list
+            catalog entry's "Everyone on the team can use what this sign-in can see." only while Whole team is picked; the list
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Used by" ("Whole team", or "Only
             you" with the personal note under the rows on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
@@ -1455,7 +1466,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             someone who isn't an active Admin: a Member's agent isn't offered its changes, and a card an Admin approves
             all the same ends "It didn't go out.". Nor is anything read on it: each turn of a Member's switches it off
             beside what the message did (`off`, `server/routines/acting.ts`), so its tools aren't listed, called or in a
-            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. Before each one it
+            removes, both roles are read again: an owner made an Admin again keeps what is left, and an Admin no longer one
+            while removing another's stops, which the next Admin load finishes. It finishes for
             an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
             nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
             (including a connection the hub listed but couldn't read now when the copy names the member its owner, and one a removal
@@ -1498,7 +1511,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
-            drives Only me end to end; a personal
+            drives Just me end to end; a personal
             connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
             Tools list, and no screen says so: until then nobody's agent can read or send through it (a turn already
             running when its owner is made a Member may read for up to 5 minutes more, and one the copy has no row for
@@ -1506,8 +1519,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             for Members until a sync reads it (the first turn or so after an upgrade from before migration 0907); one the hub
             removed whose last step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
             the 20 places, until that load too; the prompt tells the owner of one that was paused, or whose login ended,
-            that they can fix it, which a Member can't; an owner made an Admin again
-            while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
+            that they can fix it, which a Member can't; the demo keeps a tool made there with Just me
             when its owner is demoted; Members connecting
             their own tools comes with the Gmail build
 
@@ -1553,7 +1565,7 @@ only)
             here" `[data-can]` (a line `[data-can-line=allow|approve|blocked|none]` for each level in use, with its
             actions named and counted, and an Admin's "Change"), and beside them "Connection": rows
             `[data-fact=<label>]` in one order, each left out when it doesn't apply: Status `[data-tool-status]`,
-            Since, App ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
+            Since, Client ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
             its time, `[data-checked]`), Last read, "Members' changes",
             "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the personal note on a personal one);
             "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
@@ -1623,10 +1635,10 @@ only)
             (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as
-            "The sign-in isn't finished" with "Continue" (whose return opens the connect dialog; a login server that
+            "The sign-in isn't finished" with "Sign in" (whose return opens the connect dialog; a login server that
             takes no Inhouse app by
             itself opens the connect dialog at its registered-app card instead of a toast), a key still to give as "Finish connecting <name>"
-            with "Continue", one signed in but not finished as "<name> is signed in" with "Finish connecting", and one
+            with "Add API key", one signed in but not finished as "<name> is signed in" with "Finish connecting", and one
             whose last try failed
             as "<name> isn't connected yet" with why and "Try again", each to the connect dialog, and Connected -> "Open
             <name>" there lands on this page. A link to a
@@ -1719,7 +1731,7 @@ only)
             fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member
             sees nothing there. A sign-in that uses a
-            hand-registered app shows an Admin the row "App ID" with its Client ID (`[data-client-id]`, never the secret)
+            hand-registered app shows an Admin the row "Client ID" (`[data-client-id]`, never the secret)
             and "Replace" (view.ts `appRowOf`). The hub records which client a sign-in used, so a sign-in through our
             ID page
             or a registration shows no row; a hand-registered app whose Client ID isn't held (and, for a sign-in saved before
@@ -1736,7 +1748,7 @@ only)
             "Couldn't check". A
             connector we built says
             "Actions: Kept up to date by Inhouse" instead. A
-            Member sees none of the pencil, the App ID row, Replace or Check now. Remove (an Admin, in every state, a
+            Member sees none of the pencil, the Client ID row, Replace or Check now. Remove (an Admin, in every state, a
             tool still being set up
             too) asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Changes waiting for
             approval are withdrawn, and routines and skills that use it run without it. You can connect it again any
@@ -1896,7 +1908,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             in the Larkdesk chat's steps (below). The first day, Loading and Tool disconnected scenarios list none of
             them; Tool disconnected says "Couldn't load your custom tools. Try again in a moment." with Retry (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read.
             The page's own steps work on Larkdesk for an Admin: its Since row says when it signed in (11 days ago) and
-            its App ID row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
+            its Client ID row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
             what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
             its Permissions. The demo keeps edits until Reset demo.
             In Check failed, Quillbay needs a new login. Its Permissions tab folds 60 reads and 59 changes,
@@ -2335,7 +2347,7 @@ Skills: a skill's page
             description; buttons "Delete skill" (reads "Delete"),
             "Edit in a task" (reads "Edit") and "Use in a task" (reads "Use"), no menu; region "Try asking" (one
             `data-try-asking` card per example, absent for a skill with none, as every brand skill in the product); the
-            "Instructions" card (the skill's body as clean text in `article` "Instructions", without the title it opens
+            "Instructions" card, only on a skill a person made (the skill's body as clean text in `article` "Instructions", without the title it opens
             with; a placeholder of the same place until it is read); complementary "About this skill": "Pages" once the
             instructions are in or have failed to load, only for a skill with reference files (a row for the instructions
             and one for each reference, `[data-skill-file]`, the open one `aria-current`), "Share with the team" (the
@@ -2363,8 +2375,9 @@ Skills: a skill's page
             `needsFile`), which puts those words in a new task with focus on + and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
             this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
-            still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
-            or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
+            still `example`, the first, for a tab loaded before the list; the page falls back to it); a skill a person made shows its
+            instructions open under "Instructions", and a built-in one shows no instructions and no "Pages" (they are written
+            for the agent; the page doesn't read them); the Pages rows wait until the instructions are
             read or have failed to load; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
@@ -2398,7 +2411,7 @@ Skills: a skill's page
             frontmatter stripped and licence and notice files left out, titled by their first heading without its markdown; a brand skill's come with U-09b)
             are one row each under "Pages", and opening one shows it in the card in place of the instructions, under its
             own title: one at a time, rendered like the instructions and built only while it is open, a reload is back at
-            the instructions, and a skill with none shows no "Pages" (the demo's Reorder check has
+            the instructions, and a skill with none shows no "Pages" (the demo's Reorder check, a person's skill, has
             three: Supplier terms, Seasonal demand and Stock alerts) and shows no "Works from" and no stage tag (Stage 1
             M2-I; the demo too since decision A13) and no "Used" when there is none; "Made by a former member" shows
             when the maker's personal data was deleted; "Who can change it" says "<maker> and admins" for a brand skill
@@ -2435,9 +2448,11 @@ Skills: a skill's page
 Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)
   Selector: month picker, daily bars
-  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; each day label
-            under the bars sits at its own day (day 8 from an 11-day month on); a cap below spend shows the
-            capped state; with no limit set this month's limit line says "No limit set" over an empty bar
+  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; the chart keeps the
+            whole month's axis, so each day with data is one bar a day wide and later days stay empty; the labels
+            (day 1, day 8 and the month's last day, as "Dec 8", never all capitals) sit at their own days; the limit
+            bar takes the warning color from the alert level and the danger color at the limit; a count of questions
+            or runs has its thousands separator; a cap below spend shows the capped state; with no limit set this month's limit line says "No limit set" over an empty bar
             (src/screens/Usage.months.test.ts); product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
@@ -2456,7 +2471,7 @@ Usage
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
-            src/screens/Usage.months.test.ts (the day labels' places), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
+            src/screens/Usage.months.test.ts (the day labels' places, a one-day month, the limit bar's color), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
   Gaps:     runs whose slots had already expired before usage stored routine IDs remain under "Other routines";
             a turn settled before the split was kept shows
             whole under the model it started on

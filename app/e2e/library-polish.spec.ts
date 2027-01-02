@@ -6,26 +6,25 @@ import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { phoneOn } from './support/frozen-390.js'
+import { openSearch, pickPlace, placeButton, placeCounts } from './support/library.js'
 
 async function start(page: Page, hash = '#/library', width = 1440, scenario = 'Normal', theme: Theme = 'light') {
   await page.setViewportSize({ width, height: width < 800 ? 844 : 900 })
   await fxFor(page, undefined).seed({ scenario, theme })
   await page.goto('/?demo' + hash)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(width < 761 ? 'All files' : 'Library')
   if (scenario === 'Normal') await showAll(page, items(page))
 }
 
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
-const places = (page: Page) => page.getByRole('navigation', { name: 'Library places' })
 const items = (page: Page) => page.getByRole('list', { name: 'Files' }).getByRole('listitem')
 const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'File type' }).getByRole('radio', { name: new RegExp(`^${name} \\d+$`) })
-const place = (page: Page, name: string) => places(page).getByRole('button', { name: new RegExp(`^${name} \\d+$`) })
 const num = async (el: ReturnType<Page['locator']>) => Number((await el.innerText()).replace(/\D/g, ''))
 const hash = (page: Page) => new URL(page.url()).hash
 const box = (page: Page) => page.getByRole('searchbox', { name: 'Search library' })
 const noSideways = (page: Page) => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))
 
-test('the file types fit without scrolling and All files needs no tooltip on a narrow desktop', async ({ page }) => {
+test('the file types fit without scrolling and the title needs no tooltip on a narrow desktop', async ({ page }) => {
   await start(page, '#/library', 1100)
   await expect(tab(page, 'Other')).toBeVisible()
   const types = page.getByRole('radiogroup', { name: 'File type' })
@@ -33,7 +32,7 @@ test('the file types fit without scrolling and All files needs no tooltip on a n
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveAttribute('data-state', 'closed')
 })
 
-test('a type the Library holds none of leaves the row, which then fits one line on a narrow desktop', async ({ page }) => {
+test('a type the Library holds none of keeps its tab at 0, and the tabs fit one line on a narrow desktop', async ({ page }) => {
   await start(page, '#/library', 1100)
   const types = page.getByRole('radiogroup', { name: 'File type' })
   await tab(page, 'Other').click()
@@ -41,11 +40,11 @@ test('a type the Library holds none of leaves the row, which then fits one line 
   await page.getByRole('button', { name: 'Select all' }).click()
   await page.getByRole('button', { name: /Delete$/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
-  // The picked type stays until another is picked.
-  await expect(tab(page, 'Other')).toBeVisible()
+  await expect(types.getByRole('radio', { name: 'Other 0', exact: true })).toBeVisible()
+  await expect(page.getByText('Try another type or place.')).toBeVisible()
   await tab(page, 'All').click()
-  await expect(types.getByRole('radio')).toHaveCount(5)
-  await expect(types.getByRole('radio', { name: /^Other/ })).toHaveCount(0)
+  await expect(types.getByRole('radio')).toHaveCount(6)
+  await expect(types.getByRole('radio', { name: 'Other 0', exact: true })).toBeVisible()
   const tops = await types.getByRole('radio').evaluateAll(els => els.map(e => e.getBoundingClientRect().top))
   expect(new Set(tops).size, 'lines in the type row').toBe(1)
 })
@@ -53,7 +52,8 @@ test('a type the Library holds none of leaves the row, which then fits one line 
 test('Search with no results offers Clear, and every count follows the search', async ({ page }) => {
   await start(page)
   const total = await num(tab(page, 'All'))
-  expect(await num(place(page, 'All files'))).toBe(total)
+  expect((await placeCounts(page)).Everywhere).toBe(total)
+  await openSearch(page)
 
   // A search with matches: the places add up to the types and to the list.
   await box(page).fill('kestrel')
@@ -61,32 +61,32 @@ test('Search with no results offers Clear, and every count follows the search', 
   expect(n).toBeGreaterThanOrEqual(3)
   expect(n).toBeLessThan(total)
   expect(await num(tab(page, 'All'))).toBe(n)
-  expect(await num(place(page, 'All files'))).toBe(n)
+  const found = await placeCounts(page)
+  expect(found.Everywhere).toBe(n)
   let sum = 0
-  for (const p of ['Tasks', 'Routines', 'Approvals', 'Uploaded by the team']) sum += await num(place(page, p))
+  for (const p of ['Tasks', 'Routines', 'Approvals', 'Uploaded by the team']) sum += found[p]!
   expect(sum, 'the places count what the search finds').toBe(n)
 
   // Nothing found: a message, zero everywhere and a Clear button.
   await box(page).fill('zzzz')
-  await expect(page.getByText('No files match "zzzz".')).toBeVisible()
+  await expect(page.getByText('No files match', { exact: true })).toBeVisible()
+  await expect(page.getByText('Nothing here matches “zzzz”.')).toBeVisible()
   await expect(items(page)).toHaveCount(0)
   expect(await num(tab(page, 'All'))).toBe(0)
-  expect(await num(place(page, 'All files'))).toBe(0)
-  expect(await num(place(page, 'Tasks'))).toBe(0)
+  expect(await placeCounts(page)).toMatchObject({ Everywhere: 0, Tasks: 0 })
   await shot(page, 'library-no-results')
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  await expect(box(page)).toHaveValue('')
+  await expect(box(page)).toHaveCount(0)
   await expect(page.getByText(/No files match/)).toHaveCount(0)
   await showAll(page, items(page))
   await expect(items(page)).toHaveCount(total)
-  expect(await num(place(page, 'All files'))).toBe(total)
+  expect((await placeCounts(page)).Everywhere).toBe(total)
 })
 
 test('Place and type work together, with the search on', async ({ page }) => {
   await start(page)
-  await box(page).fill('report')
-  await place(page, 'Routines').click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
+  await (await openSearch(page)).fill('report')
+  await pickPlace(page, 'Routines')
   const docs = await num(tab(page, 'Documents'))
   expect(docs).toBeGreaterThan(0)
   await tab(page, 'Documents').click()
@@ -95,11 +95,10 @@ test('Place and type work together, with the search on', async ({ page }) => {
   // A type with nothing in this place says so.
   await tab(page, 'Images').click()
   await expect(items(page)).toHaveCount(0)
-  await expect(page.getByText('No files match "report".')).toBeVisible()
-  await place(page, 'All files').click()
+  await expect(page.getByText('Nothing here matches “report”.')).toBeVisible()
+  await pickPlace(page, 'Everywhere')
   await box(page).fill('')
   await tab(page, 'All').click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   await expect(items(page).first()).toBeVisible()
 })
 
@@ -144,7 +143,7 @@ test('An open file has its own link: Back closes it, stepping adds no entries, a
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(hash(page)).toBe('#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   // A move from the rail after that Close is written to the address bar, as a new entry (the Library's replace went through the one hash writer).
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Today/ }).click()
   await expect.poll(() => hash(page)).toBe('#/today')
@@ -165,7 +164,7 @@ test('An open file has its own link: Back closes it, stepping adds no entries, a
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   expect(hash(page)).toBe('#/library')
 })
 
@@ -181,29 +180,29 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   expect(hash(page)).toMatch(/^#\/chats\//)
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   expect(hash(page)).toBe('#/library')
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Library')
   expect(hash(page)).toBe('#/today')
 
   // Routines: the same two steps.
   await page.goForward()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   await showAll(page, items(page))
   await items(page).filter({ hasText: 'weekly-ops-report-week-46.pdf' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Open Routines' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
   expect(hash(page)).toBe('#/routines')
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   expect(hash(page)).toBe('#/library')
   await page.goBack()
   expect(hash(page)).toBe('#/today')
 
   // An approval opens over the list: the viewer closes, the approval panel is up, and the first Back leaves the Library.
   await page.evaluate(() => { location.hash = '#/library' })
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   await items(page).filter({ hasText: 'amazon-fee-reimbursement-case.pdf' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Open the approval' }).click()
   // The payout's Slack post.
@@ -252,14 +251,14 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
   test(`Open and page through files at ${width}: names show whole, the viewer title too`, async ({ page }) => {
     await start(page, '#/library', width)
     const phone = width < 761
-    // The places sit beside the files on a wide screen and above them below 1024.
-    const nav = (await places(page).boundingBox())!
+    // A computer picks the place from a menu in the title's row; a phone keeps its chips above the files.
     const h1 = (await page.getByRole('heading', { level: 1 }).boundingBox())!
-    if (width >= 1024) expect(nav.x + nav.width, 'places at the left').toBeLessThanOrEqual(h1.x + 1)
-    else expect(nav.y + nav.height, 'places above the files').toBeLessThanOrEqual(h1.y + 1)
+    const nav = (await (phone ? page.getByRole('navigation', { name: 'Library places' }) : placeButton(page)).boundingBox())!
+    if (phone) expect(nav.y + nav.height, 'places above the files').toBeLessThanOrEqual(h1.y + 1)
+    else expect(Math.abs(nav.y + nav.height / 2 - h1.y - h1.height / 2), 'the folder icon is level with the title').toBeLessThanOrEqual(4)
     await expect.poll(() => noSideways(page)).toBe(true)
 
-    // The selected place has the selected fill, and so does the sidebar's selected row (one soft fill for a selected
+    // The picked file type has the selected fill, and so does the sidebar's selected row (one soft fill for a selected
     // row, DESIGN.md's sidebar).
     if (!phone) {
       const sideItem = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Library/ })
@@ -277,7 +276,7 @@ for (const width of [1440, 768, 390].filter(w => phoneOn || w >= 600)) {
         return colour
       })
       expect(selectedFill).not.toBe('rgba(0, 0, 0, 0)')
-      expect(await bg(place(page, 'All files'))).toBe(selectedFill)
+      expect(await bg(tab(page, 'All'))).toBe(selectedFill)
       await expect(sideItem).toHaveAttribute('aria-current', 'page')
       expect(await bg(sideItem)).toBe(selectedFill)
     }
@@ -384,7 +383,7 @@ test('Dark: a page or picture keeps its colours a step dimmer, the sheets the ap
   await shot(page, 'library-gallery-dark')
   await fx.setTheme('light')
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   await showAll(page, items(page))
   expect(await filter()).toMatch(/brightness\(1\)|none/)
   const light = await sheet()
@@ -396,7 +395,9 @@ test('First day shows what the Library is for', async ({ page }) => {
   await start(page, '#/library', 1440, 'First day')
   await expect(page.getByText('No files yet', { exact: true })).toBeVisible()
   await expect(page.locator('[data-file-id]')).toHaveCount(0)
-  expect(await num(place(page, 'All files'))).toBe(0)
+  // Nothing to search, sort or pick yet, so the header has the title alone.
+  await expect(placeButton(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveCount(0)
   await shot(page, 'library-first-day')
 })
 

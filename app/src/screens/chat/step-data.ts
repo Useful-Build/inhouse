@@ -44,7 +44,7 @@ export function toolKeyOf(data: AgentData, name: string): string | null {
  * or a tool this reader can't see. A live step carries the call (`tool`), a stored one keeps it as its `detail`
  * (server/do/brand-agent/runs-read.ts), so a finished row shows the logo its live line showed.
  */
-export const HUB_CALL = /^mcp__(apps|actions)__([a-z][a-z0-9]*)_(.*)$/
+const HUB_CALL = /^mcp__(apps|actions)__([a-z][a-z0-9]*)_(.*)$/
 export function toolOfCall(data: AgentData, call: string): string | null {
   // A pack's read doesn't start with its connector's key, so the label's rule says it first.
   const id = stepOf(call).app ?? HUB_CALL.exec(call)?.[2]

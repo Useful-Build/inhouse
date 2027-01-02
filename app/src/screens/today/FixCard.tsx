@@ -11,6 +11,7 @@ import { Avatar, Icon } from '../../ui'
 import { cn } from '@/lib/utils'
 import { WorkDots } from '../chat/WorkDots'
 import { DockButton, DockDivider, DockMain, PutOff, type DockAction } from './dock'
+import { NoteHouse } from './NoteHouse'
 import { lookOf, stepLabel, type FixMain } from './fix-look'
 import { startFix, useFixStarts } from './start-fix'
 
@@ -26,7 +27,7 @@ function useFix(p: Problem) {
 }
 
 const NOTE = 'relative mt-2.5 flex gap-2.25 rounded-ring-note bg-muted px-3 py-2.5 text-sm leading-body text-foreground-2'
-const TONE = { check_circle: 'text-brand', error: 'text-warning-text', lock: 'text-warning-text', spark: 'text-brand' } as const
+const TONE = { check_circle: 'text-brand', error: 'text-warning-text', lock: 'text-warning-text' } as const
 
 /** The note under the card's number: where its fix stands, or why the last press didn't start one. `front`: read out as it changes. */
 export function FixNote({ p, front }: { p: Problem; front: boolean }) {
@@ -35,12 +36,13 @@ export function FixNote({ p, front }: { p: Problem; front: boolean }) {
   if (refused !== undefined && look?.main?.kind === 'start') {
     return <div data-fix-note="refused" role={front ? 'alert' : undefined} className={NOTE}><Icon name="error" size={14} className="mt-0.5 flex-none text-warning-text" /><span>{refused}</span></div>
   }
-  const icon = look?.mark ?? 'spark'
+  const icon = look?.mark ?? 'house'
   return (
     <div data-fix-note={icon} role={front ? 'status' : undefined} className={NOTE}>
       {icon === 'dots' ? <span className="-my-0.5 -ml-1 flex-none"><WorkDots state="thinking" /></span>
         : icon === 'person' && by !== undefined ? <span className="flex-none"><Avatar who={by} size={20} /></span>
-          : <Icon name={icon} size={14} className={cn('mt-0.5 flex-none', icon !== 'person' && TONE[icon])} />}
+          : icon === 'house' ? <NoteHouse />
+            : <Icon name={icon} size={14} className={cn('mt-0.5 flex-none', icon !== 'person' && TONE[icon])} />}
       <span className="min-w-0">{look?.text ?? p.next}</span>
     </div>
   )

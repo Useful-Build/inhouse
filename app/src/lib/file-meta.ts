@@ -36,6 +36,12 @@ export function fileKind(name: string, contentType: string): string {
 /** What `parts` counts, by type. */
 const PART_WORDS: Readonly<Record<string, string>> = { 'application/pdf': 'page', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'sheet' }
 
+/** What a file is, in order: its kind, a workbook's sheets or a PDF's pages when `parts` says, and its size. */
+export function fileFacts(name: string, contentType: string, bytes: number, parts?: number): string[] {
+  const part = PART_WORDS[contentType]
+  return [fileKind(name, contentType), ...(part !== undefined && parts !== undefined ? [`${parts} ${parts === 1 ? part : `${part}s`}`] : []), fileSize(bytes)]
+}
+
 /**
  * A file card's quiet line: its kind and size ("Excel sheet · 12 KB"), with a workbook's sheets or a PDF's pages between
  * them when `parts` says ("PDF · 12 pages · 1.2 MB"). A deck says how many slides once its preview is
@@ -43,18 +49,17 @@ const PART_WORDS: Readonly<Record<string, string>> = { 'application/pdf': 'page'
  * hasn't said, and otherwise that there's no preview, so the card is a download (`previewPages` 0, or none came).
  */
 export function fileLine(name: string, contentType: string, bytes: number, deck?: { previewPages?: number; live: boolean }, parts?: number): string {
+  if (contentType !== PPTX_TYPE || deck === undefined) return fileFacts(name, contentType, bytes, parts).join(' · ')
   const kind = fileKind(name, contentType)
   const size = fileSize(bytes)
-  const part = PART_WORDS[contentType]
-  if (part !== undefined && parts !== undefined) return `${kind} · ${parts} ${parts === 1 ? part : `${part}s`} · ${size}`
-  if (contentType !== PPTX_TYPE || deck === undefined) return `${kind} · ${size}`
   const pages = deck.previewPages
   if (pages !== undefined && pages > 0) return `${kind} · ${pages} ${pages === 1 ? 'slide' : 'slides'} · ${size}`
   if (pages === undefined && deck.live) return `${kind} · ${size} · Getting the preview ready`
   return `${kind} · ${size} · No preview for this one. Download it to open in PowerPoint.`
 }
 
-const GREY = 'bg-fill text-foreground-2'
+/** The tone of a type with no colour of its own. */
+export const GREY = 'bg-fill text-foreground-2'
 const AMBER = 'bg-warning-tint text-warning-text'
 const TONE: Readonly<Record<string, string>> = {
   PDF: 'bg-destructive-tint text-destructive-text', MD: 'bg-brand-tint text-brand-text',

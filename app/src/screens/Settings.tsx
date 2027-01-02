@@ -19,7 +19,7 @@ import { Dictation } from './settings/Dictation'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { InviteDialog } from './settings/InviteDialog'
 import { LogoRow } from './settings/LogoRow'
-import { ModelTable } from './settings/Models'
+import { ImageModels, ModeCards } from './settings/Models'
 import { Permissions } from './settings/Permissions'
 import { CARD, RowButton, RowSwitch, SavedMark, SettingRow, type Ask } from './settings/SettingRow'
 import { SettingsMenu, searchSettings } from './settings/SettingsMenu'
@@ -48,6 +48,13 @@ function download(file: string, text: string, type: string) {
 
 /** The change history's first page again (new lines join the top). */
 const readAudit = () => agent.refresh('audit')
+
+/** A section's line, with its one strong word (the default's name) in ink. */
+function sectionText({ text = '', strong }: Section): ReactNode {
+  const at = strong ? text.indexOf(strong) : -1
+  if (!strong || at < 0) return text
+  return <>{text.slice(0, at)}<strong className="font-semibold text-foreground">{strong}</strong>{text.slice(at + strong.length)}</>
+}
 
 /** How long a setting a search opened stays lit. */
 const LIT_MS = 1400
@@ -126,6 +133,8 @@ export function Settings() {
   // The export's check-then-download, one at a time: a second click while route 96 is still planning shares the first
   // click's promise, so it never starts a second export (and a second line in the change history).
   const exportInFlight = useRef<Promise<void> | null>(null)
+  // The change history's download, one at a time: a second click shares it, and one failure is told once.
+  const historyInFlight = useRef<Promise<void> | null>(null)
   const webWrites = useRef<Promise<void>>(Promise.resolve())
   const env: Env = {
     agent: st, data,
@@ -154,7 +163,12 @@ export function Settings() {
     removeMember: id => { tell(agent.removeMember(id)) },
     loadingMore,
     loadMore: list => { more(list) },
-    exportFromServer: agent.auditExportUrl() ? () => { window.location.assign(agent.auditExportUrl()!) } : null,
+    // Read as a file rather than navigated to: a refusal or a lost connection stays in the app (content.ts says so).
+    exportFromServer: agent.auditExportUrl() ? () => {
+      historyInFlight.current ??= agent.downloadAuditCsv().then(blob => saveBlob('inhouse-audit-log.csv', blob))
+        .finally(() => { historyInFlight.current = null })
+      return historyInFlight.current
+    } : null,
     // Route 96 first: a refusal stays in the app (content.ts says why) instead of replacing it with a JSON page. Then route
     // 95 streams its own download (Content-Disposition), so the page stays where it is while the file arrives.
     exportDataFromServer: agent.dataExportUrl() ? () => {
@@ -194,8 +208,8 @@ export function Settings() {
     if (!phone && allowedBlock(sec)) {
       switch (sec.block) {
         case 'themes': return <Themes theme={theme} setTheme={setTheme} />
-        case 'models': return <ModelTable of="task" rows={sec.rows} onAsk={setAsk} />
-        case 'images': return <Fold open={sec.rows.length > 0}><ModelTable of="image" rows={sec.rows} onAsk={setAsk} /></Fold>
+        case 'models': return <ModeCards rows={sec.rows} />
+        case 'images': return <Fold open={sec.rows.length > 0}><ImageModels rows={sec.rows} onAsk={setAsk} /></Fold>
         case 'web': return <WebAccess row={sec.rows[0]!} saved={sec.websites ?? ''} />
         case 'where': return <WhereItLives rows={sec.rows} />
         case undefined:
@@ -250,7 +264,7 @@ export function Settings() {
                   <div className="mb-2.75 flex items-end gap-4 px-0.5">
                     <div className="min-w-0 flex-1">
                       <SectionHeader title={sec.label} icon={sec.logo && <LogoTile k={sec.logo} size="xs" />} />
-                      {sec.text && <p className="mt-0.5 mb-0 text-sm text-pretty text-muted-foreground">{sec.text}</p>}
+                      {sec.text && <p className="mt-0.5 mb-0 text-sm text-pretty text-muted-foreground">{sectionText(sec)}</p>}
                     </div>
                     {sec.action && !phone && allowed(sec.action) && (
                       <div data-setting={sec.action.title} className="flex flex-none items-center gap-2.5 rounded-md text-sm text-foreground-3">

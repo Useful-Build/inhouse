@@ -125,7 +125,7 @@ export function eachFileOnce(files: readonly TurnFile[]): TurnFile[] {
 }
 
 /** A send the server refuses outright, with no reason to say (no Try again: it would be refused again). */
-export const SEND_FORBIDDEN = "You can't send messages in this brand."
+export const SEND_FORBIDDEN = "You can't send messages in this workspace."
 
 /** A chat with nothing in it yet. */
 export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, waiting: false, thinking: null, writing: false, liveSteps: [], turnSteps: {}, helperFrames: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], previews: {}, images: {}, job: null, pendingEnd: null })

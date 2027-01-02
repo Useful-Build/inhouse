@@ -16,6 +16,7 @@ import type { At, Outcome } from '../db/members.ts'
 import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone, prevDate } from '../routines/slots.ts'
+import { stockDaysFor } from '../stock/day-levels.ts'
 import { brandCurrency, brandZone, isKept, keptWords } from './result.ts'
 import { askableAdmins, cansOf, restocksBefore, stopWasSent } from './can.ts'
 import type { Restock } from './stopped.ts'
@@ -209,9 +210,11 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const fixed = new Map(fixes.map(f => [ofKind.get(f.kind) ?? f.item_id, f] as const).filter(([id]) => listed.has(id)))
     const free = new Map([...items, ...kept].filter(i => !fixed.has(i.item.id)).map(i => [i.item.key, { id: i.item.id, found_claimed_at_ms: i.row.found_claimed_at_ms }]))
     const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
+    const stockDays = new Map(await Promise.all([...items, ...kept].flatMap(({ item: { id, reorder } }) => (reorder === undefined ? [] : [stockDaysFor(db, reorder).then(days => [id, days] as const)]))))
     const problems = [...[...items, ...kept].map(i => {
       const chat = chats.get(i.item.routineRun)
-      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, today, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }) }
+      const days = stockDays.get(i.item.id)
+      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, today, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }), ...(days === undefined ? {} : { stockDays: days }) }
     }), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
     // first slot and carries no mark; neither does yesterday's run, nor a card of an earlier day kept for a tool that

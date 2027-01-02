@@ -27,6 +27,9 @@ interface Clock { anchor: string | null; start: number; onFrames?: true; ended?:
  */
 const clocks = new Map<string, Clock>()
 
+/** A deleted task keeps no clock: brought back by Undo, it counts from its message's time again. */
+export const forgetTaskClock = (chatId: string): void => { clocks.delete(chatId) }
+
 /**
  * The person's turn the chat's task answers: the newest turn they wrote (no `source`) at or before the turn running or
  * starting, or the turn their newest send started (`asked`) before the view knows it. With none running (a question waits

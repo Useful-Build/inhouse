@@ -101,6 +101,7 @@ test('a list read again, or a scroll away and back, keeps a drawn card and reads
 
 test("a text that can't be read shows the type's icon, and is tried again the next time the card comes near", async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const check = vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()
   const [id] = newIds(1) as [string]
   show([file(id)])
   await scroll(() => true)
@@ -112,6 +113,8 @@ test("a text that can't be read shows the type's icon, and is tried again the ne
   // The icon's own, narrower sheet, in the same tile.
   expect(tile(id).querySelector('.bg-paper')!.className).not.toBe(blank)
   expect(warn).toHaveBeenCalledTimes(1)
+  // The client knows whether it was the sign-in that ended.
+  expect(check.mock.calls).toEqual([[id]])
   await scroll(() => false)
   await scroll(() => true)
   expect(reads).toHaveLength(2)

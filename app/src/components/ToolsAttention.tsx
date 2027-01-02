@@ -59,7 +59,7 @@ export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: rea
   return (
     <>
       <DropdownMenuSeparator className="mx-1.5 my-1" />
-      <DropdownMenuLabel id={head} className="px-2.5 pt-2 pb-1 text-caps font-semibold tracking-label-wide text-muted-foreground">NEEDS ATTENTION</DropdownMenuLabel>
+      <DropdownMenuLabel id={head} className="px-2.5 pt-2 pb-1 text-sm font-medium text-muted-foreground">Needs Attention</DropdownMenuLabel>
       <DropdownMenuGroup aria-labelledby={head} data-tools-attention>
         {rows.map(t => {
           const tile = <ToolTile k={t.key} detail={detail(t.key)} className={cn('mt-0.5 self-start', GREY)} />

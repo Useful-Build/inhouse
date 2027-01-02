@@ -1,6 +1,7 @@
 // Today's finding cards on a computer: a 3D ring of slab cards (the front one facing the person, the rest round a cylinder
 // behind it), the dock of actions under it and one line that counts or offers Undo. To do and Handled today are the same
-// ring: a handled card wears a stamp in its band's place, and its dock brings it back. Built from the approved board: 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective. A side card is
+// ring: a handled card wears a stamp in its band's place, and its dock brings it back. Built from the approved board: 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective; a narrow page draws the ring smaller round a front card that
+// keeps its size (index.css). A side card is
 // dimmed by a veil in the page's colour, never by opacity (that flattens the 3D scene). Only the front card is exposed to
 // a screen reader and the keyboard; a side card is one click to bring to the front.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
@@ -16,11 +17,14 @@ import { CardFace, Icon, LogoTile } from '../../ui'
 import { cn } from '@/lib/utils'
 import { prefersReducedMotion } from '../chat/reveal'
 import { fitCardLines } from './card-lines'
-import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
+import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, spreadOf, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
+import { SMALL_LABEL } from './small-label'
+import { NoteHouse } from './NoteHouse'
 import { ToolLogos } from './ToolLogos'
 import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
+import { CardRoom } from './StockChart'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
@@ -92,17 +96,16 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
         <div ref={stage} tabIndex={0} role="group" aria-label={`${handled ? 'Handled cards' : 'Findings'} ring. Use the left and right arrow keys to turn it.`} data-ring-stage onKeyDown={onKey} {...pointer}
           className={cn('group/stage relative h-113 touch-pan-y orbit-stage select-none focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
           <div aria-hidden="true" className="pointer-events-none absolute top-98 left-1/2 h-19 w-230 -translate-x-1/2 orbit-floor" />
-          <div className={cn('absolute inset-x-0 top-6.5 mx-auto h-97 w-100 transform-3d', !ring.dragging && 'orbit-turn')}
-            style={{ transform: `translateZ(${-RADIUS}px) rotateY(${-ring.pos * STEP + ring.drag}deg)` }}>
+          <div className={cn('absolute inset-x-0 top-6.5 mx-auto h-97 w-100 orbit-ring transform-3d', !ring.dragging && 'orbit-turn')}
+            style={{ '--ring-turn': `${-ring.pos * STEP + ring.drag}deg` } as CSSProperties}>
             {placed.map(({ p, d, angle }, i) => {
               const isFront = d === 0
-              const lean = isFront && hot && tilt ? ` rotateX(${tilt.y}deg) rotateY(${tilt.x}deg)` : ''
-              const turned = isFront && ring.flipped ? ' rotateY(180deg)' : ''
+              const lean = isFront && hot && tilt ? tilt : { x: isFront && ring.flipped ? 180 : 0, y: 0 }
               return (
                 <article key={p.id} data-finding={p.id} data-front={isFront || undefined} aria-label={isFront ? p.title : undefined} aria-hidden={isFront ? undefined : true}
                   onPointerMove={isFront ? onTilt : undefined} onPointerLeave={isFront ? () => setTilt(null) : undefined}
-                  className={cn('absolute inset-0 transform-3d', isFront && hot ? 'orbit-tilt' : 'orbit-move')}
-                  style={{ transform: `rotateY(${angle}deg) translateZ(${RADIUS}px)${lean}${turned}` }}>
+                  className={cn('absolute inset-0 orbit-card transform-3d', isFront && hot ? 'orbit-tilt' : 'orbit-move')}
+                  style={{ '--card-angle': `${angle}deg`, '--card-spread': spreadOf(d + ring.drag / STEP), '--card-lean-x': `${lean.y}deg`, '--card-lean-y': `${lean.x}deg` } as CSSProperties}>
                   <CardFront p={p} handled={handled?.[i] ?? null} flash={flash === p.id} isFront={isFront} side={!isFront && Math.abs(d) <= 2} veil={veilOf(d * STEP + ring.drag, handled && !isFront ? HANDLED_VEIL : 0)} flipped={ring.flipped}
                     sheen={isFront && hot ? tilt : null} onFlip={onHow} onFocus={() => ring.goTo(p.id)} />
                   {isFront && (why === null ? <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} /> : <BackFace flipped={ring.flipped} data-ring-why>{why}</BackFace>)}
@@ -179,8 +182,8 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span data-fresh={kind} className={cn('inline-flex h-5.5 flex-none items-center gap-1.25 rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', kind === 'new' ? 'bg-brand-tint text-brand-text' : 'bg-destructive-tint text-destructive-text')}>
-          <span aria-hidden="true" className="size-1.25 rounded-full bg-current" />{kind === 'new' ? 'NEW' : 'MOVED UP'}<span className="sr-only">. {tip}</span>
+        <span data-fresh={kind} className={cn('inline-flex h-5.5 flex-none items-center gap-1.25 rounded-sm px-2 text-xs font-semibold whitespace-nowrap', kind === 'new' ? 'bg-brand-tint text-brand-text' : 'bg-destructive-tint text-destructive-text')}>
+          <span aria-hidden="true" className="size-1.25 rounded-full bg-current" />{kind === 'new' ? 'New' : 'Moved Up'}<span className="sr-only">. {tip}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
@@ -194,7 +197,7 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
  */
 function wholeLines(el: HTMLParagraphElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return
-  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? []))
+  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? [], el.parentElement?.querySelector<HTMLElement>('[data-card-chart]')))
   watch.observe(el)
   // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
   const room = el.parentElement?.querySelector('[data-card-room]')
@@ -223,7 +226,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const d = display()
   const ctx = useCtx()
   const band = BAND_LOOK[bandOfCard(p)]
-  const mark = handled ? { label: STATE_LOOK[handled.state].stamp, chip: STATE_LOOK[handled.state].chip } : band
+  const mark = handled ? { label: STATE_LOOK[handled.state].stamp, look: SMALL_LABEL } : { label: band.label, look: cn('rounded-sm px-2 text-xs font-semibold', band.chip) }
   const fresh = freshnessOf(ctx, p.id, d)
   const isNew = fresh?.kind === 'new'
   const clock = isNew ? `Found at ${fresh.time}` : p.due
@@ -231,7 +234,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const lead = leadOf(p, d)
   const note = (
     <div className="relative mt-2.5 flex gap-2.25 rounded-ring-note bg-muted px-3 py-2.5 text-sm leading-body text-foreground-2">
-      <Icon name="spark" size={14} className="mt-0.5 flex-none text-brand" /><span>{p.next}</span>
+      <NoteHouse /><span>{p.next}</span>
     </div>
   )
   const sheenStyle = { '--sheen-x': `${sheen?.sheenX ?? 50}%`, '--sheen-y': `${sheen?.sheenY ?? 0}%`, opacity: sheen ? 1 : 0 } as CSSProperties
@@ -240,7 +243,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
       className={cn('absolute inset-0 flex flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden', isFront && 'group-focus-visible/stage:shadow-ring-front', flash && 'today-flash')}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 orbit-sheen orbit-fade" style={sheenStyle} />
       <div className="relative flex items-center gap-1.75">
-        <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', mark.chip)}>{mark.label}</span>
+        <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center whitespace-nowrap', mark.look)}>{mark.label}</span>
         {/* A handled card's stamp says where it stands: what was new about it no longer matters. */}
         {fresh && !handled && <FreshChip {...fresh} />}
         <span className="ellipsis min-w-0 flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
@@ -251,21 +254,21 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           <ToolLogos tools={p.logos} />How I found this
         </button>}
       </div>
-      <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
+      <h2 className="relative m-0 mt-3.5 card-chart:mt-2.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
       {handled?.result ? <Suspense fallback={null}><FinishedFacts result={handled.result} by={handled.by} /></Suspense>
-        : <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>}
+        : <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 card-chart:mt-1 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>}
       {facts.length > 0 && (
-        <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
+        <div className="relative mt-3.5 card-chart:mt-2.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
             // The two rows are the strip's own: the label row is as tall as the longest label, and the values line up.
-            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
+            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5 card-chart:py-1.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
               <div data-fact-label className="line-clamp-2 text-xs leading-tight text-muted-foreground">{f.label}</div>
               <FactValue value={f.value} warn={p.reorder !== undefined && f.tone === 'bad'} />
             </div>
           ))}
         </div>
       )}
-      <div data-card-room className="min-h-2 flex-1" />
+      {handled?.result ? <div data-card-room className="min-h-2 flex-1" /> : <CardRoom p={p} />}
       <div className="relative flex items-baseline justify-between gap-2.5">
         {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
         {lead && (
@@ -338,7 +341,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
   return (
     <BackFace flipped={flipped} data-ring-back>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
+        <span className={cn('flex-1', SMALL_LABEL)}>How I found this</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}

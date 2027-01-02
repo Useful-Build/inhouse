@@ -75,6 +75,11 @@ export const calendarOf = (at: At, d: Display): Calendar => {
   const get = (t: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === t)?.value ?? ''
   return { year: Number(get('year')), month: Number(get('month')), day: Number(get('day')), weekday: WEEKDAY_INDEX[get('weekday')], hour: Number(get('hour')) % 24, minute: Number(get('minute')) }
 }
+/** The brand's local date (YYYY-MM-DD) at `at`. */
+export const dateOn = (at: At, d: Display): string => {
+  const { year, month, day } = calendarOf(at, d)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
 
 /** Calendar days from `at` to `now` in the zone: 0 the same day, 1 the day before, -1 the day after. */
 export const daysBefore = (at: At, now: At, d: Display): number => {

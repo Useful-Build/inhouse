@@ -318,7 +318,7 @@ test('Tools and Skills: search filters the lists; the tool page links to the ven
 
   await page.goto('/?demo#/skills')
   const skills = page.getByRole('searchbox', { name: 'Search skills' })
-  await skills.fill('reorder')
+  await skills.fill('restock')
   await expect(page.getByRole('heading', { level: 2, name: /^Store and data/ })).toBeVisible()
   await shot(page, 'skills-search')
   await skills.fill('qqq')

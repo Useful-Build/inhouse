@@ -20,7 +20,7 @@ export function FilterSheet<T extends string, S extends string>({ sort, sorts, o
   const ids = useId()
   const group = (title: string, body: ReactNode) => (
     <section aria-labelledby={`${ids}-${title}`} className="flex flex-col gap-2.5">
-      <h3 id={`${ids}-${title}`} className="mono-label">{title}</h3>
+      <h3 id={`${ids}-${title}`} className="text-sm font-medium text-muted-foreground">{title}</h3>
       {body}
     </section>
   )

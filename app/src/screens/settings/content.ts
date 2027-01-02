@@ -14,9 +14,9 @@ import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
-import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
-import { MODEL_FACTS } from '../../../shared/modes'
+import { auditCsvHeader, csvCell } from '../../../shared/csv'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, imagesADay, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { MODEL_FACTS, MODES, modeCard, savedMode } from '../../../shared/modes'
 import { dataExportFileName } from '../../../shared/contract/data-access'
 import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
 import { auditWords } from './audit-row'
@@ -29,6 +29,8 @@ declare const __APP_VERSION__: string
 declare const __RELEASE_SHA__: string
 
 const MODEL_NAMES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].name]))
+/** Muse leads on the page only: the list's own order is also the one a default that's off falls back in, and Muse is never first there. */
+const IMAGE_ROWS = [...IMAGE_MODEL_FACTS.filter(m => m.key === 'muse'), ...IMAGE_MODEL_FACTS.filter(m => m.key !== 'muse')]
 const MODEL_USES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].use]))
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo' | 'logo'
@@ -45,6 +47,8 @@ export interface Row {
   onClick?: () => void
   /** The choices of a `select` row. */
   options?: string[]
+  /** A `select` row as wide as its value, in a stronger weight. */
+  fit?: true
   /** What a `select` row shows for each saved value, when the value isn't readable itself (a time zone id). */
   labels?: Record<string, string>
   /** A line under each choice of a `select` row, by its saved value. */
@@ -53,8 +57,8 @@ export interface Row {
   also?: string
   /** The title's first words, set stronger than the rest: who made a change. */
   who?: string
-  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, what a picture costs with an image model, and the choice of model of a task mode. */
-  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string; model?: Row }
+  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, what a picture costs with an image model, and a task mode's choice of model and what it's for in a word or two. */
+  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string; model?: Row; use?: string }
   /** A small tag beside the title ("Invited", "You", "Default"). */
   tag?: string
   /** What the setting is when nothing was saved, as the row shows it ("the default" in a stale-save notice). */
@@ -121,8 +125,9 @@ export type Block = 'themes' | 'models' | 'images' | 'web' | 'where'
 export interface Section {
   label: string
   rows: Row[]
-  /** A line under the section's title, and a tool's logo before it. */
+  /** A line under the section's title, with its one word in ink, and a tool's logo before it. */
   text?: string
+  strong?: string
   logo?: string
   /** A line under the section's card, and a link at its end. */
   foot?: string
@@ -187,7 +192,7 @@ export interface Env {
   /** The theme saved in this browser, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
-  toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
+  toast: (text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }) => void
   /** Copies text, and says it did. */
   copy: (text: string, done: string) => void
   /** Hands the browser a file to save. */
@@ -207,7 +212,7 @@ export interface Env {
   /** The next page of the change history. */
   loadMore: (list: 'audit' | 'members') => void
   /** Downloads the change history from where the client says (`auditExportUrl()`), or null when the file is built here. */
-  exportFromServer: (() => void) | null
+  exportFromServer: (() => Promise<void>) | null
   /** The Slack channels listed for notices (Settings.tsx reads them while the page is open). */
   notify: NotifyView
   /**
@@ -332,6 +337,14 @@ function notifyPage(env: Env): Page {
 /** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
 const exportTooLarge = (e: unknown): boolean => e instanceof AgentError && e.code === CONFLICT && e.reason === REASON.tooLarge
 
+/** What the person reads when the change history's download fails: no file was saved, and the page stays. */
+export function historyRefused(e: unknown): string {
+  const code = e instanceof AgentError ? e.code : null
+  if (code === 'offline') return "You're offline, so the change history didn't download. Try again once you're connected."
+  if (code === FORBIDDEN) return "You can't download the change history."
+  return "The change history didn't download. Try again in a minute."
+}
+
 /** What the person reads when Export everything's check (route 96) refuses: the download never started. */
 export function exportRefused(e: unknown): string {
   const code = e instanceof AgentError ? e.code : null
@@ -378,25 +391,29 @@ export function settingsPage(tab: string, env: Env): Page {
 
   // ---------- models ----------
   const modes = thinkingModes(data, saved)
-  const modeLabels = modes.filter(m => m.on).map(m => m.label)
-  const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
-  const modeRows = modes.map((m): Row => ({
-    ...R(m.label, m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
-    mode: {
-      id: m.id, isDefault: m.label === defaultMode, switchKey: modeOnKey(m.id), on: m.on,
-      model: R(m.label, '', 'select', MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model) ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
-    },
-  }))
+  const modesOn = modes.filter(m => m.on)
+  const defaultMode = modes.find(m => m.id === defaultModeId(data, saved)) ?? modesOn[0]
+  const modesText = !defaultMode ? undefined : `New tasks start on ${defaultMode.label}.${modesOn.length > 1 ? ' Anyone can pick another in the message box.' : ''}`
+  const modeRows = modes.map((m): Row => {
+    const mode = MODES.find(x => x.id === m.id), model = MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model)
+    return {
+      ...R(m.label, mode && model ? modeCard(mode, model) : m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
+      mode: {
+        id: m.id, isDefault: m.id === defaultMode?.id, switchKey: modeOnKey(m.id), on: m.on, use: mode?.use,
+        model: R(m.label, '', 'select', model ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
+      },
+    }
+  })
   const making = imageMaking(env)
   const imagesOn = making !== 'off'
   const chosen = imageChoices(saved)
   const defaultImage = IMAGE_MODEL_FACTS.find(m => m.key === chosen.default)
   const imageNames = Object.fromEntries(IMAGE_MODEL_FACTS.map(m => [m.key, m.name]))
-  const imageRows = IMAGE_MODEL_FACTS.map((m): Row => {
+  const imageRows = IMAGE_ROWS.map((m): Row => {
     const quality = m.qualities?.find(q => q.value === saved[imageQualityKey(m.key)]) ?? m.qualities?.[0]
     return {
       ...R(m.name, m.use, 'mode', quality?.value ?? '', { also: m.maker, keywords: 'image picture photo model price quality' }),
-      ...(m.qualities && quality ? { key: imageQualityKey(m.key), options: m.qualities.map(q => q.value), labels: Object.fromEntries(m.qualities.map(q => [q.value, q.label])), defaultValue: m.qualities[0]!.value } : {}),
+      ...(m.qualities && quality ? { key: imageQualityKey(m.key), options: m.qualities.map(q => q.value), labels: Object.fromEntries(m.qualities.map(q => [q.value, q.label])), notes: Object.fromEntries(m.qualities.map(q => [q.value, q.price])), defaultValue: m.qualities[0]!.value } : {}),
       mode: { id: m.key, isDefault: m.key === chosen.default, switchKey: imageOnKey(m.key), on: chosen.on.includes(m.key), price: quality?.price ?? m.price },
     }
   })
@@ -460,9 +477,13 @@ export function settingsPage(tab: string, env: Env): Page {
   const whenOf = (at: AuditLine['at']): string => (fmtAuditDay(at, now, d0) === 'Today' ? `Today, ${fmtTime(at, d0)}` : `${fmtDay(at, d0)}, ${fmtTime(at, d0)}`)
   const pausedRow = agent.paused ? [R(`${me.name} paused Inhouse`, 'Tasks, routines and jobs stopped', 'value', `Today, ${fmtTime(agent.paused, d0)}`, { who: me.name, avatar: { who: me.id, size: 32 } })] : []
   const downloadHistory = () => {
-    if (env.exportFromServer) return env.exportFromServer()
+    if (env.exportFromServer) {
+      // Clicks during a download share it, and each hears the same failure: one key, one toast.
+      env.exportFromServer().catch((e: unknown) => { env.toast(historyRefused(e), { icon: 'info', tier: 'error', key: 'change-history-csv' }) })
+      return
+    }
     // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.
-    const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${fmtAuditDay(e.at, now, d0)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
+    const lines = [auditCsvHeader(d0.timeZone), ...auditLog.map(e => [`${fmtAuditDay(e.at, now, d0)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
     env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
     env.toast('Change history downloaded')
   }
@@ -484,7 +505,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'you-permissions': () => ({ title: 'Auto-approvals', lead: 'What Inhouse may do without asking first. To add one, choose Always allow on an approval.', sections: [], keywords: 'permissions always allowed always allow without asking remove stop allowing' }),
     'team-about': () => ({ title: 'About this workspace', lead: admins.length === 0 ? undefined : `${admins.length === 1 ? `${admins[0]} is your admin. Ask them` : `${admins.slice(0, -1).join(', ')} and ${admins.at(-1)} are your admins. Ask one of them`} if something here should change.`, sections: [
       { label: 'How Inhouse is set up', needs: ['models'], dense: true, rows: [
-        R('Default model', '', 'value', defaultMode ?? 'None is on', { keywords: 'smart fast' }),
+        R('Default model', '', 'value', defaultMode?.label ?? 'None is on', { keywords: 'smart fast' }),
         R('Making images', '', 'value', making === 'off' || !defaultImage ? 'Off' : making === 'on' ? `On, with ${defaultImage.name}` : 'Not working right now', { keywords: 'pictures' }),
         R('Websites it may open', '', 'value', WEB_REACH[reach].label === WEB_REACH.list.label ? 'Only the ones your admins listed' : WEB_REACH[reach].label, { keywords: 'internet web' }),
         R('Time zone', '', 'value', TIME_ZONES[timeZone] ?? timeZone),
@@ -513,17 +534,17 @@ export function settingsPage(tab: string, env: Env): Page {
       sections: [{ label: '', rows: team.map(memberRow) }],
     }),
     'team-modes': () => ({ title: 'Models', sections: [
-      { label: 'Task Models', text: 'New tasks start on the default. Anyone can pick another one in the message box.', needs: ['models'], block: 'models', rows: [
-        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', defaultMode ?? '', modeLabels, { value: defaultMode ?? '' }),
+      { label: 'Task Models', text: modesText, strong: defaultMode?.label, needs: ['models'], block: 'models', rows: [
+        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', '', modesOn.map(savedMode), { value: defaultMode ? savedMode(defaultMode) : '', labels: Object.fromEntries(modes.map(m => [savedMode(m), m.label])) }),
       ] },
       {
-        label: IMAGE_MODELS_TITLE, text: "Inhouse uses the default, or another one that's on when the job needs it.", block: 'images',
+        label: IMAGE_MODELS_TITLE, text: 'Inhouse switches to another when the job needs it. Prices are for one image.', block: 'images',
         action: R('Make images', '', 'toggle', '', { key: 't:images', def: true, keywords: 'image images pictures photos generate' }),
         ...(making === 'on' || making === 'off' ? {} : { warn: { title: "Inhouse can't make images right now.", text: IMAGE_TROUBLE[making] } }),
-        rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { value: chosen.default ?? '', labels: imageNames })] : [],
+        rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { fit: true, value: chosen.default ?? '', labels: imageNames })] : [],
       },
       { label: '', tight: true, rows: imagesOn ? [
-        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', IMAGES_A_DAY[0], IMAGES_A_DAY, { keywords: 'limit pictures' }),
+        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, { fit: true, value: imagesADay(saved['im:day']), keywords: 'limit pictures' }),
         R('Background removal', `Cuts a product out of its photo. Always uses ${CUTOUT_FACTS.name}.`, 'value', `${CUTOUT_FACTS.price} per image`, { keywords: 'cut out transparent' }),
       ] : [] },
     ] }),

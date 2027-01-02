@@ -10,9 +10,9 @@
 //     permit can't recall the call; its result is recorded as usual.
 //  4. The hub call, 90 s limit (timing.ts `hubTimeoutMs`). A single action's call still out after `detachSendMs` hands the
 //     task back (`handBack`): steps 5 and 6 then run in the background, and the pass goes on with its other tasks. While
-//     that tail is out, no other send for the same connected account starts its hub call (`accountOrder`): its task is
-//     handed back and runs again when the tail settles, so one account's writes keep the order they were due in. Other
-//     accounts are not held.
+//     that tail is out, no other send for the same connected account starts its hub call (`AccountOrder`), nor does a
+//     batch start its next pass: its task is handed back and runs again when the tail settles, so one account's writes
+//     keep the order they were due in. Other accounts are not held.
 //  5. The result, stored with a compare on the claim's attempt: the hub's `ok` is `sent`; an error with `sent: 'no'` is
 //     `failed` (the use released); anything else (a throw, a timeout, `sent: 'unknown'`, an answer that doesn't parse)
 //     is `needs_check`. No retry, ever: an unclear send is never sent again by the system.
@@ -300,7 +300,8 @@ async function sendOne(taskFor: string, deps: DispatchDeps, span: Parameters<typ
     d.again(nowMs + HELD_RECHECK_MS)
     return true
   }
-  if (row?.kind === 'batch') return row.state === 'approved' && held(row) ? { kind: 'not_claimed' } : sendBatch(row, d)
+  // Every pass of a batch waits, not just its first: another send for the account may have gone out since the last one.
+  if (row?.kind === 'batch') return (row.state === 'approved' || row.state === 'sending') && held(row) ? { kind: 'not_claimed' } : sendBatch(row, d)
   if (!row || row.state !== 'approved') return { kind: 'not_claimed' }
   const actionId = row.id
   if (row.send_at_ms !== null && row.send_at_ms > nowMs) {

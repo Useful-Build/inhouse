@@ -137,7 +137,6 @@
   --app-sidebar: 252px;
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
   --app-settings-nav: 236px;
-  --app-library-nav: 236px;
   --app-today-column: 720px;      /* Today's column */
   --app-chat-column: 880px;       /* a chat's message column */
   --app-composer-width: 720px;    /* the composer's column on every screen */
@@ -166,13 +165,13 @@
   --app-menu-tools: 300px;
   /* One height for every pop-up list (the tools menu, notifications): six and a half 36px rows, so a longer list shows it scrolls. */
   --app-list-cap: 234px;
-  --app-menu-mode: 380px;
+  --app-menu-mode: 256px;  /* the mode picker with its three words: 240px of switch and 8px round it */
   --app-menu-mode-phone: 320px;
   --app-menu-account: min(270px, calc(100vw - 36px));
   --app-popover-notifications: min(380px, calc(100vw - 36px));
   --app-select-menu: min(320px, calc(100vw - 32px));
-  --app-problem-panel: min(540px, calc(100vw - 40px));
-  --app-run-panel-wide: min(940px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
+  --app-problem-panel: min(560px, calc(100vw - 40px));
+  --app-run-panel-wide: min(960px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
   --app-activity-panel: min(440px, calc(100vw - 40px)); /* an Activity line, opened */
 
   /* windows (Window sizes): the width, where the top sits and the tallest it gets. On desktop a window centers in the room
@@ -182,7 +181,9 @@
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
-  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
+  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the review window, and the file viewer on a phone */
+  --app-window-file: min(1000px, calc(100vw - var(--app-side-offset) - 40px)); /* the file viewer: one size for every file */
+  --app-window-file-height: min(640px, calc(100dvh - 48px));
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
   --app-window-top: 6vh;
   --app-window-top-wide: 14vh;  /* a wide, short window (the review window) */
@@ -248,25 +249,15 @@
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
   --app-toast-error: #db6e5a;                          /* the error glyph on the ink toast: the dark theme's terracotta, so it reads on the near-black */
-  /* The helper crew (src/screens/chat/HelperFace.tsx): a head colour per job, the same in light and dark, then the face and
-   * what it draws around itself. */
-  --app-crew-store: #ff879c;
-  --app-crew-money: #ffe16a;
-  --app-crew-talk: #8cc5ff;
-  --app-crew-ship: #ffba73;
-  --app-crew-read: #85e8a8;
-  --app-crew-web: #d5dde7;
-  --app-crew-math: #ffa6db;
-  --app-crew-home: #70e4d9;
-  --app-crew-ink: #141413;
-  --app-crew-edge: rgba(20, 20, 19, .1);
-  --app-crew-shine: #ffffff;
-  --app-crew-tongue: #ff8fa3;
-  --app-crew-sweat: #bfe4ff;
-  --app-crew-shadow: rgba(20, 20, 19, .12);
-  --app-crew-bubble: #ffffff;
-  --app-crew-bubble-edge: rgba(20, 20, 19, .14);
-  --app-crew-spark: #f2b300;
+  /* A helper (src/screens/chat/HelperFace.tsx): the logo's house as an outline. Its light comes on when it's done; one that
+   * stopped is grey. */
+  --app-helper-wall: #ffffff;
+  --app-helper-line: #1f44a8;
+  --app-helper-window: #1f44a8;
+  --app-helper-light: #a9c4ff;
+  --app-helper-wall-off: #ececf0;
+  --app-helper-line-off: #a3a3ad;
+  --app-helper-window-off: #6f6f79;
   /* Turrell Skyspace background relief (Option B Obsidian & Slate Ink) */
   --app-cove-wall: #f3f3f5;
   --app-cove-top: rgba(224, 229, 240, .68);
@@ -276,7 +267,8 @@
   --app-cove-shadow: rgba(17, 17, 22, .058);
 
   /* card grids (CardGrid sizes): the narrowest a card gets before the row wraps */
-  --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
+  /* the Library's gallery: three tiles to a row at 1440, two at 1100 and on down to 600px of files, then one */
+  --app-grid-cards-sm: repeat(auto-fill, minmax(max(min(260px, 100%), min(340px, calc(50% - 10px))), 1fr));
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
   --app-grid-plugin-cards: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); /* Connectors and Skills: two to a row beside the sidebar */
@@ -303,12 +295,13 @@
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
   --app-text-window-title: 22px;               /* the review window's title */
   --app-text-plugin-lead: 17px;                /* a Plugins list with nothing in it: what that means */
+  --app-text-routine-when: 17px;               /* a routine's schedule, at the head of its panel */
+  --app-text-routine-gone: 14.5px;             /* a deleted routine's name */
   --app-tracking-card: -0.01em;
   --app-tracking-section: -0.015em;
   --app-tracking-stat: -0.02em;
   --app-tracking-heading: -0.03em;
   --app-tracking-display: -0.04em;
-  --app-tracking-caps: .04em;
   --app-leading-figure: 1.05;
   --app-leading-hero: 1.08;
   --app-leading-title: 1.1;
@@ -380,10 +373,12 @@
   --app-success-tint: #15281f;
   --app-success-text: #9ad9b8;
   --app-toast-error: #a83a26;         /* on the light toast: the light theme's terracotta */
-  --app-crew-shadow: rgba(0, 0, 0, .55);
-  --app-crew-bubble: #2a2a2f;
-  --app-crew-bubble-edge: rgba(255, 255, 255, .1);
-  --app-crew-spark: #ffd84d;
+  --app-helper-wall: #f3f6ff;
+  --app-helper-line: #7fa3fb;
+  --app-helper-light: #9dbbff;
+  --app-helper-wall-off: #4a4a53;
+  --app-helper-line-off: #85858f;
+  --app-helper-window-off: #b4b4be;
   --app-cove-wall: #0d0d0f;
   --app-cove-top: rgba(100, 128, 198, .20);
   --app-cove-mid: rgba(74, 94, 148, .10);
@@ -593,7 +588,6 @@
   --container-sidebar: var(--app-sidebar);
   --container-sidebar-rail: var(--app-sidebar-rail);
   --container-settings-nav: var(--app-settings-nav);
-  --container-library-nav: var(--app-library-nav);
   --container-today-column: var(--app-today-column);
   --container-chat-column: var(--app-chat-column);
   --container-composer: var(--app-composer-width);
@@ -625,6 +619,7 @@
   --container-window-sm: var(--app-window-sm);
   --container-window-md: var(--app-window-md);
   --container-window-lg: var(--app-window-lg);
+  --container-window-file: var(--app-window-file);
   --container-window-xl: var(--app-window-xl);
   --inset-window: var(--app-window-top);
   --inset-window-sm: var(--app-window-top-sm);
@@ -634,6 +629,7 @@
   /* max-h-window-max: not --spacing-window-lg, which w-window-lg would read before --container-window-lg */
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
+  --spacing-window-file-height: var(--app-window-file-height);
   --spacing-window-max-wide: var(--app-window-max-wide);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
@@ -703,7 +699,6 @@
   --tracking-stat: var(--app-tracking-stat);
   --tracking-heading: var(--app-tracking-heading);
   --tracking-display: var(--app-tracking-display);
-  --tracking-caps: var(--app-tracking-caps);
   --leading-figure: var(--app-leading-figure);
   --leading-hero: var(--app-leading-hero);
   --leading-title: var(--app-leading-title);
@@ -763,6 +758,9 @@
   --app-text-approval-small: 11.5px;          /* the time, a table's head row */
   --app-tracking-approval-title: -0.024em;
   --app-radius-approval-open: 7px;            /* the card's Open */
+  --app-approval-card: 328px;                 /* every card on Approvals: one height */
+  --app-approval-panel: min(560px, calc(100vw - 40px)); /* its Show all, at the side */
+  --app-text-approval-hero: 32px;             /* a card's one fact, such as a price */
 }
 .dark {
   --app-primary-hover: #ffffff;
@@ -778,6 +776,9 @@
   --text-approval-small: var(--app-text-approval-small);
   --tracking-approval-title: var(--app-tracking-approval-title);
   --radius-approval-open: var(--app-radius-approval-open);
+  --spacing-approval-card: var(--app-approval-card);
+  --container-approval-panel: var(--app-approval-panel);
+  --text-approval-hero: var(--app-text-approval-hero);
 }
 
 /* The approval card's answers (screens/chat/CardAnswers.tsx): their motion and the looks that follow where the pointer
@@ -896,16 +897,43 @@
   --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
   --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
   --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
+  /* The mode picker (ModePicker.tsx): a plain pill on a track. The glass is what the pill turns to while it moves, and only
+   * mode-pill.ts reads it, for its drawing. */
+  --app-mode-track: #f0f0f2;
+  --app-mode-pill: #ffffff;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(16, 20, 36, .05), 0 1px 2px rgba(16, 20, 36, .08), 0 2px 6px rgba(16, 20, 36, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .16);
+  --app-glass-veil: rgba(255, 255, 255, .2);        /* the light it lets in */
+  --app-glass-shine: rgba(255, 255, 255, .5);       /* its lit top, and its foot */
+  --app-glass-foot: rgba(255, 255, 255, .16);
+  --app-glass-none: rgba(255, 255, 255, 0);         /* between them: clear white, so the fade never greys */
+  --app-glass-edge: rgba(255, 255, 255, 1);         /* its edge: lit at two corners, a fine line between */
+  --app-glass-rim: rgba(24, 28, 48, .13);
+  --app-glass-edge-foot: rgba(255, 255, 255, .75);
 }
 .dark {
   --app-slab-top: #232329;
   --app-shadow-slab: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 80px -36px rgba(0, 0, 0, .95);
+  --app-mode-track: #18181c;
+  --app-mode-pill: #42424b;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .5);
+  --app-glass-veil: rgba(66, 66, 75, .05);
+  --app-glass-shine: rgba(255, 255, 255, .1);
+  --app-glass-foot: rgba(255, 255, 255, .03);
+  --app-glass-none: rgba(255, 255, 255, 0);
+  --app-glass-edge: rgba(255, 255, 255, .42);
+  --app-glass-rim: rgba(255, 255, 255, .1);
+  --app-glass-edge-foot: rgba(255, 255, 255, .315);
 }
 @theme inline {
   --radius-composer-pill: var(--app-composer-pill);
   --radius-composer-open: var(--app-composer-open);
   --radius-composer-chip: var(--app-composer-chip);
   --shadow-slab: var(--app-shadow-slab);
+  --shadow-mode-pill: var(--app-shadow-mode-pill);
+  --color-mode-track: var(--app-mode-track);
+  --color-mode-pill: var(--app-mode-pill);
   --background-image-slab: var(--app-slab);
 }
 /* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */
@@ -956,8 +984,6 @@
   --app-text-note: 12.5px;          /* a card's clock note and buttons, the note under the money */
   --app-text-caps: 11.5px;          /* the card back's "How I found this" */
   --app-tracking-today: -0.025em;   /* the greeting */
-  --app-tracking-band: .06em;       /* a card's band chip */
-  --app-tracking-label-wide: .08em; /* the band labels and the card back's head */
   --app-leading-ring-title: 1.22;   /* a card's title */
   --app-leading-body: 1.45;         /* a card's detail and suggestion, the body's own */
   --app-slab-radius: 26px;          /* a ring card */
@@ -987,8 +1013,6 @@
   --text-note: var(--app-text-note);
   --text-caps: var(--app-text-caps);
   --tracking-today: var(--app-tracking-today);
-  --tracking-band: var(--app-tracking-band);
-  --tracking-label-wide: var(--app-tracking-label-wide);
   --leading-ring-title: var(--app-leading-ring-title);
   --leading-body: var(--app-leading-body);
   --leading-today: normal;
@@ -999,8 +1023,18 @@
   --color-ring-well: var(--app-ring-well);
   --color-today-wall: var(--app-cove-wall);
 }
+/* Anything on a ring card whose chart is showing: the card's top sits tighter, so the chart has room and the words keep theirs
+ * (card-lines.ts hides the chart when they can't). */
+@custom-variant card-chart (&:where([data-ring-front-face]:has([data-card-chart]:not([hidden])) *));
 /* The stage the ring turns on: one perspective for every card, seen a little from above. */
 @utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
+/* The ring, turned by --ring-turn, and each card's place on it: its angle and its share of a narrow page's extra one
+ * (--card-spread, ring.ts), then its own lean toward the pointer, or its flip. The radius and the extra angle are on
+ * `[data-today-ring]`. */
+@utility orbit-ring { transform: translateZ(calc(-1 * var(--ring-radius))) rotateY(var(--ring-turn)); }
+@utility orbit-card {
+  transform: rotateY(calc(var(--card-angle) + var(--card-spread) * var(--ring-spread))) translateZ(var(--ring-radius)) rotateX(var(--card-lean-x)) rotateY(var(--card-lean-y));
+}
 @utility orbit-floor { background: radial-gradient(ellipse at center, var(--app-ring-floor), transparent 70%); }
 /* The pointer's light on the front card, at --sheen-x and --sheen-y (set from the pointer). */
 @utility orbit-sheen { background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), var(--app-ring-sheen), transparent 45%); }
@@ -1048,9 +1082,16 @@
  * dock, and the negative margin gives back the room the scale frees so the dock and hint stay under the card. The open
  * composer composes its own 0.94 lift on top. */
 [data-today-ring] {
+  --ring-radius: 590px;
+  --ring-spread: 0deg;
   scale: calc(var(--today-scale, 1) * var(--today-lift-scale, 1));
   margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px) + var(--today-fit-room, 0px));
 }
+/* Below 960px of page the full ring's side cards would run under the sidebar and off the window. The cards keep their size
+ * and their type: the ring gets smaller, and its cards stand further apart (--ring-spread on top of the 40 degrees, ring.ts)
+ * so neighbours never cut through each other. ring.property.test.ts works out both for every width here. */
+@container (width < 960px) { [data-today-ring] { --ring-radius: 440px; --ring-spread: 10deg; } }
+@container (width < 820px) { [data-today-ring] { --ring-radius: 395px; --ring-spread: 15deg; } }
 [data-today-ring][data-composing] {
   --today-lift-scale: .94;
   --today-lift-margin: -2.125rem;
@@ -1098,7 +1139,6 @@
   --app-text-scene-row: 13.5px;     /* the status card's rows */
   --app-text-scene-figure: 20px;    /* a figure, day one's card title */
   --app-text-scene-alert: 21px;     /* the load error's title */
-  --app-text-scene-tag: 10.5px;     /* the band tag on day one's example card */
   --app-radius-ghost: 22px;         /* a dimmed card behind or beside the scene's card */
   --app-radius-scene-tile: 7px;     /* the checking card's 26px logo tile */
   --app-scene-shimmer: rgba(17, 17, 40, .03);
@@ -1113,15 +1153,15 @@
   --text-scene-row: var(--app-text-scene-row);
   --text-scene-figure: var(--app-text-scene-figure);
   --text-scene-alert: var(--app-text-scene-alert);
-  --text-scene-tag: var(--app-text-scene-tag);
   --radius-ghost: var(--app-radius-ghost);
   --radius-scene-tile: var(--app-radius-scene-tile);
   --grid-template-columns-scene-clear: var(--app-grid-scene-clear);
   --grid-template-columns-scene-stop: var(--app-grid-scene-stop);
 }
-/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it. */
-@utility scene-ghost-left { transform: translateX(-380px) translateZ(-150px) rotateY(40deg); }
-@utility scene-ghost-right { transform: translateX(380px) translateZ(-150px) rotateY(-40deg); }
+/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it, and closer in
+ * on a narrow page, where 165px is the turned card's outer half and its air. */
+@utility scene-ghost-left { transform: translateX(calc(-1 * min(380px, 50cqw - 165px))) translateZ(-150px) rotateY(40deg); }
+@utility scene-ghost-right { transform: translateX(min(380px, 50cqw - 165px)) translateZ(-150px) rotateY(-40deg); }
 /* Day one's example ring: two small cards turned toward the front one. */
 @utility scene-example { perspective: 1200px; }
 @utility scene-example-left { transform: translateX(-160px) translateZ(-90px) rotateY(34deg); }
@@ -1159,6 +1199,8 @@
   --text-window-title: var(--app-text-window-title);
   --text-chip: var(--app-text-chip);
   --text-plugin-lead: var(--app-text-plugin-lead);
+  --text-routine-when: var(--app-text-routine-when);
+  --text-routine-gone: var(--app-text-routine-gone);
   --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }
@@ -1171,6 +1213,14 @@
 }
 /* A picked segment: muted text inside it steps up so it keeps 4.5:1 on --fill-picked (Segmented puts it on its items). */
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
+/* The Library's file window, stepping to another file: its preview slides in from that side (`data-step`, 1 or -1). */
+@utility file-step {
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-step="1"] { --app-file-from: 26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+    &[data-step="-1"] { --app-file-from: -26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+  }
+}
+@keyframes file-step { from { opacity: 0; transform: translateX(var(--app-file-from)); } }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
 /* Klaviyo's mark is a black flag, and the notch in its right edge is all that tells it from a black block: the next tile
@@ -1569,93 +1619,112 @@
   }
 }
 
-/* The helper crew (src/screens/chat/HelperFace.tsx), in the face's own units: one still pose per state, and one loop on it
- * (done and stopped play once, then hold the pose). A change of state eases into the new pose for .25s before its loop starts
- * (--settle). As with the dots, a state's styles with no animation are a frame to keep: its still pose. */
+/* A helper's house (src/screens/chat/HelperFace.tsx), in the logo's 64-unit grid: one still pose per state, which is what
+ * reduced motion and a house already ended show, and its move on top of it. Its eyes only ever close for a blink. */
 .helper-face {
-  --settle: 0s;
-  &[data-moved] { --settle: .25s; }
-  .hf-body, .hf-shadow, .hf-eyes, .hf-eye, .hf-bubble, .hf-dot, .hf-star, .hf-sweat { transform-box: view-box; }
-  .hf-body { transform-origin: 512px 772px; }
-  .hf-shadow { transform-origin: 512px 790px; }
-  .hf-eye { transform-origin: 371px 441px; }
-  .hf-eye + .hf-eye { transform-origin: 654px 441px; }
-  .hf-bubble { transform-origin: 750px 120px; }
-  .hf-body, .hf-eyes, .hf-eye { transition: transform .25s ease-out; }
-  .hf-star, .hf-sweat { opacity: 0; }
+  overflow: visible;
+  .hf-house, .hf-gaze, .hf-lit { transform-box: view-box; }
+  .hf-house { transform-origin: 32px 60px; }
+  .hf-house, .hf-gaze { transition: transform .35s var(--ease-out); }
+  .hf-wall { fill: var(--app-helper-wall); transition: fill .3s; }
+  .hf-line { fill: none; stroke: var(--app-helper-line); stroke-width: 4.4; stroke-linejoin: round; transition: stroke .3s; }
+  .hf-lit { fill: var(--app-helper-light); transform: scale(0); transform-origin: 34.5px 40px; opacity: 0; }
+  .hf-eye { fill: var(--app-helper-window); transform-box: fill-box; transform-origin: 50% 60%; transition: fill .3s, transform .28s var(--ease-out); }
 }
 
-/* Thinking: looks up and darts to the side, dots hopping in a bubble. */
+/* Thinking: looks around, up to one side and then the other. */
 .helper-face[data-state='thinking'] {
-  .hf-body { transform: translateY(-6px) rotate(3deg); animation: hf-ponder 3.4s ease-in-out infinite; }
-  .hf-eyes { transform: translate(16px, -18px); animation: hf-dart 3.4s ease-in-out infinite; }
-  .hf-eye { animation: hf-blink-dart 3.4s infinite; }
-  .hf-bubble { animation: hf-bubble-in .25s ease-out backwards, hf-swell 3.4s ease-in-out .25s infinite; }
-  .hf-dot { animation: hf-hop 1.2s ease-in-out infinite; }
-  .hf-dot:nth-of-type(2) { animation-delay: .18s; }
-  .hf-dot:nth-of-type(3) { animation-delay: .36s; }
+  .hf-house { transform: rotate(3deg); animation: hf-tilt 3.4s cubic-bezier(.6, 0, .2, 1) infinite; }
+  .hf-gaze { transform: translate(6px, -7px); animation: hf-look 3.4s cubic-bezier(.6, 0, .2, 1) infinite; }
+  .hf-eye { animation: hf-blink 3.4s infinite; }
 }
-@keyframes hf-ponder { 0%, 38%, 83%, 100% { transform: translateY(-6px) rotate(3deg); } 43%, 78% { transform: translateY(-8px) rotate(-2deg); } }
-@keyframes hf-dart { 0%, 38%, 83%, 100% { transform: translate(16px, -18px); } 43%, 78% { transform: translate(-12px, -20px); } }
-@keyframes hf-blink-dart { 0%, 39%, 43%, 100% { transform: scaleY(1); } 41% { transform: scaleY(.08); } }
-@keyframes hf-bubble-in { from { transform: scale(0); } }
-@keyframes hf-swell { 50% { transform: scale(1.04); } }
-@keyframes hf-hop { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 25% { transform: translateY(-14px); opacity: 1; } }
+@keyframes hf-tilt { 0%, 32%, 100% { transform: rotate(3deg); } 46%, 84% { transform: rotate(-3deg); } }
+@keyframes hf-look { 0%, 32%, 100% { transform: translate(6px, -7px); } 46%, 84% { transform: translate(-6px, -7px); } }
+@keyframes hf-blink { 0%, 92%, 97%, 100% { transform: scaleY(1); } 94.5% { transform: scaleY(.08); } }
 
-/* Working: eyes down and narrowed, scanning, with a busy bob. */
+/* Working: eyes down, reading line by line, with a small bob. */
 .helper-face[data-state='working'] {
-  .hf-body { animation: hf-bob .9s ease-in-out var(--settle) infinite; }
-  .hf-shadow { animation: hf-shrink .9s ease-in-out var(--settle) infinite; }
-  .hf-eyes { transform: translate(0, 18px); animation: hf-scan 1.8s ease-in-out var(--settle) infinite; }
-  .hf-eye { transform: scaleY(.8); animation: hf-blink 3.1s var(--settle) infinite; }
+  .hf-house { animation: hf-bob .98s ease-in-out infinite; }
+  .hf-gaze { transform: translate(0, 4px); animation: hf-read 2.1s infinite; }
+  .hf-eye { transform: scaleY(.74); animation: hf-blink-low 4.3s infinite; }
 }
-@keyframes hf-bob { 50% { transform: translateY(-10px) rotate(1.2deg); } }
-@keyframes hf-shrink { 50% { transform: scale(.95); } }
-@keyframes hf-scan { 0%, 100% { transform: translate(0, 18px); } 25% { transform: translate(-15px, 18px); } 75% { transform: translate(15px, 18px); } }
-@keyframes hf-blink { 0%, 90%, 94%, 100% { transform: scaleY(.8); } 92% { transform: scaleY(.08); } }
+@keyframes hf-bob { 50% { transform: translateY(-1.8px) scaleY(1.02); } }
+@keyframes hf-read {
+  0%, 14% { transform: translate(-6px, 4px); }
+  18%, 32% { transform: translate(-2px, 4px); }
+  36%, 50% { transform: translate(2px, 4px); }
+  54%, 72% { transform: translate(6px, 4px); }
+  82%, 100% { transform: translate(-6px, 4px); }
+}
+@keyframes hf-blink-low { 0%, 92%, 97%, 100% { transform: scaleY(.74); } 94.5% { transform: scaleY(.08); } }
 
-/* Done: a jump with sparkles, once, then still with happy eyes. */
+/* Done: looks up at the person, hops once, and light spreads from the windows until the house is lit. Then it rests. */
 .helper-face[data-state='done'] {
-  .hf-body { animation: hf-jump 3.2s; }
-  .hf-shadow { animation: hf-jump-shadow 3.2s; }
-  .hf-star { animation: hf-spark 3.2s; }
-  .hf-star + .hf-star { animation-delay: .1s; }
-  .hf-star + .hf-star + .hf-star { animation-delay: .2s; }
+  .hf-house { animation: hf-hop .78s .06s; }
+  .hf-lit { transform: scale(1); opacity: 1; animation: hf-light .62s .2s cubic-bezier(.3, .7, .2, 1) backwards; }
+  .hf-gaze { animation: hf-look-up .9s; }
+  .hf-eye { animation: hf-wide .9s, hf-blink 6.4s 1.4s infinite; }
 }
-@keyframes hf-jump {
-  0%, 36%, 100% { transform: translateY(0) scale(1, 1); }
-  5% { transform: translateY(0) scale(1.08, .9); }
-  15% { transform: translateY(-96px) scale(.95, 1.06); }
-  25% { transform: translateY(0) scale(1.07, .93); }
-  31% { transform: translateY(0) scale(.99, 1.01); }
+@keyframes hf-hop {
+  12% { transform: scale(1.09, .86); }
+  36% { transform: translateY(-14px) scale(.94, 1.08); }
+  56% { transform: scale(1.08, .89); }
+  70% { transform: translateY(-4px) scale(.99, 1.02); }
+  86% { transform: scale(1.02, .98); }
 }
-@keyframes hf-jump-shadow { 0%, 5%, 25%, 100% { transform: scale(1); } 15% { transform: scale(.68); } }
-@keyframes hf-spark { 0%, 10% { opacity: 0; transform: scale(.2); } 18% { opacity: 1; transform: scale(1.1); } 30% { opacity: 1; transform: scale(.9); } 42%, 100% { opacity: 0; transform: scale(.5); } }
+@keyframes hf-light { 0% { transform: scale(0); opacity: 0; } 12% { opacity: 1; } }
+@keyframes hf-look-up { 0%, 30% { transform: translateY(-5px); } }
+@keyframes hf-wide { 0% { transform: none; } 22%, 62% { transform: scale(1.14, 1.16); } }
 
-/* Stopped: a jitter, once, then it droops with a sweat drop and stays down. */
+/* Stopped: grey, and it leans. */
 .helper-face[data-state='stopped'] {
-  .hf-body { transform: translateY(14px) rotate(-7deg); animation: hf-jitter 4s; }
-  .hf-eyes { transform: translate(-8px, 20px); animation: hf-look-down 4s; }
-  .hf-eye { transform: scaleY(.6); animation: hf-droop 4s; }
-  .hf-smile { opacity: 0; animation: hf-smile-out 4s; }
-  .hf-wobble { animation: hf-wobble-in 4s; }
-  .hf-sweat { animation: hf-sweat 4s; }
+  .hf-house { transform: translateY(3px) rotate(-7deg); }
+  .hf-wall { fill: var(--app-helper-wall-off); }
+  .hf-line { stroke: var(--app-helper-line-off); }
+  .hf-eye { fill: var(--app-helper-window-off); transform: scaleY(.6); }
 }
-@keyframes hf-jitter {
-  0%, 12% { transform: translateY(0) rotate(0); }
-  3% { transform: rotate(-5deg); }
-  6% { transform: rotate(5deg); }
-  9% { transform: rotate(-3deg); }
-  22%, 100% { transform: translateY(14px) rotate(-7deg); }
-}
-@keyframes hf-look-down { 0%, 12% { transform: translate(0, 0); } 22%, 100% { transform: translate(-8px, 20px); } }
-@keyframes hf-droop { 0%, 12% { transform: scaleY(1); } 22%, 100% { transform: scaleY(.6); } }
-@keyframes hf-smile-out { 0%, 12% { opacity: 1; } 18%, 100% { opacity: 0; } }
-@keyframes hf-wobble-in { 0%, 12% { opacity: 0; } 18%, 100% { opacity: 1; } }
-@keyframes hf-sweat { 0%, 20% { opacity: 0; transform: translateY(0); } 28% { opacity: 1; } 70% { opacity: 1; transform: translateY(46px); } 80%, 100% { opacity: 0; transform: translateY(56px); } }
 
 .helper-face[data-still] * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .helper-face * { animation: none !important; transition: none !important; } }
+
+/* A mode's house (src/screens/settings/ModeFace.tsx), in the logo's own tile, keyed by the mode's id: `sonnet` is Fast, `opus`
+ * Smart, `fable` Expert. */
+.mode-face {
+  overflow: visible;
+  .mf-tile, .mf-eye { fill: var(--app-mark); }
+  .mf-tile { transition: fill .2s; }
+  .mf-wall { fill: var(--app-mark-house); }
+  .mf-house, .mf-gaze { transform-box: view-box; }
+  .mf-house { transform-origin: 50px 84px; }
+  .mf-eye { transform-box: fill-box; transform-origin: 50% 60%; transition: fill .2s; }
+  &[data-mode-face='sonnet'] {
+    .mf-house { transform: skewX(-7deg); }
+    .mf-gaze { transform: translateX(7px); }
+    .mf-eye { transform: scaleY(.5); }
+  }
+  &[data-mode-face='opus']:not([data-off]) .mf-eye { animation: hf-blink 4.8s infinite; }
+  &[data-mode-face='fable'] {
+    .mf-gaze { transform: translateY(1px); }
+    .mf-eye { transform: scale(1.1, 1.16); }
+  }
+  &[data-off] :is(.mf-tile, .mf-eye) { fill: var(--fill-strong); }
+}
+/* The modes' cards, one under another until three fit side by side, and the ring on the default's: `--at` is its place. The
+ * cards are all one size, so the ring is sized and moved by the grid alone. */
+.mode-cards { --gap: 12px; position: relative; display: grid; gap: var(--gap); grid-auto-rows: 1fr; }
+.mode-ring {
+  position: absolute; z-index: 1; inset: 0 0 auto; height: calc((100% - 2 * var(--gap)) / 3); border-radius: var(--radius-2xl);
+  box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none;
+  transform: translateY(calc(var(--at) * (100% + var(--gap)))); transition: transform .5s cubic-bezier(.3, 1.25, .45, 1);
+}
+@container (min-width: 620px) {
+  .mode-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mode-ring { inset: 0 auto 0 0; width: calc((100% - 2 * var(--gap)) / 3); height: auto; transform: translateX(calc(var(--at) * (100% + var(--gap)))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mode-ring { transition: none; }
+  .mode-face * { animation: none !important; transition: none !important; }
+}
 
 /* The working line's words: a soft highlight passes over muted text in 1.8s, then rests. New words roll up from below
  * (`data-rolled`) as the old ones (`words-out`) leave above. Plain muted text for reduced motion. */
@@ -1695,19 +1764,13 @@
 @keyframes m2{0%{transform:translate(0,0) scale(1.6)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(-4.8px,0) scale(1.5)}16.88%{transform:translate(-2.4px,.6px) scale(1.533)}17.53%{transform:translate(-1.1px,1px) scale(1.733)}21%{transform:translate(4.5px,1.3px) scale(1.733)}23.16%{transform:translate(7.6px,2.4px) scale(1.567)}29.22%{transform:translate(7.2px,-1.6px) scale(1.133)}35.06%{transform:translate(.4px,-1.1px) scale(.967)}37.45%{transform:translate(-2.2px,-.6px) scale(.967)}42.64%{transform:translate(-7.4px,.1px) scale(1.167)}46.1%{transform:translate(-7.4px,.1px) scale(1.167)}49.78%{transform:translate(-8.2px,0) scale(1.467)}52.16%{transform:translate(-8.2px,0) scale(1.467)}56.06%{transform:translate(-1.3px,-.6px) scale(1.467)}56.71%{transform:translate(.2px,-.1px) scale(2.233)}60.17%{transform:translate(0,0) scale(0)}61.26%{transform:translate(0,0) scale(0)}62.77%{transform:translate(0,0) scale(.867)}66.23%{transform:translate(0,0) scale(1.767)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-3.2px,0) scale(1.533)}80.09%{transform:translate(.1px,0) scale(2.133)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(.1px,0) scale(1)}94.59%{transform:translate(.1px,0) scale(1.567)}98.27%{transform:translate(0,0) scale(.4)}100%{transform:translate(0,0) scale(1.6)}}
 @keyframes m3{0%{transform:translate(-8px,0) scale(.96)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(.3px,0) scale(.86)}16.88%{transform:translate(-.6px,-.2px) scale(.7)}17.53%{transform:translate(-1.2px,-.4px) scale(.68)}21%{transform:translate(-3px,1px) scale(.68)}23.16%{transform:translate(-6.7px,-2.5px) scale(.62)}29.22%{transform:translate(-13.5px,-2.4px) scale(.66)}35.06%{transform:translate(-16.1px,.8px) scale(.88)}37.45%{transform:translate(-14.3px,.8px) scale(1)}42.64%{transform:translate(-5px,.1px) scale(1.08)}46.1%{transform:translate(-5px,.1px) scale(1.08)}49.78%{transform:translate(0,0) scale(.92)}52.16%{transform:translate(0,0) scale(.92)}56.06%{transform:translate(-4.9px,.4px) scale(.7)}56.71%{transform:translate(-7.8px,-.1px) scale(1.34)}60.17%{transform:translate(-8px,0) scale(0)}61.26%{transform:translate(-8px,0) scale(0)}62.77%{transform:translate(-8px,0) scale(.52)}66.23%{transform:translate(-8px,0) scale(1.06)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-1.9px,0) scale(.82)}80.09%{transform:translate(-7.9px,0) scale(1.28)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(-3.4px,0) scale(.84)}94.59%{transform:translate(-7.9px,0) scale(.94)}98.27%{transform:translate(-8px,0) scale(.24)}100%{transform:translate(-8px,0) scale(.96)}}
 
-/* ---------- Settings: its tables' columns, the month's figure and the theme pictures ---------- */
+/* ---------- Settings: the month's figure and the theme pictures ---------- */
 :root {
   --app-text-spend: 36px;                                     /* what this month has cost so far */
-  --app-grid-models-narrow: 20px minmax(0, 1fr) 36px;         /* default, model with its other columns under it, on */
-  --app-grid-models: 20px minmax(0, 1fr) 132px 132px 36px;    /* default, mode, model, thinking, on */
-  --app-grid-image-models: 20px minmax(0, 1fr) 84px 132px 36px;  /* default, model, price, quality, on */
   --app-grid-theme: 30% 1fr;                                  /* a theme picture's sidebar and page */
 }
 @theme inline {
   --text-spend: var(--app-text-spend);
-  --grid-template-columns-models-narrow: var(--app-grid-models-narrow);
-  --grid-template-columns-models: var(--app-grid-models);
-  --grid-template-columns-image-models: var(--app-grid-image-models);
   --grid-template-columns-theme: var(--app-grid-theme);
 }
 /* A setting the search opened is lit for a moment, then fades. */

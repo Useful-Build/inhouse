@@ -163,7 +163,8 @@ async function pickFast(page: Page) {
   await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
   if (await modelMenu.isVisible()) await modelMenu.click()
   else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
+  // A computer's switch has its modes as radios; the phone's "+" menu lists them as menu items.
+  await page.getByRole('radio', { name: 'Fast', exact: true }).or(page.getByRole('menuitemradio', { name: /^Fast/ })).click()
   await page.keyboard.press('Escape')
 }
 
@@ -337,7 +338,7 @@ test('S6: Library shows a file the agent made, it downloads, and deleting and re
 
   await fileMenu(page).first().click()
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-  const toast = page.locator('[data-toast]').filter({ hasText: 'Deleted 1 file' })
+  const toast = page.locator('[data-toast]').filter({ hasText: `Deleted ${FILE}.` })
   await expect(toast).toBeVisible()
   await expect(fileMenu(page)).toHaveCount(n - 1)
   await shot(page, 'S6-deleted')

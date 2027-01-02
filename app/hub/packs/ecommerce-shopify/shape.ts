@@ -110,6 +110,20 @@ export function cap(cut: Cut, s: string, maxBytes: number): string {
 
 export const capNullable = (cut: Cut, s: string | null, maxBytes: number): string | null => (s === null ? null : cap(cut, s, maxBytes))
 
+/** Whole tags only, up to the caps (`each` and `all` in JSON bytes): a tag cut short would be another tag. */
+export function wholeTags(list: readonly string[], max: { count: number; each: number; all: number }): { tags: string[]; moreTags: boolean } {
+  const tags: string[] = []
+  let left = max.all
+  for (const t of list) {
+    const cut: Cut = { truncated: false }
+    cap(cut, t, Math.min(max.each, left))
+    if (cut.truncated || tags.length === max.count) return { tags, moreTags: true }
+    tags.push(t)
+    left -= new TextEncoder().encode(JSON.stringify(t)).byteLength + 1
+  }
+  return { tags, moreTags: false }
+}
+
 export const zFulfillments = z.array(z.object({ createdAt: z.string(), status: z.string() }))
 
 /** When the order's first shipment that wasn't cancelled or failed was recorded; null when nothing has shipped. */

@@ -12,6 +12,7 @@ import { auditInsert } from '../db/audit.ts'
 import { openStores } from '../db/stores.ts'
 import { at, ctx, lastLineId, person, personPrincipal, reset } from '../db/test-support.ts'
 import { exportAudit, readAudit } from './audit.ts'
+import { csvClock } from './csv-clock.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -79,8 +80,23 @@ describe('the export (failure 3)', () => {
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
     const text = await res.text()
     const rows = text.split('\r\n').filter(Boolean)
-    expect(rows[0]).toBe('"When","Who","What","Detail"')
-    expect(rows.slice(1)).toEqual(lines.map(l => [l.at.iso, l.who, l.what, l.detail].map(c => `"${c.replaceAll('"', '""')}"`).join(',')))
+    expect(rows[0]).toBe('"When (America/New_York)","Who","What","Detail"')
+    const when = csvClock('America/New_York')
+    expect(rows.slice(1)).toEqual(lines.map(l => [when(l.at.ms), l.who, l.what, l.detail].map(c => `"${c.replaceAll('"', '""')}"`).join(',')))
+  })
+})
+
+describe('the export\'s times', () => {
+  const csvAt = async (zone: string) => {
+    await stores.settings.write({ owner: 'brand', scope: 'brand', key: 'g:tz', value: zone, ifRev: 0 }, at(admin))
+    await insertLine('member.removed', { memberId: admin }, Date.parse('2026-12-04T23:30:05Z'))
+    return (await (await exportAudit(ctx(stores, personPrincipal(admin, 'member'), { path: '/api/audit/export.csv' }).c)).text()).split('\r\n')
+  }
+
+  it("are in the brand's zone, which the header names", async () => {
+    const rows = await csvAt('Asia/Tokyo')
+    expect(rows[0]).toBe('"When (Asia/Tokyo)","Who","What","Detail"')
+    expect(rows.some(r => r.startsWith('"2026-12-05 08:30:05",'))).toBe(true)
   })
 })
 

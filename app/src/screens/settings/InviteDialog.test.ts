@@ -42,10 +42,14 @@ const toasts = () => useUi.getState().toasts.map(t => t.text)
 test('the window and the toast say nobody was emailed, and the window that the sign-in must allow them', async () => {
   const says = document.querySelector('[role="dialog"]')!.textContent
   expect(says).toContain("Inhouse doesn't email them")
-  expect(says).toContain("Your brand's sign-in (Cloudflare Access) must also allow their work email")
+  expect(says).toContain("Your team's sign-in (Cloudflare Access) must also allow their work email")
   await invite('Robin Lee', 'robin@example.test')
   expect(toasts()).toEqual(["Invited Robin Lee. Inhouse didn't email them, so send them the link."])
   expect(onClose).toHaveBeenCalledOnce()
+})
+
+test('the name and job title stop at the length the server takes', () => {
+  expect(['invite-name', 'invite-title'].map(id => (document.getElementById(id) as HTMLInputElement).maxLength)).toEqual([80, 80])
 })
 
 test('an email already on the team is refused once, in the window', async () => {

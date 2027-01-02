@@ -253,6 +253,10 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('step.failed'), turnId: TurnIdSchema, stepId: StepIdSchema }),
   // The change a step's call asked for went out, so its row says it was made, not only got ready. Skipped the same way.
   z.object({ type: z.literal('step.ran'), turnId: TurnIdSchema, stepId: StepIdSchema }),
+  // The call of the main agent's own step was answered, whatever came of it: the step is over, and the status line leaves
+  // its words. A helper's steps have none (`helper.ended` ends them), and nor has an answer from before this was sent: its
+  // newest step then stands until the next event, as it did. Skipped the same way.
+  z.object({ type: z.literal('step.ended'), turnId: TurnIdSchema, stepId: StepIdSchema }),
   // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
   // only shows as text. Its steps name it (`step.helper`), `helper.progress` carries its done-so-far step count (never an
   // estimated total), and `helper.ended` says how it ended, with its one-line finding (`summary` on done) or short plain
@@ -327,7 +331,7 @@ export const LiveFrameSchema = z.discriminatedUnion('kind', [
 ])
 export type LiveFrame = z.infer<typeof LiveFrameSchema>
 
-/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
+/** A model as the picker names it (`fable`, `opus`, `sonnet`): the id in the `tm:<id>:…` settings keys. */
 export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
 
 /**

@@ -6,7 +6,7 @@ import { addressVerdict } from '../../../server/egress/ip'
 import type { CallerScope, ConnectionActor, ConnectionBindingInput, ConnectionDestinations } from '../../index/contract'
 import { parseKeyRing } from '../../crypto/keyring'
 import type { Upstream } from '../../oauth/http'
-import { buildRegistry } from '../../registry/registry'
+import { buildRegistry, type Registry } from '../../registry/registry'
 import { connectors } from '../../connectors/index'
 import type { HubConnector } from '../../registry/registry'
 import { SignInCore } from '../../signin/core'
@@ -52,6 +52,15 @@ export function binding(mcp = OPEN, opts: { path?: 'none' | 'signin' | 'key'; ex
 
 /** A resolver that judges literals as the hub does and takes every name as public (the fixtures' names). */
 export const fixtureResolver: ResolvePublic = async host => addressVerdict(host) !== 'blocked'
+
+// Built once per module list: building converts every operation's schema to JSON Schema, and `deps()` is asked for on
+// each prepare, so a property with hundreds of them spent most of its time there and timed out on a busy runner.
+const registries = new WeakMap<readonly HubConnector[], Registry>()
+function registryOf(modules: readonly HubConnector[]): Registry {
+  let registry = registries.get(modules)
+  if (!registry) registries.set(modules, (registry = buildRegistry(modules)))
+  return registry
+}
 
 type Around = <T>(accountId: string, method: string, call: () => Promise<T>) => Promise<T>
 
@@ -164,7 +173,7 @@ export class ConnWorld {
   }
 
   deps(): ConnectionGatewayDeps {
-    return { registry: buildRegistry(this.modules), object: id => this.object(id), index: () => this.index(), hooks: methodHooks, send: guardedSender({ destinations: () => null, upstream: async () => this.upstream, resolvePublic: (h, sig) => this.resolvePublic(h, sig), bound: false }), resolvePublic: (h, sig) => this.resolvePublic(h, sig), connectReturn: () => this.connectReturn, policies: () => this.policies }
+    return { registry: registryOf(this.modules), object: id => this.object(id), index: () => this.index(), hooks: methodHooks, send: guardedSender({ destinations: () => null, upstream: async () => this.upstream, resolvePublic: (h, sig) => this.resolvePublic(h, sig), bound: false }), resolvePublic: (h, sig) => this.resolvePublic(h, sig), connectReturn: () => this.connectReturn, policies: () => this.policies }
   }
 
   /** The record a connection's object holds now (raw). */

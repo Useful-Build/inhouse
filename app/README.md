@@ -1,6 +1,6 @@
 # Inhouse web app
 
-The brand team's app: Today, Approvals, Library, Routines and Plugins (Connectors, Skills and Memory) in the sidebar, with New Task and Recent tasks. Activity, Usage and Settings open from the account menu, and Results from Today. The code calls a task a chat.
+The brand team's app: Today, Approvals, Library, Routines and Plugins (Connectors, Skills and Memory) in the sidebar, with New Task and Recent Tasks. Activity, Usage and Settings open from the account menu, and Results from Today. The code calls a task a chat.
 
 **Two builds.** The demo (`npm run build`) runs on invented sample data through a deterministic mock agent; nothing real is connected. The product build talks to the product Worker (`server/`): members, settings, the audit log, and chats that a real model answers in a sandboxed runner container.
 
@@ -103,9 +103,9 @@ Everything the screens know comes through one interface, `AgentClient` in `src/a
 - **Links and errors.** New Task is `#/chats/new`, See all `#/chats/all`, a chat `#/chats/<id>` (a started chat too, after a reload), a tool `#/tools/<key>`, a settings page `#/settings/<tab>`. A link to something that doesn't exist lands where it would anyway and says so in a toast. The crash screen offers Reload (and Reset demo under `?demo`) and shows the support line.
 - **What a person changes** is `AgentState` (`shared/contract/state.ts`): approvals, set-aside problems, deleted routines and files, Run now results, and chat titles, pins and deletes, each keyed by the item's own id. The demo saves it in local storage and Reset demo clears it. `chatEntries()` (exported from `src/state/store.ts`) is the one chat list the UI reads: it applies the titles, hides deleted chats and lists pinned ones first.
 - **Screens.** What each page, menu and shortcut does, and the test that proves it, is in the [feature map](../FEATURE_MAP.md): the [shell](../docs/features/shell-and-states.md) (sidebar, palette, toasts, bell), [chats](../docs/features/chats.md), the [Library](../docs/features/library.md) and the rest. It isn't repeated here.
-- **Models.** Max, Smart (the default), Fast and Instant, from `models.json`. Settings, Models sets each one's model, effort and on switch (`tm:<id>:model`, `tm:<id>:effort`, `tm:<id>:on`; an id is the mode's, so `fable` is Max, which runs Opus 5.6 unless an Admin picks another); `activeMode()` in `derive.ts` picks the model a message is sent with.
+- **Models.** Expert, Smart (the default) and Fast, from `models.json`. Settings, Models sets each one's model, effort and on switch (`tm:<id>:model`, `tm:<id>:effort`, `tm:<id>:on`; an id is the mode's, so `fable` is Expert, which runs Opus 5.6 unless an Admin picks another); `activeMode()` in `derive.ts` picks the model a message is sent with.
 - **Scrolling.** The sidebar and the top bar never scroll with the page. On desktop, Settings and the Library fill the space they have and scroll inside (Settings beside the sidebar's icon rail, its menu and its page each on their own); everything else scrolls in `main`. On a phone every page scrolls in `main`.
-- **Settings.** Every dropdown is the `Select` in `src/ui/fields.tsx` (on the Radix Select) and every text field is editable. Values live in `AgentState.settings`, saved with the rest of the agent's state.
+- **Settings.** Every dropdown is the `Select` in `src/ui/select-field.tsx` (on the Radix Select), except a task mode's menu on Models, which sets the model and the thinking together (`src/screens/settings/ModeMenu.tsx`). Every text field is editable. Values live in `AgentState.settings`, saved with the rest of the agent's state.
 
 ## Layout
 

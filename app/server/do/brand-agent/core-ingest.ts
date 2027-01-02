@@ -26,6 +26,7 @@ import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
 import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
+import { isServerTurnSource } from '../../../shared/server-turn-text.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
 import { setShortTitle } from '../../db/chats.ts'
 
@@ -392,7 +393,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
     this.recordTaskProgress(t, ev.message, ev.truncated, now)
     for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r, now)
-    const blocks = mapSdkMessage(ev.message, ev.truncated)
+    const blocks = mapSdkMessage(ev.message, ev.truncated, !isServerTurnSource(t.source) && t.owner_id !== 'm_system')
     if (blocks.length === 0) return
     let parts = t.parts_n
     let steps = t.steps_n
@@ -502,6 +503,8 @@ export class AgentCoreIngest extends AgentCoreStart {
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
+    // Stored, so a tab that joins mid-answer knows the step is over: the live Thinking after it is never kept.
+    if (turnId === t.turn_id && row.parent === null && row.step_id !== null) this.emit(t.run_id, turnId, { type: 'step.ended', turnId, stepId: row.step_id })
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'

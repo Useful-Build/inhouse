@@ -3,7 +3,7 @@
 import { listWords } from '../../../state/today'
 import { fmtTime, type Display } from '../../../lib/format'
 import { useCtx, useUi } from '../../../state/store'
-import { STATE_WORD, toolName, type HandledCard } from '../../../state/today-day'
+import { toolName, type HandledCard } from '../../../state/today-day'
 import { Icon } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { STATE_LOOK } from '../bands'
@@ -54,7 +54,7 @@ export function Handled({ handled, back, next, d, onShow }: {
             const redo = state === 'closed' ? null : () => void redoWithRule(h, state)
             return (
               <li key={id} data-handled={id} data-reason={off ? 'back' : h.state} className={cn('flex min-h-12 items-center gap-2.5 border-b border-border py-1.5 last:border-b-0', off && 'opacity-75')}>
-                <span className={cn('w-26 flex-none text-note font-semibold', off ? 'text-brand-text' : STATE_LOOK[h.state].text)}>{off ? 'Back on Today' : STATE_WORD[h.state]}</span>
+                <span className={cn('w-26 flex-none text-note font-semibold', off ? 'text-brand-text' : STATE_LOOK[h.state].text)}>{off ? 'Back on Today' : STATE_LOOK[h.state].stamp}</span>
                 <ToolLogos tools={logos} />
                 {logos.length > 0 && <span className="sr-only">{listWords(logos.map(k => toolName(ctx, k)))}</span>}
                 <span className="min-w-0 flex-1">

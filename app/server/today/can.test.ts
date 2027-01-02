@@ -95,13 +95,13 @@ describe('canDo (failures 1 and 2)', () => {
 
   it('names the one step in plain words, the first in the way', () => {
     const text = (kind: ProblemKey, f: Partial<CanFacts>) => { const c = canDo(kind, { ...READY, ...f }); return c?.mode === 'needs_setup' ? c.step.text : brief(c) }
-    expect(text('oversold', { allowed: new Set() })).toBe('Allow “Stop overselling” in Connectors > Shopify > Permissions.')
+    expect(text('oversold', { allowed: new Set() })).toBe('Allow “Stop overselling” in Plugins > Connectors > Shopify > Permissions.')
     expect(text('oversold', { missing: FACTS.noPermission.missing, admins: ['Sam'] })).toBe('Ask Sam to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store.')
-    expect(text('oversold', { shopify: { connected: true, paused: true, writes: true }, allowed: new Set() })).toBe('Resume Shopify in Connectors.')
+    expect(text('oversold', { shopify: { connected: true, paused: true, writes: true }, allowed: new Set() })).toBe('Resume Shopify in Plugins > Connectors.')
     expect(text('oversold', { shopify: { connected: true, paused: false, writes: false } })).toBe('Have Inhouse’s write app set up for the store.')
     expect(text('support-backlog', { connections: [conn('gorgias', { state: 'sign_in_again' })], admins: ['Sam'] })).toBe('Ask Sam to reconnect Gorgias.')
     expect(text('support-backlog', { connections: [conn('gorgias', { state: 'waiting_signin' })] })).toBe('Finish connecting Gorgias.')
-    expect(text('support-backlog', { connections: [conn('gorgias', { paused: true, state: 'sign_in_again' })] })).toBe('Resume Gorgias in Connectors.')
+    expect(text('support-backlog', { connections: [conn('gorgias', { paused: true, state: 'sign_in_again' })] })).toBe('Resume Gorgias in Plugins > Connectors.')
   })
 
   it('says what a switched-off tool is for, and names it as the Tools page does: its server’s title, else its name made readable (failure 7)', () => {
@@ -109,13 +109,13 @@ describe('canDo (failures 1 and 2)', () => {
       const c = canDo(kind, { ...READY, connections: [conn(tool, { tools: toolsOf(tool, 'off').map(t => ({ ...t, ...(title === undefined ? {} : { title }) })) })] })
       return c?.mode === 'needs_setup' ? c.step.text : brief(c)
     }
-    expect(text('late-orders', 'gorgias')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).')
-    expect(text('late-orders', 'gorgias', null)).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).')
-    expect(text('late-orders', 'gorgias', 'Open a **new** ticket')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Open a new ticket” in Connectors).')
-    expect(text('support-backlog', 'gorgias')).toBe('Let your Inhouse agent answer customers in Gorgias (turn on “Create message” in Connectors).')
-    expect(text('fraud-warning', 'stripe')).toBe('Let your Inhouse agent refund payments in Stripe (turn on “Stripe api write” in Connectors).')
-    expect(text('flow-stopped', 'klaviyo')).toBe('Let your Inhouse agent turn flows back on in Klaviyo (turn on “Update flow” in Connectors).')
-    expect(text('fulfillment-exceptions', 'shipbob', 'Update a shipment’s address')).toBe('Let your Inhouse agent fix shipments in ShipBob (turn on “Update a shipment’s address” in Connectors).')
+    expect(text('late-orders', 'gorgias')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Plugins > Connectors).')
+    expect(text('late-orders', 'gorgias', null)).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Plugins > Connectors).')
+    expect(text('late-orders', 'gorgias', 'Open a **new** ticket')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Open a new ticket” in Plugins > Connectors).')
+    expect(text('support-backlog', 'gorgias')).toBe('Let your Inhouse agent answer customers in Gorgias (turn on “Create message” in Plugins > Connectors).')
+    expect(text('fraud-warning', 'stripe')).toBe('Let your Inhouse agent refund payments in Stripe (turn on “Stripe api write” in Plugins > Connectors).')
+    expect(text('flow-stopped', 'klaviyo')).toBe('Let your Inhouse agent turn flows back on in Klaviyo (turn on “Update flow” in Plugins > Connectors).')
+    expect(text('fulfillment-exceptions', 'shipbob', 'Update a shipment’s address')).toBe('Let your Inhouse agent fix shipments in ShipBob (turn on “Update a shipment’s address” in Plugins > Connectors).')
   })
 
   it('without a helpdesk the replies are the person’s to send; one that is only paused is a step (failure 4)', () => {
@@ -268,9 +268,9 @@ describe('GET /api/today `can`', () => {
       const c = (await todayStore({ db, hub: listing(listed({ tools })) }).read(NOW, true, MEMBER)).can![await itemId('late-orders', DAY)]!
       return 'step' in c ? c.step.text : brief(c)
     }
-    expect(await step({ title: 'Open a ticket' })).toContain('(turn on “Open a ticket” in Connectors)')
-    expect(await step({})).toContain('(turn on “Create ticket” in Connectors)')
-    expect(await step({ title: 7 })).toContain('(turn on “Create ticket” in Connectors)')
+    expect(await step({ title: 'Open a ticket' })).toContain('(turn on “Open a ticket” in Plugins > Connectors)')
+    expect(await step({})).toContain('(turn on “Create ticket” in Plugins > Connectors)')
+    expect(await step({ title: 7 })).toContain('(turn on “Create ticket” in Plugins > Connectors)')
   })
 
   it('someone else’s own connection never counts; the viewer’s does (failure 6)', async () => {

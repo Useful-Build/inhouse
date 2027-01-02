@@ -350,8 +350,14 @@ export type Phase = 'wait' | 'going' | 'done'
 export const phaseOf = (card: Pick<ActionCard, 'state'>): Phase =>
   card.state === 'waiting' ? 'wait' : card.state === 'approved' || card.state === 'sending' ? 'going' : 'done'
 
-/** Where some of what goes out waits: behind the card's Show more, or folded in place behind Show all. */
-export type Hides = 'more' | 'all' | false
+/**
+ * Where some of what goes out waits: behind the card's Show more, or folded in place behind Show all. On Approvals, behind
+ * Show all in the panel (`panel`), which a risky card's Approve opens first (`first`).
+ */
+export type Hides = 'more' | 'all' | 'panel' | 'first' | false
+
+/** Under an approval that opens the panel first. */
+export const FIRST_CAPTION = 'Shows everything it does first. You approve it there.'
 
 /** Under Approve on a card that holds nothing but ids: it can't claim to show what goes out. */
 const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask what it's for if you're not sure."
@@ -364,6 +370,7 @@ const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask wha
  */
 export function captionOf(card: ActionCard, key: string, hides: Hides = false): { lead: string; text: string } {
   const plain = (text: string) => ({ lead: '', text })
+  if (hides === 'first' && (key === 'approve' || key === 'once' || key === 'level')) return plain(FIRST_CAPTION)
   if (card.purchaseOrder) {
     switch (key) {
       case 'approve': return { lead: NOT_SENT, text: ` ${WHAT_YOU_GET}` }
@@ -378,7 +385,7 @@ export function captionOf(card: ActionCard, key: string, hides: Hides = false): 
     case 'once': return plain('Just this one. It asks again next time.')
     case 'approve': {
       if (card.steps) return plain('The steps run in order and stop if one fails.')
-      const rest = hides === 'more' ? 'The rest of what it sends is behind Show more.' : hides === 'all' ? 'Press Show all to see the rest.' : null
+      const rest = hides === 'more' ? 'The rest of what it sends is behind Show more.' : hides === 'all' ? 'Press Show all to see the rest.' : hides === 'panel' ? 'The rest of what it sends is behind Show all.' : null
       const spend = spendCaption(card)
       // A call that only may spend still says where the rest of it is.
       if (spend !== null) return plain(card.spend?.maybe && rest !== null ? `${spend} ${rest}` : spend)
@@ -497,6 +504,10 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
   if (e.code === NOT_FOUND) return { text: "This isn't there any more.", current: null }
   return { text: e.message, current: null }
 }
+
+/** Why a card couldn't be read. A read saves nothing, so a server that gave no answer isn't "We couldn't save that". */
+export const unreadText = (e: unknown): string =>
+  e instanceof AgentError && e.code === 'unavailable' ? "We couldn't load this. Try again in a moment." : refusalOf(e).text
 
 /**
  * The toast after an answer went through. Stage 2 S-41: Always allow on a routine's card (`shown.alwaysForRoutine`) says

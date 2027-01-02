@@ -524,13 +524,13 @@ describe('send, interrupt and stop', () => {
 
 describe('models (route 38)', () => {
   test('a model Admins switched off stays on the Models page (off); one the server serves is on; the default is the server\'s', async () => {
-    const served = { default: 'opus', modes: ALL_MODELS.filter(m => m.id !== 'haiku') }
+    const served = { default: 'opus', modes: ALL_MODELS.filter(m => m.id !== 'sonnet') }
     const { agent } = await loaded(reads({ models: served }))
-    // `tm:haiku:on` is not saved yet, so haiku (unserved, not off) is unpriced: not listed.
-    expect(agent.read().models.map(m => m.id)).toEqual(['fable', 'opus', 'sonnet'])
+    // `tm:sonnet:on` is not saved yet, so Fast (unserved, not off) is unpriced: not listed.
+    expect(agent.read().models.map(m => m.id)).toEqual(['fable', 'opus'])
     expect(agent.read().defaultModel).toBe('opus')
-    const off = await loaded({ ...reads({ models: served }), 'GET /api/settings/technical': { body: { items: [record('tm:haiku:on', 'off', 2)] } } })
-    expect(off.agent.read().models.map(m => m.id)).toEqual(['fable', 'opus', 'sonnet', 'haiku'])
+    const off = await loaded({ ...reads({ models: served }), 'GET /api/settings/technical': { body: { items: [record('tm:sonnet:on', 'off', 2)] } } })
+    expect(off.agent.read().models.map(m => m.id)).toEqual(['fable', 'opus', 'sonnet'])
   })
 
   test('route 38 listing none: no model on the page that the picker can use, default empty', async () => {
@@ -540,17 +540,17 @@ describe('models (route 38)', () => {
   })
 
   test('switching a model on or off, or its effort, reads the list again; a switch on shows its row at once', async () => {
-    let served = ALL_MODELS.filter(m => m.id !== 'haiku')
+    let served = ALL_MODELS.filter(m => m.id !== 'sonnet')
     const { agent, calls } = await loaded({
       ...reads({ models: { default: 'opus', modes: served } }),
       'GET /api/models': () => ({ body: { default: 'opus', modes: served } }),
-      'GET /api/settings/technical': { body: { items: [record('tm:haiku:on', 'off', 2)] } },
-      'PUT /api/settings/technical/tm:haiku:on': () => { served = ALL_MODELS; return { body: record('tm:haiku:on', 'on', 3) } },
+      'GET /api/settings/technical': { body: { items: [record('tm:sonnet:on', 'off', 2)] } },
+      'PUT /api/settings/technical/tm:sonnet:on': () => { served = ALL_MODELS; return { body: record('tm:sonnet:on', 'on', 3) } },
     })
     // The model's switch is the text value 'on' or 'off' (`tm:<id>:on`).
-    await agent.setSetting('tm:haiku:on', 'on')
+    await agent.setSetting('tm:sonnet:on', 'on')
     expect(calls.filter(c => c.path === '/api/models')).toHaveLength(2)
-    expect(agent.read().models.map(m => m.id)).toContain('haiku')
+    expect(agent.read().models.map(m => m.id)).toContain('sonnet')
   })
 
   test("giving a mode another model reads the list again", async () => {
@@ -591,6 +591,18 @@ describe('the pause state a send proves or reveals (QA round 2: a Member\'s page
     await errorOf(agent.send('c1', input))
     expect(agent.getSnapshot().paused).toEqual(iso(4000))
     expect(calls.filter(c => c.path === '/api/pause')).toHaveLength(1)
+  })
+  test('a send refused for its model reads the mode list again, so a page from before a mode went offers only what runs', async () => {
+    let modes: { id: string; label: string }[] = [...ALL_MODELS, { ...ALL_MODELS[0]!, id: 'haiku', label: 'Instant' }]
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/models': () => ({ body: { default: 'opus', modes } }),
+      'POST /api/chats/c1/turns': refusal(403, 'forbidden', { reason: 'model_off' }),
+    })
+    expect(agent.read().models.map(m => m.id)).toContain('haiku')
+    modes = ALL_MODELS
+    expect(await errorOf(agent.send('c1', input))).toMatchObject({ code: 'forbidden', reason: 'model_off' })
+    await vi.waitFor(() => expect(agent.read().models.map(m => m.id)).toEqual(['fable', 'opus', 'sonnet']))
+    expect(calls.filter(c => c.path === '/api/models')).toHaveLength(2)
   })
 })
 

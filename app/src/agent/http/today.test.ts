@@ -44,6 +44,15 @@ describe('reading Today', () => {
     expect(TodayAnswerReadSchema.parse({ items: [{ ...card('a'), reorderShort: short }], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }).items).toStrictEqual([{ ...card('a'), reorder: short }])
   })
 
+  test('the low stock card\'s days of stock are read, and ones that don\'t read leave the card without them', () => {
+    const read = (stockDays: unknown) => TodayAnswerReadSchema.parse({ items: [{ ...card('a'), stockDays }], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }).items[0]!
+    expect(read([{ date: '2026-11-15', left: 4, later: 1 }]).stockDays).toEqual([{ date: '2026-11-15', left: 4 }])
+    for (const broken of ['none', [{ date: 'Monday', left: 4 }], [{ date: '2026-11-15', left: -4 }], [null], Array.from({ length: 16 }, (_, i) => ({ date: `2026-11-${i + 10}`, left: 4 }))]) {
+      const { stockDays, ...rest } = read(broken)
+      expect([stockDays, rest]).toEqual([undefined, card('a')])
+    }
+  })
+
   test('the cards in the server\'s order; the records of the hidden ones are state.setAside; a snooze that ended is not hidden', async () => {
     const { agent } = await loaded(reads({ today: { items: [card('a'), card('b')], aside: { [ID('gone')]: rec('dismissed', 2), [ID('a')]: rec('snoozed', 1) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }))
     expect(ids(agent)).toEqual([ID('a'), ID('b')])

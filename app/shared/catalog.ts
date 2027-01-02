@@ -44,7 +44,7 @@ export type CatalogEntry = {
   client: 'cimd+dcr' | 'cimd' | 'dcr'
   /** The first entries (Klaviyo, Notion, Linear): listed before the rest. */
   first: boolean
-  /** The sign-in sees what one person sees, and the brand shares it: the card says so (`SEES_AS_ONE_LINE`). */
+  /** The sign-in sees what one person sees, and the team shares it: the card says so (`SEES_AS_ONE_LINE`). */
   seesAsOne: boolean
   /** The vendor page that names this endpoint, or null when none does (the metadata alone was read), and the day read. */
   source: { url: string | null; read: string; note?: string }
@@ -55,7 +55,7 @@ export type CatalogEntry = {
 }
 
 /** The card line on a brand-wide connection whose sign-in is one person's view. */
-export const SEES_AS_ONE_LINE = 'Everyone in the brand can use what this sign-in can see.'
+export const SEES_AS_ONE_LINE = 'Everyone on the team can use what this sign-in can see.'
 
 const READ = '2026-12-08'
 /** The day the e-commerce entries (ShipBob, Loop Returns, Triple Whale) and their metadata were read. */

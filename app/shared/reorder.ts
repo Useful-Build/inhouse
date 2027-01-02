@@ -49,6 +49,9 @@ export function paceMayBeLow(soldOn: readonly boolean[], available: number): boo
   return 20 * (soldOn.length - gap + 1) * waysToPick(soldOn.length - gap, sales) <= waysToPick(soldOn.length, sales)
 }
 
+/** The whole days `units` last at the pace of `sold` in `over` days. */
+export const daysAtPace = (units: number, sold: number, over: number): number => Math.max(0, Math.floor((units * over) / sold))
+
 /** `today` is the brand's local date. A variant that sold nothing has no pace, so there's no sum to make: it throws. */
 export function reorderSum(today: string, stock: StockFacts, supply: Supply): ReorderSum {
   if (stock.sold <= 0) throw new Error('reorderSum: nothing sold')
@@ -57,7 +60,7 @@ export function reorderSum(today: string, stock: StockFacts, supply: Supply): Re
   const onWay = Math.max(stock.incoming, stock.ordered)
   const units = stock.available + onWay
   const over = stock.days ?? SOLD_DAYS
-  const daysLeft = Math.max(0, Math.floor((units * over) / stock.sold))
+  const daysLeft = daysAtPace(units, stock.sold, over)
   const runOut = plusDays(today, daysLeft)
   const orderBy = deliveryDays === null ? null : plusDays(runOut, -deliveryDays)
   const need = deliveryDays === null ? null : Math.max(0, Math.ceil((stock.sold * (deliveryDays + COVER_DAYS)) / over) - units)

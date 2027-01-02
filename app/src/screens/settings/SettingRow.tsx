@@ -1,5 +1,5 @@
 // One row of a settings card: what it is on the left, its control on the right. Every page uses it; a section drawn as a
-// table or as cards (Models.tsx, Themes.tsx, WebAccess.tsx) has its own.
+// list or as cards (Models.tsx, Themes.tsx, WebAccess.tsx) has its own.
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -46,13 +46,13 @@ export function SavedMark({ of }: { of: string | undefined }) {
   )
 }
 
-/** A row's `select`. `label` and `className` are for a table, which names and sizes its own. */
-export function RowSelect({ row, onAsk, label = row.title, minWidth, className }: { row: Row; onAsk: (a: Ask) => void; label?: string; minWidth?: number; className?: string }) {
+/** A row's `select`. The rest are for a list that names and sizes its own. */
+export function RowSelect({ row, onAsk, label = row.title, minWidth, className, display = row.display, drawn, down }: { row: Row; onAsk: (a: Ask) => void; label?: string; minWidth?: number; className?: string; display?: string; drawn?: ReactNode; down?: boolean }) {
   const { field } = useControlSize()
   // A row with labels shows them and saves the value behind the one picked (an unknown saved value shows as it is).
   const shown = (v: string) => row.labels?.[v] ?? v
   const valueOf = (l: string) => Object.keys(row.labels ?? {}).find(k => row.labels![k] === l) ?? l
-  return <Select size={field} label={label} minWidth={minWidth} className={className} value={shown(row.value)} options={(row.options ?? []).map(shown)} notes={row.notes && Object.fromEntries(Object.entries(row.notes).map(([v, note]) => [shown(v), note]))} disabled={!row.key || row.busy} display={row.display} onChange={l => {
+  return <Select size={field} label={label} minWidth={row.fit ? 0 : minWidth} className={cn(row.fit && 'font-medium', className)} value={shown(row.value)} options={(row.options ?? []).map(shown)} notes={row.notes && Object.fromEntries(Object.entries(row.notes).map(([v, note]) => [shown(v), note]))} disabled={!row.key || row.busy} display={display} drawn={drawn} down={down} onChange={l => {
     const v = valueOf(l)
     const q = row.confirm?.(v)
     if (q) onAsk({ ...q, go: () => { void saveRow(row, v) } })
@@ -138,7 +138,7 @@ function Control({ row, on, onAsk }: { row: Row; on: boolean; onAsk: (a: Ask) =>
     case 'button': return <RowButton row={row} onAsk={onAsk} />
     case 'toggle': return <RowSwitch row={row} on={on} />
     case 'photo': return <PhotoControl personId={row.avatar!.who} />
-    // A model's switch and thinking level are a table's (Models.tsx); on a phone they are read as text. The logo's row is its own (LogoRow.tsx).
+    // A model's switch and its level are on its card or line (Models.tsx); on a phone they are read as text. The logo's row is its own (LogoRow.tsx).
     case 'mode': case 'logo': return null
   }
 }
@@ -159,6 +159,7 @@ export const descNode = (desc: string): ReactNode => keepUnitsTogether(desc).rep
 const isAction = (row: Row) => row.kind === 'button' || row.kind === 'photo'
 
 /**
+ * In a narrow window the control goes under the words, at the row's end, instead of squeezing them.
  * `readOnly`: a team page on a phone, where settings are read. `denied`: this person's role can't change it. Either way the
  * value shows as text under the description. `known`: the row's person is on the team, so there is an avatar to draw.
  */
@@ -174,8 +175,8 @@ export function SettingRow({ row, on, phone, readOnly, denied, known, removable,
     <div data-setting={row.title} className={cn(
       'flex gap-x-7 gap-y-3.5 border-t border-divider px-5 first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl',
       photo ? 'py-5' : dense ? 'min-h-13 py-3' : 'min-h-16 py-3.75',
-      asText ? 'items-start' : 'items-center', phone && !asText && 'flex-wrap', row.warn && 'bg-warning-tint')}>
-      <div className={cn('flex min-w-0 grow items-center', photo ? 'gap-4.5' : 'gap-3.5', phone && !asText ? 'basis-65' : 'basis-0')}>
+      asText ? 'items-start' : 'items-center', !asText && 'flex-wrap', row.warn && 'bg-warning-tint')}>
+      <div className={cn('flex min-w-0 grow items-center', photo ? 'gap-4.5' : 'gap-3.5', asText ? 'basis-0' : 'basis-65')}>
         {row.avatar && known && <span className="flex flex-none"><Avatar who={row.avatar.who} size={row.avatar.size} /></span>}
         {row.logo && <LogoTile k={row.logo} size="md" />}
         <div className="min-w-0 flex-1">
@@ -193,7 +194,7 @@ export function SettingRow({ row, on, phone, readOnly, denied, known, removable,
         </div>
       </div>
       {control && (
-        <div className="flex max-w-full flex-none flex-wrap items-center gap-2.5 empty:hidden">
+        <div className={cn('flex max-w-full flex-none flex-wrap items-center gap-2.5 empty:hidden', !phone && 'ml-auto')}>
           {(row.kind === 'select' || row.kind === 'text' || row.kind === 'toggle') && !phone && <SavedMark of={row.key} />}
           <Control row={row} on={on} onAsk={onAsk} />
           {row.remove && removable && !readOnly && <RemoveMenu row={row} onAsk={onAsk} />}

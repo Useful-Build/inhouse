@@ -6,7 +6,8 @@
 //  3. a send that finishes in time is changed by the hand-back, or a failure before it stops being retried;
 //  4. a failure after the hand-back loses the row (it must stay `sending` for the sweep) or its delivery, a result that
 //     lands after the sweep's `needs_check` overwrites it, or the pass ends with no delivery asked for;
-//  5. a second send for the same connected account starts its call while the first is still out.
+//  5. a second send for the same connected account, or the next pass of a batch already sending, starts its call while the
+//     first is still out; or the batch that waited is never run again.
 // The real scheduler on a real BrandAgent's SQLite, the real send handler and real D1; only the hub binding is a fake.
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -16,12 +17,13 @@ import type { TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/sch
 import { DELIVER_KIND, withDelivery } from '../do/brand-agent/asks.ts'
 import type { WriteGateway } from '../../hub/index/contract.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
+import { itemHub, itemsOf, pass } from './batch/test-support.ts'
 import { AccountOrder, sendAction, outboxSendWith } from './dispatch.ts'
 import type { Detach } from './dispatch.ts'
 import { SEND_KIND, sendTaskId } from './send-task.ts'
 import { sweepOutbox } from './sweep.ts'
 import { timing } from './timing.ts'
-import { fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, unreleasedUses, world, tagGrant } from './test-support.ts'
+import { ASKER, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, unreleasedUses, world, tagGrant } from './test-support.ts'
 
 const db = env.DB
 /** Far past the wall clock, so the runtime never fires an alarm of its own: only `runDurableObjectAlarm` does. */
@@ -353,6 +355,77 @@ describe('one connected account, one send at a time in the background', () => {
     await runDurableObjectAlarm(o.stub)
     expect(inner.calls.map(c => c.req.actionId)).toEqual([a, b2])
     expect(await rowOf(db, b2)).toMatchObject({ state: 'sent' })
+  })
+
+  /** An approved batch of 21 orders after its first pass: 20 sent, one left, its row still `sending`. */
+  async function betweenPasses(): Promise<string> {
+    const port = outbox(db, () => T)
+    const ask = (order: number) => port.request(requestCtx({ nowMs: T }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' })
+    // Five cards wait on their own; the calls after them collect onto one.
+    for (let k = 1; k <= 5; k++) await ask(200 + k)
+    let made = await ask(100)
+    for (let k = 1; k < 21; k++) made = await ask(100 + k)
+    if (made.outcome !== 'collected') throw new Error(`expected a collected call, got ${made.outcome}`)
+    const card = made.action
+    const yes = await port.answer({ memberId: ASKER, role: 'member' }, card.id, { choice: 'approve', ifRev: card.rev, upTo: 21, totals: { records: 21, units: 21 } })
+    if (!('action' in yes)) throw new Error(`answer refused: ${yes.refused.code}`)
+    const hub = itemHub(db, () => 'ok')
+    await pass(db, card.id, { nowMs: T, hub: hub.gateway })
+    expect(hub.calls).toHaveLength(20)
+    expect(await rowOf(db, card.id)).toMatchObject({ kind: 'batch', state: 'sending' })
+    return card.id
+  }
+
+  it('a batch between two passes waits for a send of the same account still out, and that send\'s result runs it again', async () => {
+    const batch = await betweenPasses()
+    const single = await approvedRow()
+    const singles = fakeHub(db, () => 'ok')
+    const slow = slowGateway(singles)
+    const items = itemHub(db, () => 'ok')
+    let landed!: () => void
+    const landing = new Promise<void>(r => { landed = r })
+    const send = outboxSendWith(AFTER_MS)
+    const seen: { itemCalls?: number; single?: string; batch?: string } = {}
+    const o = await brand({
+      [SEND_KIND]: withDelivery((task, ctx, delivered) => send(task, ctx, () => { delivered(); landed() })),
+      'turn-watch': async (): Promise<TaskResult> => {
+        seen.itemCalls = items.calls.length
+        seen.single = (await rowOf(db, single))?.state
+        seen.batch = (await rowOf(db, batch))?.state
+        await Promise.race([landing, new Promise<void>(r => { setTimeout(r, 5 * SLOW_MS) })])
+        return { done: true }
+      },
+      [DELIVER_KIND]: async (): Promise<TaskResult> => ({ done: true }),
+    }, { runAction: req => (req.actionId === batch ? items.gateway : slow).runAction(req) } satisfies WriteGateway)
+    await runInDurableObject(o.stub, () => {
+      o.sched.schedule({ id: sendTaskId(single), kind: SEND_KIND, dueAtMs: T })
+      o.sched.schedule({ id: sendTaskId(batch), kind: SEND_KIND, dueAtMs: T + 1 })
+      o.sched.schedule({ id: 'turn-watch:t1', kind: 'turn-watch', dueAtMs: T + 2 })
+    })
+    await o.sched.settled()
+
+    await runDurableObjectAlarm(o.stub)
+    expect(seen).toEqual({ itemCalls: 0, single: 'sending', batch: 'sending' })
+    expect(await rowOf(db, single)).toMatchObject({ state: 'sent' })
+    expect(items.calls).toHaveLength(0)
+
+    // The clock hasn't moved, so what runs the batch now is the landed result's wake, not the 30 s re-check.
+    await runDurableObjectAlarm(o.stub)
+    expect(items.calls.map(c => [c.req.item?.n, c.violation])).toEqual([[21, null]])
+    expect(await rowOf(db, batch)).toMatchObject({ state: 'sent' })
+    expect((await itemsOf(db, batch)).every(i => i.state === 'sent' && i.attempt === 1)).toBe(true)
+  })
+
+  it('a batch held between passes runs again on a timer when the send it waits for never wakes it', async () => {
+    const batch = await betweenPasses()
+    const hub = itemHub(db, () => 'ok')
+    const detach = (busy: boolean): Detach => ({ afterMs: AFTER_MS, tail: () => {}, hold: () => busy })
+    const held = await pass(db, batch, { nowMs: T + HOLD, hub: hub.gateway, detach: detach(true) })
+    expect(held).toMatchObject({ outcome: { kind: 'not_claimed' }, again: [T + HOLD + 30_000] })
+    expect(hub.calls).toHaveLength(0)
+    const next = await pass(db, batch, { nowMs: T + HOLD + 30_000, hub: hub.gateway, detach: detach(false) })
+    expect(next.outcome).toMatchObject({ kind: 'sent' })
+    expect(hub.calls).toHaveLength(1)
   })
 
   it('holds a send only for the account with a send in flight, and wakes what waited once that settles', async () => {

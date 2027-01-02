@@ -73,6 +73,12 @@ describe('live words', () => {
     expect(withStored(r.turn, part(1)).shown).toBeNull()
   })
 
+  test("a step's end leaves them: its call can be answered while the model still writes", () => {
+    const t = withFrames(undefined, [state('writing'), text(0, 0, 'Hel')])
+    const { turn } = withStored(t, { type: 'step.ended', turnId: T, stepId: `${T}.s0` })
+    expect(words(withFrames(turn, [text(0, 3, 'lo')]))).toEqual(['Hello'])
+  })
+
   test("another turn's stored event leaves the words; another turn's frames start over; the turn's end and the run's drop all", () => {
     const t = withFrames(undefined, [text(0, 0, 'Mine')])
     expect(withStored(t, part(0, 'x', T2)).turn).toBe(t)

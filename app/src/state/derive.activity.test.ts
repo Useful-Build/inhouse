@@ -57,7 +57,7 @@ const SERVER_REASONS = [
   ...TurnFailureSchema.options, ...CancelWhySchema.options, ...OWN_LIMITS, ...Object.keys(MODEL_STOP_TEXT),
   ...JobOutcomeSchema.options.map(o => `job_${o}`),
   'interrupted', 'not_connected', 'incomplete', 'run_failed', 'invalid_result', 'answer_stopped', 'not_found', 'session_damaged',
-  'waiting_answer', 'provider_changed', 'queue_full', 'draining',
+  'waiting_answer', 'session_reset', 'provider_changed', 'queue_full', 'draining',
 ]
 
 test("every server reason for a failed run has words, never its stored code", () => {

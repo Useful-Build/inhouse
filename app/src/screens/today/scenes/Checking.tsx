@@ -52,7 +52,7 @@ export function Checking({ tools, found, title, until }: {
       <Slab label={title} data-scene-card="checking" className="absolute top-0 left-1/2 -ml-57.5 w-115 px-6 pt-5.5 pb-4.5">
         <div className="flex items-center gap-3">
           <Spinner size={18} className="text-brand" />
-          <Eyebrow>CHECKING NOW</Eyebrow>
+          <Eyebrow className="flex-1">Checking Now</Eyebrow>
           <span className="text-note text-muted-foreground tabular-nums">{toRead.filter(t => t.state === 'done').length} of {toRead.length} {toRead.length === 1 ? 'tool' : 'tools'}</span>
         </div>
         <SceneTitle className="mt-3">Reading your connected tools</SceneTitle>

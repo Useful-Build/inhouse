@@ -390,12 +390,24 @@ describe('who may answer (failure 3)', () => {
     expect(w.slack.forms).toEqual([])
   })
 
+  it('someone removed from the team is told that, not to link an account, and gets no form', async () => {
+    const a = await waits()
+    const ben = (await stores.members.get(OTHER))!
+    await link('U0TESTBEN1', OTHER)
+    expect(await stores.members.remove({ id: OTHER, ifRev: ben.rev }, { actorId: ADMIN, requestId: crypto.randomUUID(), nowMs: Date.now() })).toHaveProperty('ok')
+    for (const label of ['Approve', 'Change something']) await press(button(label), 'U0TESTBEN1')
+    expect(whispered()).toEqual([1, 2].map(() => ['U0TESTBEN1', expect.stringContaining('You’re not on the team in Inhouse any more.')]))
+    expect(w.slack.forms).toEqual([])
+    expect((await rowOf(db, a.id))!.state).toBe('waiting')
+  })
+
   it('another person can’t answer for whoever asked, an Admin neither', async () => {
     const a = await waits()
     await link('U0TESTBEN1', ADMIN)
     for (const label of ['Approve', 'No', 'Change something']) await press(button(label), 'U0TESTBEN1')
     expect((await rowOf(db, a.id))!.state).toBe('waiting')
     expect(whispered()).toEqual([1, 2, 3].map(() => ['U0TESTBEN1', 'Only the person who asked can answer this one.']))
+    expect(w.slack.forms).toEqual([])
   })
 
   it('a Member can’t answer an Admin’s card; an Admin in the channel can', async () => {
@@ -406,6 +418,7 @@ describe('who may answer (failure 3)', () => {
     for (const label of ['Approve', 'No', 'Change something']) await press(button(label))
     expect((await rowOf(db, a.id))!.state).toBe('waiting')
     expect(whispered()).toEqual([1, 2, 3].map(() => ['U0TESTADA1', 'Only an Admin can answer this one.']))
+    expect(w.slack.forms).toEqual([])
     await link('U0TESTBEN1', ADMIN)
     await press(button('Approve'), 'U0TESTBEN1')
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'approved', approved_by: ADMIN })
@@ -467,6 +480,7 @@ describe('a waiting card past a limit (failure 7)', () => {
     await press(before)
     expect((await cardRow(db, id))!.state).toBe('waiting')
     expect(whispered()).toEqual([['U0TESTADA1', LAPSE_TEXT.over_limit.replaceAll('>', '&gt;')]])
+    expect(w.agent.poked).toEqual([{ kind: 'slack-card', id: slackCardTask(id) }])
     await show(id)
     expect(said()).toContain(LAPSE_TEXT.over_limit)
     expect(labels()).toEqual(['No', 'Change something', 'Open in Inhouse'])
@@ -528,6 +542,35 @@ describe('No, and a change (failure 5)', () => {
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'denied', change_note: 'Use the tag wholesale', change_note_by: ASKER })
     await show(a.id)
     expect(cardsIn()[0]!.text).toBe('Add a tag to order 9001. Ada asked for a change. Nothing changed yet.')
+  })
+
+  it('opens the form before it asks Slack anything, so a slow Slack can’t outlast the three seconds it takes one in', async () => {
+    await waits()
+    w.slack.requests.length = 0
+    await press(button('Change something'))
+    expect(w.slack.requests.map(r => r.method)).toEqual(['views.open', 'users.info', 'conversations.info'])
+    expect(whispered()).toEqual([])
+  })
+
+  it('a form that is up is never followed by “press it again” when Slack then fails to say who pressed', async () => {
+    await waits()
+    w.slack.failNext.set('users.info', 'internal_error')
+    await press(button('Change something'))
+    expect(w.slack.forms).toHaveLength(1)
+    expect(whispered()).toEqual([])
+  })
+
+  it.each([
+    ['whoever pressed is only a guest in Slack since', 'only answers full members', () => { w.slack.users.get('U0TESTADA1')!.is_restricted = true }],
+    ['another company reads the channel since', 'shared with another company', () => { w.slack.channels.get(CH)!.is_ext_shared = true }],
+  ])('when %s, they are told so beside the form, and sending it changes nothing', async (_what, text, change) => {
+    const a = await waits()
+    change()
+    await press(button('Change something'))
+    expect(w.slack.forms).toHaveLength(1)
+    await send(w.slack.forms[0]!.view, 'Use the tag wholesale')
+    expect(whispered()).toEqual([1, 2].map(() => ['U0TESTADA1', expect.stringContaining(text)]))
+    expect((await rowOf(db, a.id))!.state).toBe('waiting')
   })
 
   it('asks for no change of a card that has changed, expired or been answered, and says a change that came too late wasn’t taken', async () => {

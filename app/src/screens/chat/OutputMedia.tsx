@@ -118,7 +118,10 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
       if (all && came) setDraftsOpen(true)
     })
   const videos = draftsOnly ? [] : files.filter(f => !f.deleted).flatMap(inline).filter(m => m.kind === 'video')
-  const grid = results.some(p => p.shown.state !== 'saved') || results.length > (downloads ? 0 : 1)
+  // With no draft that can be shown there is no row to count: the places that failed stay after the results.
+  const shelf = drafts.some(d => d.src !== undefined)
+  const shown = shelf ? results : [...results, ...drafts]
+  const grid = shown.some(p => p.shown.state !== 'saved') || shown.length > (downloads ? 0 : 1)
 
   const largeOf = ({ shown }: Picture): Large[] => ('file' in shown ? inline(shown.file).map(m => ({
     ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const,
@@ -135,10 +138,10 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
   return (
     <>
       {grid
-        ? <PictureGrid pictures={results} moved={moved} all={all} onAll={setAll} {...on} />
-        : results.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
+        ? <PictureGrid pictures={shown} moved={moved} all={all} onAll={setAll} {...on} />
+        : shown.flatMap(({ shown }) => ('file' in shown ? inline(shown.file) : [])).map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => enlarge(m.fileId)} onFail={() => fail(m.fileId)} />)}
       {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => enlarge(m.fileId, from)} onFail={() => fail(m.fileId)} />)}
-      {drafts.length > 0 && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={rowCame} {...on} />}
+      {shelf && <DraftsRow drafts={drafts} open={draftsOpen} onToggle={() => setDraftsOpen(!draftsOpen)} settled={rowCame} {...on} />}
       {items !== undefined && (
         <Suspense fallback={null}>
           <ImageWindow items={items} index={items.findIndex(m => m.fileId === onScreen.current)} onShown={i => { onScreen.current = items[i]!.fileId }} onClose={() => setLarge(null)} />
@@ -149,7 +152,13 @@ export function OutputMedia({ files, places = [], downloads = false, draftsOnly 
 }
 const viewed = (m: Inline) => ({ fileId: m.fileId, name: m.name, src: m.src, download: () => downloadSaved(m.fileId, m.name) })
 
-/** One saved picture or video on its own (a routine run's file row): `OutputMedia` for the one file. */
-export function OutputImage({ fileId, name, contentType }: SavedFile) {
-  return <OutputMedia files={[{ fileId, name, contentType }]} />
+/** Whether a saved file opens large in the viewer: a picture or a video with an address. */
+export const opensLarge = (f: SavedFile): boolean => inlineOf(f) !== null
+
+/** One saved picture or video large in the viewer, with its Download (a routine run's file row opens it). Only for one that `opensLarge`. */
+export function OutputWindow({ file, onClose }: { file: SavedFile; onClose: () => void }) {
+  const m = inlineOf(file)
+  if (m === null) throw new Error(`"${file.name}" is no picture or video the viewer shows.`)
+  const item: LargeMedia = m.kind === 'video' ? { ...viewed(m), kind: m.kind, contentType: m.contentType } : { ...viewed(m), kind: m.kind }
+  return <Suspense fallback={null}><ImageWindow items={[item]} index={0} onShown={() => {}} onClose={onClose} /></Suspense>
 }

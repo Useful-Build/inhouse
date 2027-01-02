@@ -153,7 +153,7 @@ test('Dark, by keyboard: the problem panel, the trace window, a file viewer and 
   await escapeTo(page, trace, steps)
 
   // A Library file viewer, from the first file: the arrow keys step through files while it's open.
-  await open(page, fx, '#/library', 'All files')
+  await open(page, fx, '#/library', 'stuck-orders-over-3-days.csv')
   const first = page.locator('main [data-file]').first()
   const name = (await first.getAttribute('data-file-id')) ?? ''
   await press(first)
@@ -189,10 +189,10 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   await attach(page, 'settings-dropdown')
   await escapeTo(page, list, select)
 
-  // Models: with only Smart left on, its switch is locked. Tab from its thinking picker reaches the switch, the reason
+  // Models: with only Smart left on, its switch is locked. Shift+Tab from its menu reaches the switch, the reason
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
-  for (const name of ['Max', 'Fast', 'Instant']) {
+  for (const name of ['Expert', 'Fast']) {
     const other = page.getByRole('switch', { name, exact: true })
     await press(other, 'Space')
     await expect(other).not.toBeChecked()
@@ -200,7 +200,7 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   const locked = page.getByRole('switch', { name: 'Smart', exact: true })
   // The reason is its description too, for someone who never sees the tooltip.
   await expect(locked).toHaveAccessibleDescription('One model has to stay on')
-  await press(page.getByRole('combobox', { name: /^Thinking for Smart/ }), 'Tab')
+  await press(page.getByRole('button', { name: /^Model and thinking for Smart/ }), 'Shift+Tab')
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')

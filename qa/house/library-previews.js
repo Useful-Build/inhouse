@@ -1,5 +1,5 @@
 // UI polish 3's Library fix on house: PDF and deck cards draw their previews (house's CSP used to block their blob URLs,
-// leaving the cards blank). Every PDF or deck card in the first screens of All files is scrolled into view and must
+// leaving the cards blank). Every PDF or deck card in the first screens of the Library is scrolled into view and must
 // hold a drawn image (an <img> that loaded, naturalWidth > 0); the console must carry no CSP or blob error. Read-only.
 const pg = await qa.open("__TARGET__/#/library");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -7,8 +7,8 @@ const files = pg.getByRole("list", { name: "Files" });
 // Aside's hasText drops a regex's \\b, so match the plain extensions.
 const cards = files.getByRole("listitem").filter({ hasText: /\.pdf|\.pptx|\.ppt|\.key/i });
 
-await qa.step("Library opens on All files", async () => {
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "All files" }), "All files", { timeout: 20000 });
+await qa.step("Library opens", async () => {
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Library", exact: true }), "The Library's title", { timeout: 20000 });
   await qa.waitFor(files.getByRole("listitem").first(), "The first card", { timeout: 15000 });
   // The cards' text draws after the list itself: wait for a PDF or deck card, don't race it.
   await qa.waitFor(cards.first(), "A PDF or deck card", { timeout: 15000 });

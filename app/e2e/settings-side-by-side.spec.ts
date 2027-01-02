@@ -80,11 +80,29 @@ test('In a half-screen window with the sidebar expanded, no page scrolls sideway
     await noSidewaysScroll(page)
     await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: name }).toBeLessThanOrEqual(1)
     if (name !== 'Models') continue
-    await expect(page.locator('[data-model]')).toHaveCount(11)
+    await expect(page.locator('[data-model]')).toHaveCount(10)
     // The room each model's name and line have, its price and level under them.
     await expect.poll(() => page.locator('[data-model] > div:first-of-type').evaluateAll(els => Math.min(...els.map(el => el.getBoundingClientRect().width))), { message: 'the narrowest name' }).toBeGreaterThan(140)
     await page.screenshot({ path: test.info().outputPath('settings-models-864.png') })
   }
+})
+
+test("In a half-screen window with the sidebar expanded, General's rows wrap instead of squeezing their words", async ({ fx, page }) => {
+  await page.setViewportSize({ width: 864, height: 900 })
+  await start(fx, '#/settings/team-general')
+  await expect(h1(page, 'General')).toBeVisible()
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await atRest(page)
+  // Each row's words keep a readable width, and no control runs past its row.
+  const rows = content(page).locator('[data-setting]')
+  await expect(rows).not.toHaveCount(0)
+  await expect.poll(() => rows.evaluateAll(els => els.filter(el => {
+    const box = el.getBoundingClientRect()
+    const words = el.firstElementChild!.getBoundingClientRect()
+    return words.width < 200 || [...el.querySelectorAll('button, input')].some(c => c.getBoundingClientRect().right > box.right + 1)
+  }).map(el => el.getAttribute('data-setting'))), { message: 'rows squeezed or overrun' }).toEqual([])
+  await page.screenshot({ path: test.info().outputPath('settings-general-864.png') })
 })
 
 test('The Settings menu stays where it is on every page, however far the page scrolls', async ({ fx, page }) => {
@@ -143,7 +161,7 @@ test('The Settings menu and the page each scroll on their own', async ({ fx, pag
   // A window too short for either.
   await page.setViewportSize({ width: 1440, height: 420 })
   await start(fx, '#/settings/team-modes')
-  await expect(page.locator('[data-model]')).toHaveCount(11)
+  await expect(page.locator('[data-model]')).toHaveCount(10)
   const top = (el: Element) => el.scrollTop
   const menu = nav(page).locator('xpath=./div[last()]')
   /** How far from its end. */
@@ -206,35 +224,41 @@ test('A name is saved with a quiet Saved beside it, and Escape puts the saved on
 test('The image models keep their default, quality, switches and daily limit, and the default hands over before it goes off', async ({ fx, page }) => {
   await start(fx, '#/settings/team-modes')
   const image = (name: string) => main(page).locator('[data-model]').filter({ has: page.getByRole('switch', { name, exact: true }) })
-  const isDefault = (name: string) => main(page).getByRole('radio', { name: `Make ${name} the default`, exact: true })
-  await expect(isDefault('FLUX 3.1')).toBeChecked()
+  const isDefault = (name: string) => expect(main(page).getByRole('combobox', { name: `Default image model: ${name}`, exact: true })).toBeVisible()
+  const makeDefault = (name: string) => main(page).getByRole('button', { name: `Make default: ${name}`, exact: true })
+  await isDefault('FLUX 3.1')
   // The one that starts off: no choice of default, and its price in the row.
   await expect(main(page).getByRole('switch', { name: 'Recraft V4.1 Vector', exact: true })).not.toBeChecked()
-  await expect(isDefault('Recraft V4.1 Vector')).toHaveCount(0)
+  await expect(makeDefault('Recraft V4.1 Vector')).toHaveCount(0)
   await expect(image('Recraft V4.1 Vector')).toContainText('$0.08')
-  await isDefault('GPT Image 2.6 Flare').click()
-  await expect(isDefault('GPT Image 2.6 Flare')).toBeChecked()
+  // The button shows on the row under the pointer, and under the keyboard.
+  await expect(makeDefault('GPT Image 2.6 Flare')).toHaveCSS('opacity', '0')
+  await image('GPT Image 2.6 Flare').hover()
+  await expect(makeDefault('GPT Image 2.6 Flare')).toHaveCSS('opacity', '1')
+  await makeDefault('GPT Image 2.6 Flare').click()
+  await isDefault('GPT Image 2.6 Flare')
+  await expect(image('GPT Image 2.6 Flare')).toContainText('Default')
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Flare:/ }).click()
-  await page.getByRole('option', { name: 'High', exact: true }).click()
-  await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
+  await page.getByRole('option', { name: /^High/ }).click()
+  await expect(image('GPT Image 2.6 Flare')).toContainText('$0.05')
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Sunburst:/ }).click()
-  await page.getByRole('option', { name: 'Max', exact: true }).click()
-  await expect(image('GPT Image 2.6 Sunburst')).toContainText('about $0.21')
-  await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
+  await page.getByRole('option', { name: /^Max/ }).click()
+  await expect(image('GPT Image 2.6 Sunburst')).toContainText('$0.21')
+  await expect(image('GPT Image 2.6 Flare')).toContainText('$0.05')
   await main(page).getByRole('combobox', { name: /^Images a day:/ }).click()
-  await page.getByRole('option', { name: '50', exact: true }).click()
+  await page.getByRole('option', { name: '1,000', exact: true }).click()
 
   await main(page).getByRole('switch', { name: 'GPT Image 2.6 Flare', exact: true }).click()
   const ask = page.getByRole('dialog', { name: 'Turn off GPT Image 2.6 Flare?' })
   await ask.getByRole('radio', { name: 'FLUX 3.1' }).click()
-  await ask.getByRole('button', { name: 'Turn off GPT Image 2.6 Flare' }).click()
-  await expect(isDefault('FLUX 3.1')).toBeChecked()
+  await ask.getByRole('button', { name: 'Turn it off' }).click()
+  await isDefault('FLUX 3.1')
   await page.reload()
-  await expect(isDefault('FLUX 3.1')).toBeChecked()
+  await isDefault('FLUX 3.1')
   await expect(main(page).getByRole('switch', { name: 'GPT Image 2.6 Flare', exact: true })).not.toBeChecked()
-  await expect(isDefault('GPT Image 2.6 Flare')).toHaveCount(0)
-  await expect(main(page).getByRole('combobox', { name: 'Quality for GPT Image 2.6 Sunburst: Max', exact: true })).toBeVisible()
-  await expect(main(page).getByRole('combobox', { name: 'Images a day: 50', exact: true })).toBeVisible()
+  await expect(makeDefault('GPT Image 2.6 Flare')).toHaveCount(0)
+  await expect(main(page).getByRole('combobox', { name: 'Quality for GPT Image 2.6 Sunburst: Max $0.21', exact: true })).toBeVisible()
+  await expect(main(page).getByRole('combobox', { name: 'Images a day: 1,000', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 })
 
@@ -242,8 +266,8 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await start(fx, '#/settings/team-modes')
   // Read again until it holds: a switch that was just turned on fades to its colour.
   const colours = (state: 'checked' | 'unchecked') => main(page).locator(`[role="switch"][data-state="${state}"]`).evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))])
-  // Four task models, six of the seven image models (Recraft Vector starts off) and Make images.
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(11)
+  // Three task models, six of the seven image models (Recraft Vector starts off) and Make images.
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(10)
   await expect.poll(async () => (await colours('checked')).length, { message: 'one colour on Models' }).toBe(1)
   const on = await colours('checked')
 

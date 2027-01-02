@@ -5,6 +5,7 @@
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
+//  - the low stock card's line wasn't there, or ran over the card's number, off its face or through its detail;
 //  - a card with long facts clipped a value (a product's name with its code among them), cut its detail through a line or ran anything off its face, or a value too
 //    long for its lines couldn't be read in full;
 //  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
@@ -70,8 +71,8 @@ test('dark: the board at 1440 x 900: the header, the ring, the dock and its line
   await expect(page.locator('[data-today-stake]')).toHaveText('$2,036.94')
   await expect(page.locator('[data-today-side]')).toContainText('at stake in 3 of 6')
   await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
-  await expect(bandDots(page)).toContainText('NOW')
-  await expect(bandDots(page)).toContainText('TODAY')
+  await expect(bandDots(page)).toContainText('Now')
+  await expect(bandDots(page)).toContainText('Today')
   await expect(bandDots(page).getByRole('button')).toHaveCount(6)
   // The old small "Today" title is gone from the top bar.
   await expect(page.getByRole('banner').locator('[data-topbar-title]')).toHaveText('')
@@ -91,7 +92,7 @@ test('dark: the board at 1440 x 900: the header, the ring, the dock and its line
 
   // The front card, top to bottom.
   const front = frontCard(page).locator('[data-ring-front-face]')
-  for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
+  for (const text of ['Now', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
     await expect(front).toContainText(text)
   // Each card leads with the number for its own problem and the words for it, as one line.
   for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
@@ -114,12 +115,12 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   await expect(hint(page)).toHaveText('2 of 6. Drag to spin, or use the arrow keys.')
   await page.keyboard.press('ArrowLeft')
   // Back past the first card wraps to the last: the card three to the right goes on round the back, never across the front.
-  const refundsAt = () => page.locator('[data-finding="refunds"]').evaluate(el => (el as HTMLElement).style.transform)
-  expect(await refundsAt()).toContain('rotateY(120deg)')
+  const refundsAt = () => page.locator('[data-finding="refunds"]').evaluate(el => (el as HTMLElement).style.getPropertyValue('--card-angle'))
+  expect(await refundsAt()).toBe('120deg')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
   await expect(hint(page)).toHaveText('6 of 6. Nothing changes until you approve it.')
-  expect(await refundsAt()).toContain('rotateY(240deg)')
+  expect(await refundsAt()).toBe('240deg')
 
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
@@ -152,7 +153,7 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await page.keyboard.press('Enter')
   const back = page.locator('[data-ring-back]')
   await expect(back.getByRole('button', { name: 'Back to the card' })).toBeFocused()
-  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Nov 4', 'Reply due', 'Nov 18, 11:59 PM', 'Carrier status', 'Delivered Oct 31', 'First found yesterday.', 'Read only, nothing was changed.'])
+  for (const text of ['How I found this', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Nov 4', 'Reply due', 'Nov 18, 11:59 PM', 'Carrier status', 'Delivered Oct 31', 'First found yesterday.', 'Read only, nothing was changed.'])
     await expect(back).toContainText(text)
   // The check's report for everyone, its steps for an admin.
   await expect(back.getByRole('link', { name: 'Open check report' })).toHaveAttribute('href', /^#\/routines\/routine-morning-check\/runs\//)
@@ -339,7 +340,7 @@ test('An unsent Ask Inhouse card returns after Approvals with its chip and quest
   await expect(ringCards(page)).toHaveCount(5)
   await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
   await page.getByRole('tab', { name: /^Handled today/ }).click()
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Asked Inhouse')
   await dock(page).getByRole('button', { name: 'Open task' }).click()
   await expect(page).toHaveURL(task)
 })
@@ -398,10 +399,10 @@ test('What a later check changed: NEW and MOVED UP on the card, when it was foun
   await open(page, fx)
   await turnTo(page, UNSHIPPED)
   const front = frontCard(page).locator('[data-ring-front-face]')
-  await expect(front.locator('[data-fresh=up]')).toContainText('MOVED UP')
+  await expect(front.locator('[data-fresh=up]')).toContainText('Moved Up')
   await expect(front.getByRole('button', { name: 'How I found this, from Shopify and ShipBob', exact: true })).toBeVisible()
   await turnTo(page, REFUNDS)
-  await expect(front.locator('[data-fresh=new]')).toContainText('NEW')
+  await expect(front.locator('[data-fresh=new]')).toContainText('New')
   await front.locator('[data-fresh=new]').hover()
   await expect(page.getByRole('tooltip')).toHaveText(/^New since the 7:30\sAM check$/)
   await expect(front.locator('[data-clock]')).toHaveText(/Found at 7:30\sAM$/)
@@ -452,7 +453,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   // Newest first.
   await expect(ringCards(page)).toHaveCount(3)
   await expect(frontCard(page)).toHaveAttribute('aria-label', REFUNDS)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('NOT A PROBLEM')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Not a problem')
   // Found by a later check, but handled: no NEW beside the stamp, so the area still fits.
   await expect(page.locator('main [data-fresh]')).toHaveCount(0)
   await expect(dock(page).locator('[data-dock-note]')).toHaveText(/^Not a problem at \d{1,2}:\d\d\s[AP]M$/)
@@ -462,7 +463,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
   await expect(ringCards(page)).toHaveCount(2)
   await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('BACK TOMORROW')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Back Tomorrow')
 
   await page.getByRole('tablist', { name: "Today's cards" }).getByRole('tab', { selected: true }).focus()
   await page.keyboard.press('ArrowLeft')
@@ -470,7 +471,7 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await expect(ringCards(page)).toHaveCount(4)
   await bandDots(page).getByRole('button', { name: `${DISPUTE}, done. Open Handled today`, exact: true }).click()
   await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('DONE')
+  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('Done')
   // The last one back returns to To do.
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
   await dock(page).getByRole('button', { name: 'Bring back to To do' }).click()
@@ -486,6 +487,30 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
     .filter(e => getComputedStyle(e).transitionDuration.split(',').some(x => parseFloat(x) > 0.001) && getComputedStyle(e).transitionProperty !== 'none')
     .map(e => `${e.tagName.toLowerCase()}.${e.className}: ${getComputedStyle(e).transitionProperty}`))
   expect(moving).toEqual([])
+})
+
+test('The low stock card: its stock to today and on to the day it is gone, between the facts and the number', async ({ fx, page }) => {
+  await open(page, fx)
+  await turnTo(page, RUNOUT)
+  const chart = frontCard(page).getByRole('img', { name: 'Stock fell from 38 to 12 since Nov 8 and reaches zero on Nov 20.' })
+  await expect(chart).toBeVisible()
+  await expect(frontCard(page).locator('[data-card-detail]')).toHaveText('Fieldhouse Goods takes 4 days to deliver, so an order placed today lands just in time. 1 other item needs an order too.')
+  await expect(chart.locator('text')).toHaveText(['12 left today', 'Nov 8', 'Nov 16', 'Nov 20'])
+  await expect(page.locator('[data-card-chart]')).toHaveCount(1)
+  // Layout boxes, which the card's place in the 3D ring doesn't change: the detail whole, the line, the number, the suggestion.
+  const room = await frontCard(page).locator('[data-ring-front-face]').evaluate(el => {
+    const at = (sel: string) => { const e = el.querySelector<HTMLElement>(sel)!; return { top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight } }
+    const detail = el.querySelector<HTMLElement>('[data-card-detail]')!
+    const last = el.querySelector<HTMLElement>('[data-fix-note]')!
+    const room = at('[data-card-room]'), number = el.querySelector<HTMLElement>('[data-card-lead]')!.parentElement!
+    return {
+      whole: detail.scrollHeight <= detail.clientHeight, chart: el.querySelector<HTMLElement>('[data-card-chart]')!.offsetHeight, room: room.bottom - room.top,
+      clear: number.offsetTop >= room.bottom, inside: last.offsetTop + last.offsetHeight <= el.clientHeight,
+    }
+  })
+  expect(room).toMatchObject({ whole: true, chart: room.room, clear: true, inside: true })
+  expect(room.chart).toBeGreaterThanOrEqual(46)
+  await shot(page, 'today-stock-chart')
 })
 
 // Longer words than the sample's, put into the demo's bundle for this test alone: the tightest card a check can write (a

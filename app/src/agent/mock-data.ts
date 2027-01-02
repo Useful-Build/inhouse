@@ -13,7 +13,7 @@ import { NO_TODAY_CHECK, NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/tod
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
- * "longChat"?: number, "longChatParts"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer
+ * "longChat"?: number, "longChatParts"?: number, "oneDayMonth"?: true }`: the brand's name, no connected channel, a month with one day of spend, and a chat of that many question-and-answer
  * turns (`#/chats/long-thread`, the oldest chat), each answer that many messages (1 by default). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
  */
 export const DATA_OVERRIDE_KEY = 'inhouse.demo.data.v1'
@@ -25,9 +25,10 @@ const override = (() => {
       brandName: typeof raw.brandName === 'string' && raw.brandName ? raw.brandName : undefined,
       channels: raw.channels === false ? false as const : undefined,
       longChat: typeof raw.longChat === 'number' && Number.isInteger(raw.longChat) && raw.longChat >= 1 && raw.longChat <= 1000 ? raw.longChat : undefined,
+      oneDayMonth: raw.oneDayMonth === true,
       longChatParts: typeof raw.longChatParts === 'number' && Number.isInteger(raw.longChatParts) && raw.longChatParts >= 1 && raw.longChatParts <= 5 ? raw.longChatParts : 1,
     }
-  } catch { return { brandName: undefined, channels: undefined, longChat: undefined, longChatParts: 1 } }
+  } catch { return { brandName: undefined, channels: undefined, longChat: undefined, oneDayMonth: false, longChatParts: 1 } }
 })()
 /** The hook's long chat: its id, and how many question-and-answer turns it has (undefined: no such chat). Its messages are built by mock-long-thread.ts. */
 export const LONG_THREAD_ID = 'long-thread'
@@ -35,7 +36,7 @@ export const longChatTurns = override.longChat
 /** How many messages each of the long chat's answers is: more than 1 cuts its pages part way into a turn. */
 export const longChatParts = override.longChatParts
 /** True when the brand or channels came from the override: they were built at load, so only a reload drops them. */
-export const dataOverrideActive = !!override.brandName || override.channels === false || !!override.longChat
+export const dataOverrideActive = !!override.brandName || override.channels === false || !!override.longChat || override.oneDayMonth
 // ---------- People by member id. The sample data names people by name and by ids like "sam"; the mock converts at load. ----------
 export const memberIdOf = (sampleId: string) => `m_${sampleId}`
 /** The signed-in person's member id: the sample Admin. */
@@ -222,6 +223,7 @@ const withSource = (p: ProblemSeed): Problem => {
   return hasDraft(made) || foundByRoutine.has(p.id) ? made : { ...made, runChatId: CHECK_RUN }
 }
 /** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
+const monthOf = (u: UsageData) => ({ usage: u, usageMonths: [u, ...usageHistory] })
 export const DATA: AgentData = {
   status: 'ready',
   meta,
@@ -237,8 +239,7 @@ export const DATA: AgentData = {
   skills,
   skillSuggestions,
   skillSuggestionsTitle,
-  usage,
-  usageMonths: [usage, ...usageHistory],
+  ...monthOf(override.oneDayMonth ? { ...usage, daily: [usage.total] } : usage),
   people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })) },
   memory,
   auditLog: AUDIT_LINES,

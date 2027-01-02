@@ -104,7 +104,7 @@ describe("what stays out of Today's first load", () => {
     expect(files).not.toContain('src/screens/chat/StepsLists.tsx')
     // Nor the helpers' rows and characters: only their chunk's loader is.
     expect(files).toContain('src/screens/chat/helpers-part.ts')
-    for (const f of ['HelpersLine.tsx', 'HelperRows.tsx', 'HelperFace.tsx', 'helpers.ts', 'crew.ts', 'past-words.ts']) expect(files).not.toContain(`src/screens/chat/${f}`)
+    for (const f of ['HelpersLine.tsx', 'HelperRows.tsx', 'HelperFace.tsx', 'helpers.ts', 'line-up.ts', 'past-words.ts']) expect(files).not.toContain(`src/screens/chat/${f}`)
     // And the idle prefetch loads it, so a first open never waits (App.tsx).
     expect(readFileSync(join(APP, 'src/App.tsx'), 'utf8')).toMatch(/^\s*listsChunk\.load,$/m)
   })

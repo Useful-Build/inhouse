@@ -146,6 +146,9 @@ function rank(line: string): 0 | 1 | 2 | 3 | 4 | 5 {
   return money ? (listed ? 3 : 2) : 5
 }
 
+/** Whether an input's line is a sum of the call's own, or one inside a list. Null for anything else. */
+export const sumOf = (line: string): 'own' | 'listed' | null => { const at = rank(line); return at === 2 ? 'own' : at === 3 ? 'listed' : null }
+
 /**
  * The inputs of a tool nobody has reviewed in the order a person needs them (`rank`, then the tool's own order), and how
  * many of the first ones a card keeps in view however few rows it shows. It only orders: every line is here.

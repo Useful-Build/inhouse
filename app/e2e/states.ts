@@ -4,9 +4,17 @@
 // in the Library and All chats, the Library's file viewer and an open Help guide.
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import type { DemoSwitches, SavedDemo } from './support/fx.js'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
+import { turnTo } from './support/today-ring.js'
 import { draftRows, openDraft } from './support/approvals.js'
+import { MANY_ROUTINES } from './support/many-routines.js'
+import { pointerAway } from './support/pointer.js'
+import { MODELS_STATES } from './states-models.js'
+import { SIDEBAR_STATES } from './states-sidebar.js'
+
+export { pointerAway }
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -27,6 +35,12 @@ export type UiState = {
   a11y?: boolean
   /** Settings saved before the page opens (the demo's own, as `seedSaved` takes them). */
   settings?: Record<string, string>
+  /** Anything else the demo saved before the page opens, as `seedSaved` takes it. */
+  saved?: SavedDemo
+  /** Shot at the page's whole height, though it has an `act` (a state without one always is). */
+  whole?: boolean
+  /** Demo-only switches the page is seeded with. */
+  demo?: DemoSwitches
 }
 
 // Opens the sidebar drawer on a phone; on desktop the sidebar is always there.
@@ -39,6 +53,17 @@ async function sidebar(page: Page) {
 // The demo has no stages since decision A13 (option B), as the product: the `act-` names are the baselines' from before.
 const page_ = (name: string, scenario: string, hash: string, ready: string, a11y = false): UiState =>
   ({ name, scenario, hash, ready, a11y })
+
+/** Opens the mode picker. False on a phone, which keeps its modes in "+". */
+async function openModes(page: Page): Promise<boolean> {
+  if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return false
+  // Reduced motion, so the pill is where it belongs at once and a shot never catches it as glass.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Model: Smart', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Smart', exact: true })).toBeChecked()
+  await pointerAway(page)
+  return true
+}
 
 /**
  * A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. Pressed
@@ -84,23 +109,17 @@ const newTask = (name: string, scenario: string, note: string): UiState => ({
   act: async page => { await ideasShown(page, note); await pointerAway(page) },
 })
 
+/** The Monday reorder list's sheet, opened from its row, with its last runs in. */
+async function openReorderList(page: Page) {
+  await page.locator('main').getByRole('button', { name: 'Monday reorder list', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Monday reorder list' })
+  await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await pointerAway(page)
+  return sheet
+}
+
 export const STATES: UiState[] = [
-  {
-    // The demo pins nothing, so one task is pinned first: both headings then show folded.
-    name: 'act-sidebar-folded', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
-    act: async page => {
-      const bar = await sidebar(page)
-      const row = bar.locator('[data-chat-row]').first()
-      await row.hover()
-      await row.getByRole('button', { name: 'Task actions' }).click()
-      await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Pin', exact: true }).click()
-      await bar.getByRole('button', { name: /^Pinned/ }).click()
-      const recent = bar.getByRole('button', { name: /^Recent Tasks/ })
-      await recent.click()
-      await expect(recent).toContainText(/New answer.*\d+ needs? you/)
-      await pointerAway(page)
-    },
-  },
+  ...SIDEBAR_STATES,
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Store and shipping', true),
@@ -129,6 +148,11 @@ export const STATES: UiState[] = [
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
+  {
+    // One day of data is one bar on the month's axis, never a block across the chart.
+    name: 'act-usage-one-day', scenario: 'Normal', hash: '#/usage', ready: 'Breakdown',
+    demo: { oneDayMonth: true },
+  },
   // Ready with its last row: this computer's dictation is asked for after the rest of the page.
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Your voice stays on this computer.', true),
   page_('act-settings-memory', 'Normal', '#/memory', 'Waiting for you', true),
@@ -145,13 +169,16 @@ export const STATES: UiState[] = [
   // the load error. Day one, the quiet day and the stopped check are the states above.
   page_('act-today-checking', 'Checking now', '#/today', 'Reading your connected tools', true),
   page_('act-today-handled', 'All handled', '#/today', 'You handled all 6 cards today', true),
-  page_('act-today-paused', 'Store disconnected', '#/today', 'CHECKS PAUSED', true),
+  page_('act-today-paused', 'Store disconnected', '#/today', 'Checks Paused', true),
   page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
   // The ring of cards as the approved board draws it: six cards, and the morning whose Stripe read failed.
   page_('act-today-busy', 'Busy morning', '#/today', '6 things need you today.', true),
   page_('act-today-partly', 'Partly checked', '#/today', "wasn't read at", true),
+  // The low stock card in front: its stock to today, then dashed to the day it's gone.
+  { ...page_('act-today-stock', 'Busy morning', '#/today', '6 things need you today.', true),
+    act: async page => { await turnTo(page, 'Canvas Day Pack runs out Nov 20'); await pointerAway(page); await expect(page.locator('[data-front] [data-card-chart] svg')).toBeVisible(); await atRest(page) } },
   {
     // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
     name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
@@ -165,15 +192,44 @@ export const STATES: UiState[] = [
       await atRest(page)
     },
   },
-  // The list beside its first request, open.
+  {
+    // The mode picker as it opens: the plain pill on Smart, with its line.
+    name: 'pop-mode-picker', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => { await openModes(page) },
+  },
+  {
+    name: 'pop-mode-picker-expert', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => {
+      if (!await openModes(page)) return
+      await page.getByRole('radio', { name: 'Expert', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Model: Expert', exact: true })).toBeVisible()
+      await pointerAway(page)
+    },
+  },
+  // Questions across the page, then every card one height, two to a row.
   page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
+  {
+    // A refund with more rows than its card shows: all of them in its panel, where it's approved.
+    name: 'pop-approvals-show-all', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
+    act: async page => {
+      const refund = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+      // A phone draws the card in full and keeps its own button for the rest.
+      const all = refund.getByRole('button', { name: /^Show (all )?\d+/ })
+      if (await all.count() === 0) return
+      await all.evaluate(el => (el as HTMLElement).focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+      const panel = page.locator('[data-card-sheet]')
+      await expect(panel.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
+      await expect(panel.locator('[data-sheet-footer][inert]')).toHaveCount(0)
+    },
+  },
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   // Ready once the list's own button shows: the files load after the rest of the page.
   page_('act-library', 'Normal', '#/library', 'Show all 36', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
-  page_('act-library-loading', 'Loading', '#/library', 'All files', true),
+  page_('act-library-loading', 'Loading', '#/library', 'Loading files', true),
   page_('act-chat-stuck', 'Normal', '#/chats/stuck', '3 orders · $556', true),
   page_('act-chats-all', 'Normal', '#/chats/all', 'Kestrel delivery times', true),
   // A 450-change batch card in its chat, and its full list.
@@ -325,36 +381,7 @@ export const STATES: UiState[] = [
       await page.clock.resume()
     },
   },
-  {
-    // Models: every model but Smart turned off (an off switch in both themes), and Smart's locked switch with its reason
-    // in a tooltip, reached by keyboard and fully shown.
-    name: 'act-settings-models', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
-    act: async page => {
-      // On a phone team settings are read-only text (D4): the shot is the page as it opens.
-      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      for (const name of ['Max', 'Fast', 'Instant']) {
-        const other = page.getByRole('switch', { name, exact: true })
-        await other.click()
-        await expect(other).not.toBeChecked()
-      }
-      await pointerAway(page)
-      await page.getByRole('combobox', { name: /^Thinking for Smart/ }).focus()
-      await page.keyboard.press('Tab')
-      await expect(page.getByRole('switch', { name: 'Smart', exact: true })).toBeFocused()
-      await expect(page.getByRole('tooltip').filter({ hasText: 'One model has to stay on' }).first()).toBeVisible()
-    },
-  },
-  {
-    // Turning the default model off: the question asks which one takes over, over the page with every model on.
-    name: 'pop-settings-default-model', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
-    act: async page => {
-      // On a phone team settings are read-only text (D4).
-      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      await page.getByRole('switch', { name: 'Smart', exact: true }).click()
-      await expect(page.getByRole('dialog', { name: 'Turn off Smart?' }).getByRole('radio', { name: 'Fast', exact: true })).toBeChecked()
-      await pointerAway(page)
-    },
-  },
+  ...MODELS_STATES,
   {
     // A delete question: the destructive button, from a routine's "···" menu.
     name: 'act-routine-delete', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
@@ -379,10 +406,51 @@ export const STATES: UiState[] = [
       // The toast sits over the menu: close it first.
       await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
       await expect(page.locator('[data-toast]')).toHaveCount(0)
+      await main.getByRole('button', { name: 'Deleted 1', exact: true }).click()
       const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
-      await gone.scrollIntoViewIfNeeded()
+      await expect(gone).toBeVisible()
+      // The list opens over a moment and the page grows with it: a scroll made on the way rests wherever the growth had got to.
+      await atRest(page)
+      await gone.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
       await gone.getByRole('button', { name: `More for ${name}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Remove now' })).toBeVisible()
+    },
+  },
+  // A team with many routines: 20 show, then Show all, and Deleted is folded.
+  { ...page_('act-routines-many', 'Normal', '#/routines', 'Show all 24'), saved: MANY_ROUTINES },
+  {
+    // The same page with Deleted opened: its latest 10, each with Restore, then Show all.
+    name: 'act-routines-deleted-open', scenario: 'Normal', hash: '#/routines', ready: 'Show all 24', a11y: true, saved: MANY_ROUTINES, whole: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Deleted 12', exact: true }).click()
+      await expect(page.locator('main [data-deleted-routine]')).toHaveCount(10)
+      await pointerAway(page)
+    },
+  },
+  {
+    // A team routine's sheet as it opens: on, with its next run.
+    name: 'act-routine-panel', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => { await openReorderList(page) },
+  },
+  {
+    // The same sheet switched off: it says it won't run.
+    name: 'act-routine-panel-off', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => {
+      const sheet = await openReorderList(page)
+      await sheet.getByRole('switch', { name: 'Monday reorder list on or off' }).click()
+      await expect(sheet).toContainText("Off. It won't run until you turn it on.")
+      await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
+      await expect(page.locator('[data-toast]')).toHaveCount(0)
+      await pointerAway(page)
+    },
+  },
+  {
+    // A run's report with a chart in it, drawn in place.
+    name: 'act-routine-report-chart', scenario: 'Normal', hash: '#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0', ready: 'Every day beat last week', a11y: true,
+    before: page => page.emulateMedia({ reducedMotion: 'reduce' }),
+    act: async page => {
+      await expect(page.getByRole('dialog', { name: 'Weekly numbers report' }).locator('[data-md-chart]')).toHaveAttribute('data-state', 'ready')
+      await pointerAway(page)
     },
   },
   {
@@ -432,8 +500,8 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // Select mode in the Library: two files picked, the selection bar with its red Delete.
-    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
+    // Select mode in the Library: two files picked, the selection bar with its actions.
+    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('button', { name: 'Select', exact: true }).click()
       const files = page.locator('main [data-file]')
@@ -443,8 +511,8 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // The Library's file viewer (the lg window, 960px less 40px on a narrow screen), on the first file, with Close on screen.
-    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
+    // The Library's file viewer (one size for every file), on the first file, with Close on screen.
+    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
     act: async page => {
       await page.locator('main [data-file]').first().click()
       const viewer = page.getByRole('dialog', { name: /^File: / })
@@ -547,9 +615,10 @@ export const STATES: UiState[] = [
       await toTop(page)
     },
   },
-  // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
-  // there), and one with reference pages, on its instructions and on one of them. Axe scans these two in
-  // skill-references.spec.ts.
+  // A built-in skill's page shows no instructions. Then a person's skill while its instructions are being read (the
+  // Instructions card and side rail are already there), and one with reference pages, on its instructions and on one of
+  // them. Axe scans these two in skill-references.spec.ts.
+  page_('act-skill-built-in', 'Normal', '#/skills/morning-check', 'Try asking', true),
   {
     name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
@@ -642,14 +711,6 @@ export const STATES: UiState[] = [
   page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),
 ]
 
-/**
- * Parks the pointer where it hovers nothing: the window's top right corner, over the page's top edge. Not 0,0: on
- * desktop that corner is inside the sidebar, whose rows wake (turn from quiet to ink) while the pointer is in it, so
- * every shot would show the woken sidebar instead of the resting one. A page's own pointer starts at 0,0 too.
- */
-export async function pointerAway(page: Page) {
-  await page.mouse.move(page.viewportSize()!.width - 1, 0)
-}
 /** The page back at its top: on one a little taller than the window, Playwright scrolls when it tries a click again, so its place would depend on timing. */
 const toTop = (page: Page) => page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
 
@@ -669,8 +730,9 @@ export async function approvalsCounted(page: Page, scenario: string) {
 export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
   const client = mockClient(page)
-  if (s.settings) await client.seedSaved({ scenario: s.scenario, theme, once: false }, { settings: s.settings })
-  else await client.seed({ scenario: s.scenario, theme, once: false })
+  const stage = { scenario: s.scenario, theme, once: false, demo: s.demo }
+  if (s.settings || s.saved) await client.seedSaved(stage, { ...s.saved, ...(s.settings ? { settings: s.settings } : {}) })
+  else await client.seed(stage)
   if (s.before) await s.before(page)
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()

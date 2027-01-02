@@ -5,6 +5,7 @@ import { expect, test } from './csp.js'
 import type { Locator, Page } from '@playwright/test'
 import { approvalsCounted, atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
+import { openSearch, pickPlace, placeButton, placeItem } from './support/library.js'
 
 const TODAY_BUSY = STATES.find(s => s.name === 'act-today-busy')
 if (!TODAY_BUSY) throw new Error('The Today busy visual state is missing.')
@@ -12,6 +13,8 @@ const CHARTS = STATES.find(s => s.name === 'act-chat-charts')
 if (!CHARTS) throw new Error('The chat charts visual state is missing.')
 const TODAY = STATES.find(s => s.name === 'act-today')
 if (!TODAY) throw new Error('The Today visual state is missing.')
+const APPROVALS = STATES.find(s => s.name === 'act-approvals')
+if (!APPROVALS) throw new Error('The Approvals visual state is missing.')
 const NOTIFICATIONS = STATES.find(s => s.name === 'pop-notifications')
 if (!NOTIFICATIONS) throw new Error('The notifications visual state is missing.')
 
@@ -88,10 +91,58 @@ for (const theme of THEMES) {
   for (const s of STATES) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
-      if (!s.act) await growToContent(page)
+      if (!s.act || s.whole) await growToContent(page)
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }
+}
+
+// The Library's header at work and its other places, as the approved pictures draw them: the folder menu open, a search with
+// the sort menu open, the deleted files, and the gallery at 1100 wide. Desktop only (decision 0031).
+const LIBRARY = STATES.find(s => s.name === 'act-library')!
+for (const theme of THEMES) {
+  test(`${theme} · library-header`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, LIBRARY, theme)
+    await placeButton(page).click()
+    await expect(placeItem(page, 'Recently deleted')).toHaveAccessibleName(/0$/)
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-folder-menu.png`)
+    await page.keyboard.press('Escape')
+
+    await (await openSearch(page)).fill('refund')
+    await page.getByRole('button', { name: 'Sort: Newest', exact: true }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'Newest', exact: true })).toBeVisible()
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-search.png`)
+  })
+
+  test(`${theme} · library-deleted`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, LIBRARY, theme)
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    const files = page.getByRole('list', { name: 'Files' }).getByRole('listitem')
+    for (const name of ['refunds-by-product.png', 'shopify-orders-last-7-days.csv', 'friday-email-draft.md']) await files.filter({ hasText: name }).click()
+    await page.getByRole('toolbar', { name: 'Selected files' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(files).toHaveCount(15)
+    await pickPlace(page, 'Recently deleted')
+    await expect(files).toHaveCount(3)
+    // The pointer leaves first: a toast under it never goes.
+    await pointerAway(page)
+    await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 30_000 })
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-deleted.png`)
+  })
+
+  test(`${theme} · library-1100`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await openState(page, LIBRARY, theme)
+    await expect(page).toHaveScreenshot(`${theme}-library-1100.png`)
+  })
 }
 
 // The page shots let 100 pixels change, which is more than a badge's digit or a small icon, and their per-pixel threshold
@@ -130,10 +181,10 @@ for (const theme of THEMES) {
   })
 }
 
-// Today at a laptop window and on a wide screen: the fitted ring and the full-width header hold at both sizes.
+// Today in a narrow window, at a laptop's and on a wide screen: the fitted ring and the full-width header hold at every size.
 // Desktop only (decision 0031); the phone projects leave these to visual-desktop.
 for (const theme of THEMES) {
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+  for (const viewport of [{ width: 1100, height: 900 }, { width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
     test(`${theme} · act-today-busy at ${viewport.width}x${viewport.height}`, async ({ page }, info) => {
       test.skip(info.project.name === 'visual-phone', 'Today on a computer is desktop only (decision 0031).')
       await page.setViewportSize(viewport)
@@ -141,6 +192,17 @@ for (const theme of THEMES) {
       await expect(page).toHaveScreenshot(`${theme}-act-today-busy-${viewport.width}x${viewport.height}.png`, { fullPage: true })
     })
   }
+}
+
+// Approvals in a narrow window: one column, every card still one height. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · act-approvals at 1100`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The narrow window is a computer’s (decision 0031).')
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await openState(page, APPROVALS, theme)
+    await growToContent(page)
+    await expect(page).toHaveScreenshot(`${theme}-act-approvals-1100.png`, { fullPage: true })
+  })
 }
 
 // Every chart card at once, each in its Chart view: act-chat-charts shows only the top of the chat at the window's
@@ -404,10 +466,10 @@ for (const theme of THEMES) {
   })
 }
 
-// The helpers while they work, on the demo's helpers script (three helpers, the second doesn't finish): the line's
-// sentence over a row per helper, each with its own character, a working row and the row that didn't finish with Try
-// again. The line's own shot on the paused page clock, `animations: 'disabled'` so every character and the dots hold
-// their first frame. Desktop only (decision 0031).
+// The helpers, on the demo's helpers script (three helpers, the second doesn't finish): the line's sentence over a row per
+// helper, with a working row and the row that didn't finish with Try again; then the turn's end, the houses lined up in
+// the steps row, and that row opened to them. On the paused page clock, `animations: 'disabled'` so every house
+// holds its still pose. Each picture has the page around it: a leaning house reaches a little past its own box. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-helpers`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
@@ -423,7 +485,18 @@ for (const theme of THEMES) {
       const ready = async () => (await rows.count()) === 3 && (await rows.nth(1).getAttribute('data-helper')) === 'failed'
       await runUntil(page, ready, 200, 'the second helper ends', 20_000)
       await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
-      await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
+      const around = async (part: Locator) => {
+        const b = (await part.boundingBox())!
+        return { x: b.x - 12, y: b.y - 12, width: b.width + 24, height: b.height + 24 }
+      }
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers.png`, { clip: await around(line), animations: 'disabled' })
+      const steps = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')
+      const ended = async () => (await steps.count()) === 1 && (await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).count()) === 0
+      await runUntil(page, ended, 200, 'the turn ends', 30_000)
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers-done.png`, { clip: await around(steps), animations: 'disabled' })
+      await steps.locator('[data-steps-label]').click()
+      await runUntil(page, async () => (await steps.locator('[data-helper]').count()) === 3, 100, 'the rows open', 5_000)
+      await expect(page).toHaveScreenshot(`${theme}-chat-helpers-done-open.png`, { clip: await around(steps.locator('[data-helpers]')), animations: 'disabled' })
     } finally {
       await page.clock.resume()
     }

@@ -83,12 +83,12 @@ const switches = ({ scenario = 'Normal', demo }: Restage) => ({
  * and Streamdown markdown renderer) load their code lazily, so right after a navigation the page or an answer can still show
  * its Suspense fallback (`data-page-loading` or `data-markdown-loading`): a spec that reads or screenshots then sees the
  * fallback instead of the formatted view. `main` exists in the same render as either, so wait for `main` and both fallbacks
- * to go.
+ * to go. A card's chart loads on its own too: wait until each one that shows is drawn.
  */
 export async function routeReady(page: Page): Promise<void> {
   await page.locator('main').waitFor()
   await page.locator('[data-page-loading]').waitFor({ state: 'detached' })
-  await page.waitForFunction(() => !document.querySelector('[data-markdown-loading]'))
+  await page.waitForFunction(() => !document.querySelector('[data-markdown-loading], [data-card-chart]:not([hidden], :has(svg))'))
 }
 
 export function mockClient(page: Page, baseURL?: string): Fx & { demoStartedAt(): Promise<number> } {
@@ -104,7 +104,7 @@ export function mockClient(page: Page, baseURL?: string): Fx & { demoStartedAt()
     st.seeded = true
     const stored: Record<string, string> = switches(s)
     if (s.theme) stored[KEYS.theme] = s.theme
-    if (s.demo?.brand || s.demo?.longChat) stored[KEYS.brand] = JSON.stringify({ ...s.demo.brand, longChat: s.demo.longChat, longChatParts: s.demo.longChatParts })
+    if (s.demo?.brand || s.demo?.longChat || s.demo?.oneDayMonth) stored[KEYS.brand] = JSON.stringify({ ...s.demo.brand, longChat: s.demo.longChat, longChatParts: s.demo.longChatParts, oneDayMonth: s.demo.oneDayMonth })
     if (saved) stored[KEYS.demo] = JSON.stringify(saved)
     await install(stored, s.once ?? true, true, !!saved)
   }
