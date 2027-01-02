@@ -433,7 +433,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
             server/stock/day-levels.test.ts (the days recorded, by shop, and how long they stay), shared/stock-days.test.ts,
-            src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts and stock-card.test.ts (the card's line, and the
+            src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts and src/screens/today/stock-card.test.ts (the card's line, and the
             card without one), e2e/today-ring.spec.ts and the `act-today-stock` state (e2e/visual.spec.ts, e2e/a11y.spec.ts),
             server/mcp/tools/supply/supply.test.ts, the days a variant could sell (server/stock/task.test.ts),
             server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),
