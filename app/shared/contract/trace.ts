@@ -118,7 +118,7 @@ export type Trace = z.infer<typeof TraceSchema>
  */
 export const StepsSummarySchema = z.object({
   count: z.number().int().nonnegative(), durationMs: DurationMsSchema,
-  /** `crew`: each helper in start order, the first tool it used and how it ended, so its character shows before the trace is read. */
+  /** `crew`: each helper in start order and how it ended, so the row draws its houses before the trace is read. `tool` is the first it used: the page no longer reads it. */
   helpers: z.object({
     count: z.number().int().min(1), failed: z.number().int().nonnegative(),
     crew: z.array(z.object({ tool: z.string().optional(), end: z.enum(['done', 'failed', 'stopped']) })).optional(),

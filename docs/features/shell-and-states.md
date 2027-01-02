@@ -780,7 +780,12 @@ Visual and a11y
   Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue. The page
             shots let 100 pixels change; the sidebar's Approvals and bell badges, its foot divider and each bell row's
             mark have their own shots that let none (desktop)
-  Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts
+  Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts; e2e/states-a11y.ts (scanned only, no picture: Search, the card
+            turned to ask why it isn't a problem, the check's rules, an Activity and a Results sheet, the Library's
+            folder and file menus, delete question and Recently deleted, a task's menu, the composer's tools, an enlarged
+            chart, Invite, and the disconnect, skill delete and memory reject questions)
+  Gaps:     axe doesn't scan the phone filter sheet, the run, image and diagram windows, the side panel, or the
+            replace-app and edit-details windows
 
 Layout at every desktop size
   Path:     every state in `e2e/states.ts`, at 1100x700, 1280x800, 1440x900 and 1920x1080
