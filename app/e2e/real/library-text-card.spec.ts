@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '../support/test-build/index.js'
 import { open, originFor, signInAs } from '../support/clients/real.js'
+import { libraryTitle } from '../support/library.js'
 
 let uploaded: { id: string; rev: number } | null = null
 test.afterEach(async ({ page }) => {
@@ -17,7 +18,7 @@ test.afterEach(async ({ page }) => {
 test("a saved note's Library card reads its own words, in a tile the same size before and after", async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
+  await expect(libraryTitle(page)).toBeVisible()
   const name = `E2E note ${randomBytes(4).toString('hex')}.md`
   const kept = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/library/uploads')
   await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/markdown', buffer: Buffer.from('# Friday stock note\n\nCount the mugs.\n') })

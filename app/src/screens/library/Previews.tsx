@@ -6,7 +6,7 @@ import type { DocPreview, LibraryFile } from '../../agent'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
 import { fmtCount, fmtMediaLength } from '../../lib/format'
-import { typeIcon, typeTone } from '../../lib/file-meta'
+import { GREY, typeIcon, typeTone } from '../../lib/file-meta'
 import { prettyJson } from '../chat/panel/json'
 import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
 import { cardLines, columnWidths, csvHead, jsonTokens, mdBlocks } from './card-text'
@@ -25,7 +25,9 @@ export function TypeBadge({ type, size = 40 }: { type: string; size?: number }) 
 
 /** A small type chip beside a file name, or on a gallery tile; `plain` on a photo, where a tint wouldn't read. */
 export function TypeChip({ type, plain = false }: { type: string; plain?: boolean }) {
-  return <span aria-hidden="true" className={cn('inline-flex h-5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', plain ? 'bg-card text-foreground shadow-xs' : typeTone(type))}>{type}</span>
+  const tone = typeTone(type)
+  // The grey is the tile's own colour, so on a tile it takes a step more.
+  return <span aria-hidden="true" className={cn('inline-flex h-5 flex-none items-center rounded-sm px-2 text-2xs font-semibold', plain ? 'bg-card text-foreground shadow-xs' : tone, !plain && tone === GREY && 'bg-fill-hover')}>{type}</span>
 }
 
 /** First page of a document Inhouse agent made. Sizes use the page's own width, so it reads the same small or large. */
@@ -207,14 +209,14 @@ export function AudioFace({ file }: { file: LibraryFile }) {
 /** A table file, as rows. */
 export function Sheet({ table }: { table: NonNullable<LibraryFile['table']> }) {
   return (
-    <div className="w-full overflow-auto rounded-xl bg-card px-6.5 py-5 shadow-sheet">
+    <div className="w-full overflow-auto rounded-xl bg-paper px-6.5 py-5 shadow-sheet">
       <table className="w-full border-collapse text-base">
         <thead>
-          <tr>{table.head.map(h => <th key={h} className="border-b border-divider py-1.5 pr-4 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr>
+          <tr>{table.head.map(h => <th key={h} className="border-b border-paper-rule py-1.5 pr-4 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr>
         </thead>
         <tbody>
           {table.rows.map((r, i) => (
-            <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-divider py-1.5 pr-4 whitespace-nowrap tabular-nums">{c}</td>)}</tr>
+            <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-paper-rule py-1.5 pr-4 whitespace-nowrap tabular-nums">{c}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -227,7 +229,8 @@ export function Sheet({ table }: { table: NonNullable<LibraryFile['table']> }) {
 // What sits in a gallery card's tile. A document is a sheet of paper cut off at the tile's foot, a picture fills the tile.
 // Sheets the app draws a file's text on (Markdown, CSV, JSON, text, Excel, the fallback) take the paper tokens, so they
 // go dark with light text in dark mode; a page, a PDF, a slide or a picture keeps its own colours, a step dimmer in dark
-// (preview-dim). Sizes inside a sheet read off the sheet's own width (cqw), so a wider tile shows the same lines larger.
+// (preview-dim). Sizes inside a sheet read off the sheet's own width (cqw), so a wider tile shows the same
+// lines larger; a table stops growing at the size it has in the narrowest of three tiles, so its count always fits under it.
 
 /** The sheet lifts a little when the card is hovered; never with reduced motion. */
 const LIFT = 'transition duration-200 group-hover:-translate-y-1 group-hover:shadow-sheet-lift motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'
@@ -243,7 +246,7 @@ function Paper({ className, children }: { className?: string; children?: React.R
   )
 }
 
-/** A count on the tile's corner: "30 rows", "12 slides". */
+/** A count on the tile's corner: "4 pages", "12 slides". */
 export function TilePill({ children }: { children: React.ReactNode }) {
   return <span className="absolute right-2.5 bottom-2.5 z-10 rounded-full bg-card px-2 py-1 text-2xs leading-none font-medium text-foreground-2 tabular-nums shadow-xs">{children}</span>
 }
@@ -263,27 +266,25 @@ export function MarkdownFace({ text }: { text: string }) {
   )
 }
 
-/** The most rows that leave room for the count under them; past it the count sits on the tile's corner. */
+/** The most rows that leave room for the count under them. */
 const ROWS_OVER_TOTAL = 4
 
 /** A table's first rows under its header, and how much there is of it. Only the columns whose headers and numbers fit whole. */
 export function TableFace({ head, rows, total }: { head: string[]; rows: string[][]; total?: string }) {
   const widths = useMemo(() => columnWidths(head, rows), [head, rows])
   const shown = head.slice(0, widths.length)
-  const cell = 'truncate border-b border-paper-rule p-[1.3cqw] text-left tabular-nums'
-  const under = rows.length <= ROWS_OVER_TOTAL
+  const drawn = total === undefined ? rows : rows.slice(0, ROWS_OVER_TOTAL)
+  // The rules end where the words do, so the outer cells have no padding on that side.
+  const cell = 'truncate border-b border-paper-rule p-[min(1.3cqw,4px)] text-left tabular-nums first:pl-0 last:pr-0'
   return (
-    <>
-      <Paper className="px-[3.3cqw] pt-[3cqw]">
-        <table className="w-full table-fixed border-collapse text-[3.3cqw] leading-[1.45]">
-          <colgroup>{widths.map((w, c) => <col key={c} style={{ width: `${w}%` }} />)}</colgroup>
-          <thead><tr>{shown.map((h, c) => <th key={c} className={cn(cell, 'font-semibold')}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{shown.map((_, c) => <td key={c} className={cell}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
-        </table>
-        {total !== undefined && under && <div className="mt-[2.3cqw] px-[1.3cqw] text-[3.3cqw] text-muted-foreground">{total}</div>}
-      </Paper>
-      {total !== undefined && !under && <TilePill>{total}</TilePill>}
-    </>
+    <Paper className="px-[4.6cqw] pt-[min(3cqw,9px)]">
+      <table className="w-full table-fixed border-collapse text-[min(3.3cqw,10px)] leading-[1.45]">
+        <colgroup>{widths.map((w, c) => <col key={c} style={{ width: `${w}%` }} />)}</colgroup>
+        <thead><tr>{shown.map((h, c) => <th key={c} className={cn(cell, 'font-semibold')}>{h}</th>)}</tr></thead>
+        <tbody>{drawn.map((r, i) => <tr key={i}>{shown.map((_, c) => <td key={c} className={cell}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
+      </table>
+      {total !== undefined && <div className="mt-[min(2.3cqw,7px)] text-[min(3.3cqw,10px)] text-muted-foreground">{total}</div>}
+    </Paper>
   )
 }
 

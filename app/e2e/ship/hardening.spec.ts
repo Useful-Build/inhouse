@@ -17,7 +17,7 @@ const h1 = (page: Page, name: string | RegExp) => page.getByRole('heading', { le
 /** Today's heading greets the person ("Good morning, Sam. ..."), not the page name. */
 const TODAY = /^Good (morning|afternoon|evening)/
 /** The Library's title: a phone's names the place it opens on. */
-const LIBRARY = /^(Library|All files)$/
+const libraryName = () => phone() ? 'All files' : 'Library'
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 /** The sidebar. On a phone it is a drawer behind the Menu button, so it is opened first. */
@@ -83,7 +83,7 @@ test('S1: Icons draw the same after the font was cut to 84 KB: Today, sidebar, L
   const side = await sidebar(page)
   await expectIconsDrawn(side, 5)
   await side.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(h1(page, LIBRARY)).toBeVisible()
+  await expect(h1(page, libraryName())).toBeVisible()
   await expectIconsDrawn(main(page), 1)
   // A toast: forgetting a memory line shows one with its own icon.
   await page.evaluate(() => { location.hash = '#/memory/you' })
@@ -105,9 +105,9 @@ test('S2: Heavy pages load on first visit without a crash, with the heading in f
   await goTo(page, 'Usage')
   await expect(page).toHaveTitle(/Usage/)
   if (!phone()) await expect(h1(page, 'Usage')).toBeFocused()
-  await goTo(page, 'Library', LIBRARY)
+  await goTo(page, 'Library', libraryName())
   await expect(page).toHaveTitle(/Library/)
-  if (!phone()) await expect(h1(page, LIBRARY)).toBeFocused()
+  if (!phone()) await expect(h1(page, libraryName())).toBeFocused()
   await accountItem(page, 'Settings')
   // Settings shows its own title on a phone (the menu) and the first tab's on a desktop.
   const settings = h1(page, phone() ? 'Settings' : 'Account')

@@ -91,7 +91,8 @@ export function LibraryTools({ search, place, sort, selecting, onSelect, onUploa
 }): ReactNode {
   const icon = 'hover:bg-fill hover:text-foreground'
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+    // As tall as the open search, so opening it moves nothing under the header.
+    <div className="flex min-h-9.5 min-w-0 flex-wrap items-center justify-end gap-1.5">
       <SearchTool {...search} />
       <ToolMenu icon="folder_open" label="Where files came from" menuLabel="Where files came from" tip="Where from" value={place.value} rest="all" choices={place.choices} onPick={place.onPick} clearLabel="Show files from everywhere" width="w-64.5" />
       <ToolMenu icon="sort" label="Sort" menuLabel="Sort" tip="Sort" value={sort.value} rest="Newest" choices={sort.choices} onPick={sort.onPick} clearLabel="Sort by newest" check width="w-44.5" />

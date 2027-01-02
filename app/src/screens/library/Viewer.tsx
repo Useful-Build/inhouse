@@ -151,8 +151,8 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{file.name}</span>
         {large && <IconButton icon="open_in_full" label={`Enlarge ${file.name}`} tip="Enlarge" onClick={enlarge} className={cn(phone && TAP)} />}
         {!phone && at && <span className="mr-0.5 flex-none text-sm text-muted-foreground tabular-nums">{at.n} of {at.of}</span>}
-        <IconButton icon="chevron_left" label="Previous file" tip={false} disabled={!onPrev} onClick={onPrev} className={cn(phone && TAP)} />
-        <IconButton icon="chevron_right" label="Next file" tip={false} disabled={!onNext} onClick={onNext} className={cn(phone && TAP)} />
+        <IconButton icon="chevron_left" label="Previous file" tip={false} disabled={!onPrev} onClick={onPrev} className={phone ? TAP : 'disabled:text-faint'} />
+        <IconButton icon="chevron_right" label="Next file" tip={false} disabled={!onNext} onClick={onNext} className={phone ? TAP : 'disabled:text-faint'} />
         <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn(phone && TAP)} />
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
@@ -178,7 +178,8 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
             </>
           ) : (
             <>
-              <DetailList className="text-sm" items={details} />
+              {/* Narrow keys, so the date and its time stay on one line. */}
+              <DetailList className="text-sm [&_dt]:w-19.5" items={details} />
               <h3 className="mt-5 mb-2 border-t border-divider pt-4.5 text-sm font-medium text-muted-foreground">From</h3>
               {file.link ? (
                 <button type="button" onClick={open}

@@ -68,6 +68,22 @@ test('order ids and product names may be cut, so the money column stays', () => 
   expect(d.heads).toEqual(['Order', 'Product', 'Units', 'Fee charged'])
 })
 
+test('a column that would cut the ones before it to a few letters is left out', () => {
+  const head = ['Order', 'Product', 'Units', 'Fee charged', 'Correct fee']
+  const rows = [['114-2231', 'Ridge 30L Pack', '4', '$96.30', '$27.40'], ['114-2247', 'Trail Shell Jacket', '3', '$72.20', '$19.80']]
+  // Every header and number of the five would fit, with nothing left for the order ids and the product names.
+  expect(columnWidths(head, rows)).toHaveLength(4)
+})
+
+test('a longer file shows four rows over its count', () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  act(() => root.render(createElement(CsvFace, { text: `SKU,Units\n${[1, 2, 3, 4, 5, 6].map(n => `A${n},${n}`).join('\n')}\n`, cut: false })))
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(4)
+  expect(host.textContent).toContain('6 rows')
+  act(() => root.unmount())
+})
+
 test('dates are told in the forms spreadsheets write them, and a version or a fraction is not one', () => {
   for (const s of ['2026-12-21', '12/21/2026', '12/21/26', '1/5/2026', '21.12.2026', 'Nov 15', 'Monday']) expect(isDateOrDay(s), s).toBe(true)
   for (const s of ['1.2.10', '10.12.100', '12.21', '1/2', '12/21.2026', '12/21/202', 'v12/21/2026', '114-2231']) expect(isDateOrDay(s), s).toBe(false)

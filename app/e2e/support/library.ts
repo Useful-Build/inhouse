@@ -1,16 +1,16 @@
-// The Library's header on a computer: its search opens from an icon, and its places and sorts are in menus.
+// The Library's title, and its header on a computer: its search opens from an icon, and its places and sorts are in menus.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-/** The Library's title on a computer, whatever place is picked. */
-export const libraryTitle = (page: Page): Locator => page.getByRole('heading', { level: 1, name: 'Library', exact: true })
+/** The Library's title as it opens: "Library" on a computer, whatever place is picked, and the place's own name on a phone. */
+export const libraryTitle = (page: Page): Locator => page.getByRole('heading', { level: 1, name: (page.viewportSize()?.width ?? 1440) <= 760 ? 'All files' : 'Library', exact: true })
 
-/** The search box, opened from its icon when it's closed. */
+/** The search box with the focus: opened from its icon when it's closed, else clicked into, as the focus may be elsewhere. */
 export async function openSearch(page: Page): Promise<Locator> {
   const box = page.getByRole('searchbox', { name: 'Search library' })
   const icon = page.getByRole('button', { name: 'Search library', exact: true })
   await expect(box.or(icon)).toBeVisible()
-  if (await icon.isVisible()) await icon.click()
+  await (await icon.isVisible() ? icon : box).click()
   await expect(box).toBeFocused()
   return box
 }
