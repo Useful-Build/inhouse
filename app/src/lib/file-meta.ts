@@ -61,7 +61,7 @@ export function fileLine(name: string, contentType: string, bytes: number, deck?
 const GREY = 'bg-fill text-foreground-2'
 const AMBER = 'bg-warning-tint text-warning-text'
 const TONE: Readonly<Record<string, string>> = {
-  PDF: 'bg-destructive-tint text-destructive-text', MD: 'bg-brand-tint text-brand-text',
+  PDF: 'bg-destructive-tint text-destructive-text', MD: 'bg-brand-tint text-brand-text', Chart: 'bg-brand-tint text-brand-text',
   JSON: AMBER, SQL: AMBER, PY: AMBER,
   PNG: GREY, JPG: GREY, ICS: GREY,
   CSV: 'bg-tag-green-tint text-tag-green-text', XLSX: 'bg-tag-green-tint text-tag-green-text',
@@ -76,8 +76,10 @@ export const typeTone = (type: string): string => TONE[type] ?? GREY
 const TYPE_ICON: Readonly<Record<string, string>> = {
   PDF: 'picture_as_pdf', CSV: 'table_view', XLSX: 'table_view', HTML: 'web_asset', PPTX: 'desktop_windows',
   JSON: 'code', SQL: 'code', PY: 'code', ZIP: 'folder_open', ICS: 'schedule', M4A: 'volume_up', MP4: 'play_circle', WEBM: 'play_circle',
-  PNG: 'image', JPG: 'image', WEBP: 'image', GIF: 'image', SVG: 'image',
+  PNG: 'image', JPG: 'image', WEBP: 'image', GIF: 'image', SVG: 'image', Chart: 'monitoring',
 }
+/** A Library file's type as the screen says it: "Chart" for a chart kept as a file, whose own type is the Markdown it's stored as. */
+export const shownType = (f: { type: string; chart?: true }): string => (f.chart ? 'Chart' : f.type)
 /** A type's icon, by its Library type ("ZIP", "DOCX"): a document for Word, text and anything else. */
 export const typeIcon = (type: string): string => TYPE_ICON[type] ?? 'description'
 

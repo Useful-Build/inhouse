@@ -20,6 +20,8 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoWeeklyWorkbook0001', name: 'weekly-numbers.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 11083, path: '/library/weekly-numbers.xlsx', parts: 2 },
   { fileId: 'f_demoWeeklySummaryPdf01', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341, path: '/library/weekly-summary.pdf', parts: 2 },
   { fileId: 'f_demoWeeklyNotesMd00001', name: 'weekly-notes.md', contentType: 'text/markdown', bytes: 819, path: '/library/weekly-notes.md' },
+  // The chart of the weekly numbers report, kept as the product keeps one (server/routines/report-charts.ts).
+  { fileId: 'f_demoRevenueByDayChart1', name: 'Revenue by day.chart.md', contentType: 'text/markdown', bytes: 277, path: '/library/revenue-by-day.chart.md' },
   { fileId: 'f_demoWeeklyNumbersJson1', name: 'weekly-numbers.json', contentType: 'application/json', bytes: 559, path: '/library/weekly-numbers.json' },
   { fileId: 'f_demoSyncLogText0000001', name: 'sync-log.txt', contentType: 'text/plain', bytes: 237, path: '/library/sync-log.txt' },
   // A deck as the slides skill makes it (mock-script.ts `SLIDES_ASK`), with the PDF LibreOffice made of it in the runner

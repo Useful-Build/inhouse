@@ -13,7 +13,7 @@ async function start(page: Page, hash = '#/library') {
   if (hash === '#/library') await showAll(page, cards(page))
 }
 
-const TABS = ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']
+const TABS = ['All', 'Charts', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']
 const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'File type' })
 const tab = (page: Page, name: string) => tabs(page).getByRole('radio', { name: new RegExp(`^${name} \\d+$`) })
 const cards = (page: Page) => page.getByRole('list', { name: 'Files' }).getByRole('listitem')

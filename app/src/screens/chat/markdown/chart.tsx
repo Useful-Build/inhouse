@@ -28,11 +28,12 @@ const LEGEND_PX = 28
 
 // The drawings and the table load together, with the first chart: one chunk, src/charts/.
 const charts = () => import('../../../charts').then(moduleOrWait)
-const Drawing = lazy(async () => {
+/** A block's chart and nothing round it: what the card holds, and (`bare`) a Library tile. */
+export const Drawing = lazy(async () => {
   const { default: Chart, modelOfBlock } = await charts()
-  function BlockDrawing({ block, height, drawn }: { block: ChartBlock; height: number; drawn: boolean }) {
+  function BlockDrawing({ block, height, drawn, bare }: { block: ChartBlock; height: number; drawn: boolean; bare?: boolean }) {
     const model = useMemo(() => modelOfBlock(block), [block])
-    return <Chart model={model} height={height} drawn={drawn} />
+    return <Chart model={model} height={height} drawn={drawn} bare={bare} />
   }
   return { default: BlockDrawing }
 })
@@ -48,14 +49,26 @@ function rememberDrawn(source: string) {
   if (drawnBlocks.size > DRAWN_KEPT) drawnBlocks.delete(drawnBlocks.values().next().value!)
 }
 
+/** A block as its chart, or why it can't be drawn. */
+export function readChart(source: string, word: string): { block: ChartBlock } | { detail: string } {
+  const block = readChartBlock(source, word)
+  if ('error' in block) return { detail: block.detail }
+  if (block.type === 'funnel' && block.rows.length > CHART_MAX_FUNNEL_STAGES) {
+    return { detail: `The funnel has ${block.rows.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.` }
+  }
+  return { block }
+}
+
+/** Saves a drawn card as its PNG. Throws when the browser can't draw it. */
+export async function saveChartPng(card: HTMLElement, title: string | undefined): Promise<void> {
+  saveBlob(chartFileName(title), await chartPng(card))
+}
+
 /** A finished block: its chart card, or the failed card. The eager entry, and the boundary around it, is chart-frame.tsx `ChartFence`. */
 export function ChartFromSource({ source, word, Source }: { source: string; word: string; Source: ChartSource }) {
-  const block = useMemo(() => readChartBlock(source, word), [source, word])
-  if ('error' in block) return <ChartFailed detail={block.detail} source={source} />
-  if (block.type === 'funnel' && block.rows.length > CHART_MAX_FUNNEL_STAGES) {
-    return <ChartFailed detail={`The funnel has ${block.rows.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.`} source={source} />
-  }
-  return <ChartCard block={block} source={source} Source={Source} />
+  const chart = useMemo(() => readChart(source, word), [source, word])
+  if ('detail' in chart) return <ChartFailed detail={chart.detail} source={source} />
+  return <ChartCard block={chart.block} source={source} Source={Source} />
 }
 
 /** The chart drawing in its area: the legend's row comes out of the area, so every chart's area is the same height. */
@@ -68,7 +81,8 @@ function ChartArea({ block, height, drawn }: { block: ChartBlock; height: number
   )
 }
 
-function ChartCard({ block, source, Source }: { block: ChartBlock; source: string; Source: ChartSource }) {
+/** `plain`: no buttons in its foot, where what holds it has its own (a file's window). */
+export function ChartCard({ block, source, Source, plain = false }: { block: ChartBlock; source: string; Source: ChartSource; plain?: boolean }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [code, setCode] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
@@ -81,8 +95,8 @@ function ChartCard({ block, source, Source }: { block: ChartBlock; source: strin
   const name = block.title ?? 'Chart'
   const savePng = () => {
     if (!card.current) return
-    chartPng(card.current).then(
-      blob => { setPngFailed(false); saveBlob(chartFileName(block.title), blob) },
+    saveChartPng(card.current, block.title).then(
+      () => setPngFailed(false),
       e => { console.error('Inhouse: could not save a chart as a PNG.', e); setPngFailed(true) },
     )
   }
@@ -101,15 +115,17 @@ function ChartCard({ block, source, Source }: { block: ChartBlock; source: strin
       </div>
       <div className={FOOT}>
         {block.source !== undefined && <span data-chart-source className="min-w-0 grow basis-40 text-xs text-foreground-3 wrap-anywhere"><Source text={block.source} /></span>}
-        <span data-chart-skip className="ml-auto">
-          <Actions
-            onCsv={() => copyText(chartBlockCsv(block), 'CSV copied')}
-            onPng={savePng}
-            onEnlarge={() => setEnlarged(true)}
-            code={code}
-            onCode={() => setCode(v => !v)}
-          />
-        </span>
+        {!plain && (
+          <span data-chart-skip className="ml-auto">
+            <Actions
+              onCsv={() => copyText(chartBlockCsv(block), 'CSV copied')}
+              onPng={savePng}
+              onEnlarge={() => setEnlarged(true)}
+              code={code}
+              onCode={() => setCode(v => !v)}
+            />
+          </span>
+        )}
       </div>
       {pngFailed && <p role="alert" data-chart-skip className="m-0 border-t border-border px-4 py-2 text-sm text-foreground-3">Couldn&apos;t save this chart as a PNG. Copy CSV still works.</p>}
       {code && (

@@ -5,6 +5,7 @@
 //  - one file deleted from its menu asks a question, or has no way back; several picked go without the question;
 //  - a second delete counts a file of the first again after it came back, so the toast and its Undo name too many;
 //  - a download after the sign-in ended saves the login page as the file, or fails with nothing said;
+//  - a chart kept as a file is counted under Documents too, or its row calls it Markdown;
 //  - a search or a type that matches nothing has no way back to the files;
 //  - a search typed on a narrow window filters on, unseen, once the window is wide;
 //  - an Escape meant for an open menu, or a refused download, drops what was picked.
@@ -245,4 +246,16 @@ describe('the search', () => {
     expect(rows()).toHaveLength(before)
     expect(button('Search library')).toBeDefined()
   })
+})
+
+test('a chart is under Charts alone, and its row says Chart', async () => {
+  const count = (name: string) => Number(document.querySelector(`[role="radiogroup"][aria-label="File type"]`)!.textContent!.match(new RegExp(`${name} (\\d+)`))![1])
+  const charts = agent.listFiles().filter(f => f.chart)
+  expect(charts.map(f => f.name)).toEqual(expect.arrayContaining(['Revenue by day', 'Ridge 30L Pack stock']))
+  expect(count('Charts')).toBe(charts.length)
+  expect(['Charts', 'Images', 'Documents', 'Code', 'Audio and video', 'Other'].map(count).reduce((a, b) => a + b)).toBe(count('All'))
+  await click([...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(r => r.textContent?.startsWith('Charts')))
+  expect(rows().map(r => r.textContent).every(t => t?.includes('Chart'))).toBe(true)
+  expect(rows().map(r => r.textContent).some(t => t?.includes('MD'))).toBe(false)
+  expect(rows()).toHaveLength(charts.length)
 })

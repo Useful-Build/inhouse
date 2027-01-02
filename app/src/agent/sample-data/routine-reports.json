@@ -88,7 +88,8 @@
       "files": [
         "f_demoRefundsByProduct01",
         "f_demoWeeklyDashboard001",
-        "f_demoWeeklyWorkbook0001"
+        "f_demoWeeklyWorkbook0001",
+        "f_demoRevenueByDayChart1"
       ]
     },
     "rc_held-orders-check-0": {

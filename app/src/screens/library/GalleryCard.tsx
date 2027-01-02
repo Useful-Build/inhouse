@@ -9,7 +9,7 @@ import { agent } from '../../agent'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useNear } from '@/lib/use-near'
-import { pictureOf } from '@/lib/file-meta'
+import { pictureOf, shownType } from '@/lib/file-meta'
 import { listedAt } from './card-text'
 import { filesScroller } from './files-scroller'
 import { TEXT_CARDS, TextCard } from './TextCard'
@@ -30,7 +30,7 @@ const sitsWhole = (f: LibraryFile) => f.type === 'SVG' || f.ratio === '8/5'
 /** The tile's preview. A preview drawn from the file itself (an iframe, PDF.js, the workbook reader) waits until the card is near. */
 function Face({ file: f, tile, near, gone }: { file: LibraryFile; tile: RefObject<HTMLElement | null>; near: boolean; gone: boolean }) {
   // A deleted file's bytes and preview answer 404, so its tile is the type's icon.
-  if (gone) return <div className="absolute inset-0 opacity-50"><IconFace type={f.type} /></div>
+  if (gone) return <div className="absolute inset-0 opacity-50"><IconFace type={shownType(f)} /></div>
   if (pictureOf(f)) return <PictureFace file={f} contain={sitsWhole(f)} />
   if (f.media === 'audio') return <AudioFace file={f} />
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} fill /></div>
@@ -87,7 +87,7 @@ export function GalleryCard({ file: f, selecting, gone = false, on, onClick, men
             {/* The tile draws the focus ring and the Select ring: the rounded clip would cut the button's own. */}
             <div ref={tile} data-tile className={cn('relative h-46.5 overflow-hidden rounded-2xl bg-tile transition-colors motion-reduce:transition-none', !(gone && !onClick) && 'group-hover:bg-tile-hover',
               on && 'outline-2 outline-foreground', 'group-focus-visible/card:outline-2 group-focus-visible/card:outline-ring')}>
-              <span className="absolute top-2.5 left-3 z-10 flex"><TypeChip type={f.type} plain={!gone && !!pictureOf(f) && !sitsWhole(f)} /></span>
+              <span className="absolute top-2.5 left-3 z-10 flex"><TypeChip type={shownType(f)} plain={!gone && !!pictureOf(f) && !sitsWhole(f)} /></span>
               <Face file={f} tile={tile} near={near} gone={gone} />
               {selecting && <Check on={on} />}
             </div>

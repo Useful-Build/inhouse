@@ -95,7 +95,7 @@ function BarMark({ bar, zero, horizontal, enter }: { bar: Bar; zero: number; hor
   )
 }
 
-export function Bars({ model, shown, width, height, still }: { model: ChartModel; shown: ChartSeries[]; width: number; height: number; still: boolean }) {
+export function Bars({ model, shown, width, height, still, bare }: { model: ChartModel; shown: ChartSeries[]; width: number; height: number; still: boolean; bare: boolean }) {
   const tipId = useId()
   const entered = useEntered()
   const [active, setActive] = useState<number | null>(null)
@@ -123,9 +123,9 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
   const labelTexts = labelValues.map(vs => vs.map(v => (v === null ? '' : model.format(v))))
   const longest = Math.max(0, ...labelTexts.flat().map(t => t.length)) * CHAR_W
   // Sideways, the category column is as wide as its longest label up to its share of the width; YLabels cuts the rest.
-  const left = horizontal ? Math.min(Math.ceil(Math.max(...words.axis.map(l => l.length)) * CHAR_W) + LABEL_GAP, Math.round(width * MAX_LABEL_SHARE)) : leftFor(tickLabels)
-  const wantLabels = barSeries.length <= MAX_DIRECT_LABELS && n <= MAX_LABELLED_CATEGORIES
-  const right = horizontal && wantLabels ? Math.ceil(longest) + 14 : PAD.right
+  const left = bare ? 0 : horizontal ? Math.min(Math.ceil(Math.max(...words.axis.map(l => l.length)) * CHAR_W) + LABEL_GAP, Math.round(width * MAX_LABEL_SHARE)) : leftFor(tickLabels)
+  const wantLabels = !bare && barSeries.length <= MAX_DIRECT_LABELS && n <= MAX_LABELLED_CATEGORIES
+  const right = bare ? 0 : horizontal && wantLabels ? Math.ceil(longest) + 14 : PAD.right
   // Where a value label hangs from, on the value axis: its bar's data end, or the far end of its side of the stack.
   const labelEnd = (v: number, i: number) => (stacked ? bands.reduce((e, b) => (b[i] ? (v < 0 ? Math.min(e, b[i]![1]) : Math.max(e, b[i]![1])) : e), 0) : v)
   // A negative label runs left from its bar's end. Where that would pass the plot's edge, the plot gives up what's
@@ -208,8 +208,8 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
             data-chart-column
           />
         )}
-        <ValueGrid frame={frame} scale={value} ticks={axis.ticks} format={model.format} along={horizontal ? 'x' : 'y'} />
-        {horizontal ? <YLabels ys={centres} labels={words.axis} step={band.step()} room={left - LABEL_GAP} offset={labelRoom} /> : <XLabels frame={frame} xs={centres} labels={words.axis} />}
+        {!bare && <ValueGrid frame={frame} scale={value} ticks={axis.ticks} format={model.format} along={horizontal ? 'x' : 'y'} />}
+        {bare ? null : horizontal ? <YLabels ys={centres} labels={words.axis} step={band.step()} room={left - LABEL_GAP} offset={labelRoom} /> : <XLabels frame={frame} xs={centres} labels={words.axis} />}
         {moving
           ? bars.map(bar => <BarMark key={bar.key} bar={bar} zero={zero} horizontal={horizontal} enter={!entered} />)
           : bars.map(bar => <path key={bar.key} d={barPath(bar.base, bar.end, bar.at, bar.w, bar.r, horizontal)} fill={bar.series.color} data-chart-bar={bar.series.name} />)}

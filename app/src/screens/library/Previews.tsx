@@ -324,6 +324,26 @@ export function IconFace({ type }: { type: string }) {
   )
 }
 
+/** A chart's sheet: its title over its marks. */
+export function ChartSheet({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <Paper className="px-[4.6cqw] pt-[4cqw]">
+      {title !== undefined && <div className="truncate text-[3.8cqw] leading-[1.4] font-semibold">{title}</div>}
+      {children}
+    </Paper>
+  )
+}
+
+/** A chart that can't be drawn, or whose file can't be read, says so on its sheet. */
+export function NoChartFace({ words }: { words: string }) {
+  return (
+    <>
+      <span className="sr-only">{words}</span>
+      <Paper className="flex flex-col items-center gap-[2cqw] px-[4.6cqw] pt-[13cqw] text-center text-[3.5cqw] text-muted-foreground"><Icon name="monitoring" size={28} />{words}</Paper>
+    </>
+  )
+}
+
 /** A blank sheet while a preview is on its way (or before the card comes near the view). */
 export function BlankFace() {
   return <div aria-hidden="true" className={cn('bg-paper', SHEET)} />

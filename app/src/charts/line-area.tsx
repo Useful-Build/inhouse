@@ -88,7 +88,7 @@ function Crosshair({ x, points, innerH }: { x: number; points: { y: number; colo
   )
 }
 
-export function LineArea({ model, shown, width, height, still }: { model: ChartModel; shown: ChartSeries[]; width: number; height: number; still: boolean }) {
+export function LineArea({ model, shown, width, height, still, bare }: { model: ChartModel; shown: ChartSeries[]; width: number; height: number; still: boolean; bare: boolean }) {
   const tipId = useId()
   const clipId = useId()
   const gradId = useId()
@@ -103,11 +103,11 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
   const bands = useMemo(() => bandsOf(shown, n, stacked), [shown, n, stacked])
   const integer = useMemo(() => allIntegers(shown), [shown])
   const axis = useMemo(() => valueAxis(...extentOf(bands, isArea), isArea, integer), [bands, isArea, integer])
-  const labelled = shown.length <= MAX_DIRECT_LABELS
+  const labelled = !bare && shown.length <= MAX_DIRECT_LABELS
   // Two or more series are named at their line ends, so the plot leaves room on the right for the longest name, up to
   // its share of the width: a long name is cut rather than squeezing the plot to a sliver.
-  const right = labelled && shown.length > 1 ? Math.min(Math.ceil(Math.max(...shown.map(s => s.name.length)) * CHAR_W) + NAME_PAD, Math.round(width * MAX_NAME_SHARE)) : PAD.right
-  const frame: Frame = frameOf(width, height, leftFor(axis.ticks.map(model.format)), right)
+  const right = bare ? 0 : labelled && shown.length > 1 ? Math.min(Math.ceil(Math.max(...shown.map(s => s.name.length)) * CHAR_W) + NAME_PAD, Math.round(width * MAX_NAME_SHARE)) : PAD.right
+  const frame: Frame = frameOf(width, height, bare ? 0 : leftFor(axis.ticks.map(model.format)), right)
   const y = scaleLinear().domain(axis.domain).range([frame.innerH, 0])
   const [x0, x1] = [Math.min(...words.at), Math.max(...words.at)]
   const x = scaleLinear().domain([x0, x1]).range([0, frame.innerW])
@@ -165,8 +165,8 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
         }}
         onPointerLeave={() => setActive(null)}
       >
-        <ValueGrid frame={frame} scale={y} ticks={axis.ticks} format={model.format} along="y" />
-        <XLabels frame={frame} xs={xs} labels={words.axis} />
+        {!bare && <ValueGrid frame={frame} scale={y} ticks={axis.ticks} format={model.format} along="y" />}
+        {!bare && <XLabels frame={frame} xs={xs} labels={words.axis} />}
         {isArea && (
           <defs>
             <clipPath id={clipId}>

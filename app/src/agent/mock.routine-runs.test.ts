@@ -347,7 +347,7 @@ describe('the demo: a routine\'s runs', () => {
     const lines = async (name: string) => runRows((await agent.routineRunHistory(routineIdOf(name))).runs, agent.read().routines.find(r => r.id === MORNING)!.last!.at.ms + 1_800_000).map(l => [l.kind, l.text])
     expect(await lines('Held orders check')).toEqual([['plain', 'Drafted 1 approval'], ['quiet', '3 quiet runs. Nothing to report'], ['plain', 'Sent 1 notice to #ops-alerts']])
     expect(await lines('Refund ticket watch')).toEqual([['waiting', 'Waiting on Dana to answer a question'], ['private', 'Finished. Private to Dana']])
-    expect(await lines('Weekly numbers report')).toEqual([['plain', 'Saved 3 files']])
+    expect(await lines('Weekly numbers report')).toEqual([['plain', 'Saved 4 files']])
     // The rows show what the sample's last run called, including the routine that posted to Slack.
     const byName = (name: string) => agent.read().routines.find(r => r.name === name)!
     expect(byName('Amazon payout check').last).toMatchObject({ tools: ['amazon', 'xero', 'slack'], write: 'slack' })
@@ -362,6 +362,7 @@ describe('the demo: a routine\'s runs', () => {
     expect(files.map(f => [f.name, f.contentType])).toEqual([
       ['refunds-by-product.svg', 'image/svg+xml'], ['weekly-numbers-dashboard.html', 'text/html'],
       ['weekly-numbers.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+      ['Revenue by day.chart.md', 'text/markdown'],
     ])
     for (const f of files) expect(agent.fileDownloadUrl(f.fileId)).not.toBeNull()
   })

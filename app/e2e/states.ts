@@ -191,7 +191,7 @@ export const STATES: UiState[] = [
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   // Ready once the list's own button shows: the files load after the rest of the page.
-  page_('act-library', 'Normal', '#/library', 'Show all 36', true),
+  page_('act-library', 'Normal', '#/library', 'Show all 38', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'Loading files', true),
@@ -495,7 +495,7 @@ export const STATES: UiState[] = [
   },
   {
     // Select mode in the Library: two files picked, the selection bar with its actions.
-    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
+    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('button', { name: 'Select', exact: true }).click()
       const files = page.locator('main [data-file]')
@@ -506,11 +506,31 @@ export const STATES: UiState[] = [
   },
   {
     // The Library's file viewer (one size for every file), on the first file, with Close on screen.
-    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
+    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
     act: async page => {
       await page.locator('main [data-file]').first().click()
       const viewer = page.getByRole('dialog', { name: /^File: / })
       await expect(viewer.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
+      await pointerAway(page)
+    },
+  },
+  {
+    // The Charts tab: each tile is its chart.
+    name: 'act-library-charts', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
+    act: async page => {
+      await page.getByRole('radiogroup', { name: 'File type' }).getByRole('radio', { name: /^Charts/ }).click()
+      await expect(page.locator('main [data-tile] [data-chart] svg')).toHaveCount(2)
+      await pointerAway(page)
+    },
+  },
+  {
+    // A chart file opened: the card a task draws beside its facts, with its own two buttons.
+    name: 'act-library-chart-viewer', scenario: 'Normal', hash: '#/library/r-revenue-chart', ready: 'Every day beat last week', a11y: true,
+    before: page => page.emulateMedia({ reducedMotion: 'reduce' }),
+    act: async page => {
+      const viewer = page.getByRole('dialog', { name: 'File: Revenue by day' })
+      await expect(viewer.locator('[data-md-chart] [data-chart] svg')).toBeVisible()
+      await expect(viewer.getByRole('button', { name: 'Save as PNG' })).toBeVisible()
       await pointerAway(page)
     },
   },

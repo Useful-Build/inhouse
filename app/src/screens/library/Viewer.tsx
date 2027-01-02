@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { LibraryFile, LibraryLink, LibraryPlace } from '../../agent'
 import { agent } from '../../agent'
 import { memberFor, userName } from '../../state/derive'
+import { shownType } from '../../lib/file-meta'
 import { fmtWeekdayTime } from '../../lib/format'
 import { display } from '../../state/display'
 import { panelFileOf } from '../../state/side-panel'
@@ -16,10 +17,14 @@ import { CodeBlock, DocPage, MediaFace, PageFrame, PreviewLoading, Sheet, TypeCh
 import { checkRead } from './check-read'
 import { growFrom } from './file-motion'
 import { OPEN, openSource, sourceName, sourceWords } from './source'
+import { useTextHead } from './use-text-head'
 import type { LargeMedia } from '../chat/ImageWindow'
 
 /** The chat side panel's views: their own chunks, loaded with the first real file the viewer opens. */
 const PanelView = lazy(() => import('../chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
+/** A chart kept as a file: the chart reader and the drawings load with the first one. */
+const ChartFileCard = lazy(() => import('./ChartFile').then(m => ({ default: m.ChartFileCard })))
+const ChartFileActions = lazy(() => import('./ChartFile').then(m => ({ default: m.ChartFileActions })))
 
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
@@ -86,6 +91,13 @@ export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) 
 }
 
 
+/** A chart's preview, once its text is in. */
+function ChartPreview({ text }: { text: ReturnType<typeof useTextHead> }) {
+  if (text === null) return <PreviewLoading />
+  if (text === 'failed') return <p role="status" className="m-0 py-10 text-center text-sm text-muted-foreground">Couldn&apos;t load this chart. Download it instead.</p>
+  return <Suspense fallback={<PreviewLoading />}><ChartFileCard text={text.text} /></Suspense>
+}
+
 /** The media viewer (pictures and videos, large): its own chunk with the lightbox library, loaded with the first enlarge. */
 const ImageWindow = lazy(() => import('../chat/ImageWindow'))
 
@@ -124,6 +136,7 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
   const [shown, setShown] = useState<{ id: string; from?: Playing } | null>(null)
   const large = largeOf(file, onDownload, shown?.id === file.id ? shown.from : undefined)
   const preview = useRef<HTMLDivElement>(null)
+  const chartText = useTextHead(file, file.chart === true)
   // Once, as the window opens: it's already in its place, so nothing waits for the move.
   const opener = useRef(from)
   useLayoutEffect(() => {
@@ -138,15 +151,19 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
     setShown({ id: file.id, ...(v ? { from: { width: v.videoWidth, height: v.videoHeight, at: v.currentTime } } : {}) })
   }
   const rows: [string, string][] = [
-    ['Type', TYPE_LABEL[file.type] ?? file.type], ['Size', file.size], // A details field gives the day too, today's included (a list shows today's as a time only).
+    ['Type', TYPE_LABEL[shownType(file)] ?? shownType(file)], ['Size', file.size], // A details field gives the day too, today's included (a list shows today's as a time only).
     ['Date', fmtWeekdayTime(file.at, display())],
     [file.madeByAgent ? 'Made by' : 'Uploaded by', file.by],
   ]
   const details: [string, ReactNode][] = rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v])
+  const drawn = (onPhone: boolean) => (file.chart ? <ChartPreview text={chartText} /> : <Preview file={file} phone={onPhone} />)
+  const downloadButton = <Button size="lg" className={cn(!phone && 'w-full')} onClick={onDownload}><Icon name="download" size={phone ? 18 : 16} />Download</Button>
+  const actions = !file.chart || chartText === 'failed' ? downloadButton
+    : chartText && <Suspense fallback={null}><ChartFileActions key={file.id} text={chartText.text} card={preview} download={downloadButton} /></Suspense>
   return (
     <Window onClose={onClose} label={`File: ${file.name}`} size={phone ? 'lg' : 'file'}>
       <div className={cn('flex items-center gap-2.5 border-b border-divider pr-3.5 pl-5.5', phone ? 'pt-3.5 pb-3' : 'min-h-14.5 flex-none py-2.5')}>
-        {!phone && <TypeChip type={file.type} />}
+        {!phone && <TypeChip type={shownType(file)} />}
         {/* The whole name, on as many lines as it needs: a phone has no room for it on one. */}
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{file.name}</span>
         {large && <IconButton icon="open_in_full" label={`Enlarge ${file.name}`} tip="Enlarge" onClick={enlarge} className={cn(phone && TAP)} />}
@@ -157,11 +174,11 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
         {phone
-          ? <div ref={preview} className="min-w-0 grow basis-0 bg-muted p-4"><Preview file={file} phone /></div>
+          ? <div ref={preview} className="min-w-0 grow basis-0 bg-muted p-4">{drawn(true)}</div>
           // Keyed by the file, so the next one starts at its top and slides in.
           : (
             <div key={file.id} ref={preview} className="min-w-0 grow basis-0 overflow-auto bg-tile p-7.5">
-              <div data-step={step} className="file-step flex h-full flex-col *:my-auto *:flex-none"><Preview file={file} phone={false} /></div>
+              <div data-step={step} className="file-step flex h-full flex-col *:my-auto *:flex-none">{drawn(false)}</div>
             </div>
           )}
         <div className={cn('box-border flex flex-col px-5.5', phone ? 'flex-none gap-4.5 pt-5.5 pb-6' : 'shrink-0 basis-70 overflow-y-auto border-l border-divider pt-5.5 pb-4.5')}>
@@ -174,7 +191,7 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
                   {file.link && <div><Button variant="link" className="mt-1.5 text-sm" onClick={open}>{OPEN[file.link.to]} →</Button></div>}
                 </span>],
               ]} />
-              <Button size="lg" onClick={onDownload}><Icon name="download" size={18} />Download</Button>
+              {actions}
             </>
           ) : (
             <>
@@ -190,9 +207,7 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
                   </span>
                 </button>
               ) : <div className="text-sm">{place.name}</div>}
-              <div className="mt-auto pt-4">
-                <Button size="lg" className="w-full" onClick={onDownload}><Icon name="download" size={16} />Download</Button>
-              </div>
+              <div className="mt-auto pt-4">{actions}</div>
             </>
           )}
         </div>

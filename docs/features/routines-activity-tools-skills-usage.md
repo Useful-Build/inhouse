@@ -255,9 +255,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
             routine's name, `data-run-meta` ("<when>. Finished. Took 3 min", "Stopped before it finished", "Skipped"
-            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
+            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 4 files"), `data-run-report` (the agent's
             parts as a chat draws them, a chart block as its chart), "Saved Files" (`data-run-file` in one box, under "In Library" unless every one is a draft, one compact row each: icon, name,
-            "Excel sheet, 3 sheets, 24 KB" and one "Open"; a picture or a video opens in its own window over the sheet, with
+            "Excel sheet, 3 sheets, 24 KB" and one "Open"; each chart the report drew is saved at the run's end and is a row by
+            its title, "Chart, from this report", which counts as a saved file (library.md, "Library: charts"); a picture or a video opens in its own window over the sheet, with
             Download there; a document opens `data-run-preview` beside the run, the sheet widening from 560 to 960px,
             with Download and "Close preview"; a file neither shows, and a document on a phone, has Download in its row), "Drafted Approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and

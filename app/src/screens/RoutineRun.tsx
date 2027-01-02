@@ -7,6 +7,7 @@ import type { RefObject } from 'react'
 import { agent } from '../agent'
 import { AgentError } from '../agent/types'
 import { NOT_FOUND } from '../../shared/contract/error-codes'
+import { chartFileTitle } from '../../shared/chart-file'
 import type { ActionCard, StoredMessage } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -75,8 +76,11 @@ function useRunChat(routineId: string, chatId: string, attempt: number, onMissin
   return { page, older, more }
 }
 
+/** The title of a chart this report drew, kept as a file; null for any other file. */
+const chartOf = (f: TurnFile) => chartFileTitle(f.name, f.contentType)
+const nameOf = (f: TurnFile) => chartOf(f) ?? f.name
 /** A file's quiet line here: "Excel sheet, 3 sheets, 24 KB". */
-const factsOf = (f: TurnFile) => fileFacts(f.name, f.contentType, f.bytes, f.parts).join(', ')
+const factsOf = (f: TurnFile) => chartOf(f) !== null ? 'Chart, from this report' : fileFacts(f.name, f.contentType, f.bytes, f.parts).join(', ')
 
 /**
  * A saved file's row with its one button. Open shows a document in the preview column (`onPreview`, none on a phone) and a
@@ -89,14 +93,14 @@ function RunFile({ file, open, tap, onPreview }: { file: TurnFile; open: boolean
   const isDocument = onPreview && panelKindOf(file) !== null
   return (
     <li data-run-file className="flex items-center gap-3.5 border-b border-divider py-2.25 last:border-b-0">
-      <Icon name={fileIcon(file.name)} size={20} className="flex-none text-foreground-3" />
+      <Icon name={chartOf(file) !== null ? 'monitoring' : fileIcon(file.name)} size={20} className="flex-none text-foreground-3" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-base font-strong">{file.name}</span>
+        <span className="truncate text-base font-strong">{nameOf(file)}</span>
         <span className="truncate text-note text-muted-foreground">{factsOf(file)}</span>
       </span>
-      {isDocument ? <Button variant="outline" size="sm" className={tap} aria-pressed={open} aria-label={`Open ${file.name}`} onClick={onPreview}>Open</Button>
-        : opensLarge(file) ? <Button variant="outline" size="sm" className={tap} aria-haspopup="dialog" aria-label={`Open ${file.name}`} onClick={() => setLarge(true)}>Open</Button>
-          : <Button variant="outline" size="sm" className={tap} disabled={busy} aria-busy={busy || undefined} aria-label={`Download ${file.name}`} onClick={() => { void download() }}>Download</Button>}
+      {isDocument ? <Button variant="outline" size="sm" className={tap} aria-pressed={open} aria-label={`Open ${nameOf(file)}`} onClick={onPreview}>Open</Button>
+        : opensLarge(file) ? <Button variant="outline" size="sm" className={tap} aria-haspopup="dialog" aria-label={`Open ${nameOf(file)}`} onClick={() => setLarge(true)}>Open</Button>
+          : <Button variant="outline" size="sm" className={tap} disabled={busy} aria-busy={busy || undefined} aria-label={`Download ${nameOf(file)}`} onClick={() => { void download() }}>Download</Button>}
       {large && <OutputWindow file={file} onClose={() => setLarge(false)} />}
     </li>
   )
@@ -150,10 +154,10 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
   const [busy, setBusy] = useState(false)
   const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
   return (
-    <section aria-label={`Preview of ${file.name}`} data-run-preview className="flex min-w-0 flex-1 flex-col border-r border-divider bg-accent">
+    <section aria-label={`Preview of ${nameOf(file)}`} data-run-preview className="flex min-w-0 flex-1 flex-col border-r border-divider bg-accent">
       <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold">{file.name}</span>
+          <span className="truncate text-sm font-semibold">{nameOf(file)}</span>
           <span className="truncate text-xs text-muted-foreground">{factsOf(file)}</span>
         </span>
         <Button variant="outline" size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }}>Download</Button>
