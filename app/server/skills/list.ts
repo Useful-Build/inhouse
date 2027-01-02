@@ -20,7 +20,7 @@ const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
   pdf: { title: 'PDF reports', line: 'Makes letters, forms, invoices and price lists. Reads attached PDFs.' },
   word: { title: 'Word documents', line: 'Writes and edits Word documents, and reads the ones you attach.' },
   spreadsheet: { title: 'Spreadsheets', line: 'Makes Excel and CSV files, and reads the ones you attach.' },
-  slides: { title: 'Slide decks', line: 'Reads, edits decks. Visual design makes new.' },
+  slides: { title: 'Slide decks', line: 'Reads and edits the decks you attach. Visual design makes new ones.' },
   'skill-creator': { title: 'Skill creator', line: 'Turns a job you do often into a skill, or improves one you made.' },
   'about-inhouse': { title: 'About Inhouse', line: 'Answers questions about what Inhouse can do and how to set it up.' },
   'skill-scanner': { title: 'Skill scanner', line: 'Checks a skill for anything unsafe before you save or share it.' },

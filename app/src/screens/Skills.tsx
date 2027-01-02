@@ -179,7 +179,7 @@ export function skillFacts(s: SkillDef): [string, string][] {
 /** The agent's read of a skill's instructions, as one function for the page's whole life (the hook's effect depends on it). */
 const loadSkillOf = (name: string) => agent.loadSkill(name)
 
-/** A skill's page: what it's for, questions to try, its instructions (and its reference pages, one at a time) and the facts beside them. */
+/** A skill's page: what it's for, questions to try, the facts beside them and, for one a person made, its instructions (and reference pages, one at a time). */
 export function SkillPage() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
@@ -203,7 +203,8 @@ export function SkillPage() {
   const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
   // failed says so on the page, with Retry (`tries` asks again).
-  const want = s && s.body === undefined ? s.n : null
+  // Only a skill a person made shows its words: a built-in one's are written for the agent, so the page never reads them.
+  const want = s?.mine && s.body === undefined ? s.n : null
   const { failed, retry } = useSkillRead(want, loadSkillOf)
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
@@ -220,7 +221,7 @@ export function SkillPage() {
     patch({ attachFirst: true })
   }
   const making = !s.mine && s.n === 'images' ? imageMaking(ctx) : null
-  const references = s.references ?? []
+  const references = s.mine ? s.references ?? [] : []
   // The pages wait for the instructions: a page opened while they load would leave nobody to say how that ended.
   const settled = s.body !== undefined || failed !== null
   const reference = picked?.skill === key ? references.find(r => r.path === picked.path) : undefined
@@ -353,19 +354,21 @@ export function SkillPage() {
           )}
         </>} />
 
-      {/* One layout from the first paint: the instructions' card and the side rail are always here, so nothing moves sideways when the instructions arrive. */}
+      {/* One layout from the first paint: the side rail (and a team skill's instructions card) is always here, so nothing moves sideways when the instructions arrive. */}
       <DetailColumns className="mt-7.5 animate-plugin-rise" rail={rail} railLabel="About this skill">
         {/* On a phone, sharing comes first: it says whose tasks these instructions reach before the long read. */}
         {phone && sharingSection}
         <TryAsking questions={questions} onAsk={askExample} />
-        <div className={cn(PANEL, 'px-5 pt-7.5 pb-9.5 sm:px-9')}>
-          <div key={reference?.path ?? 'instructions'} className={picked === null ? undefined : 'animate-plugin-fade'}>
-            <h2 id="skill-instructions" className="mb-5.5 text-window-title leading-7 font-medium tracking-doc-title wrap-anywhere">{reference?.title ?? 'Instructions'}</h2>
-            {reference === undefined ? instructions() : (
-              <article aria-labelledby="skill-instructions"><Markdown text={underTitle(reference.body, reference.title)} look="page" /></article>
-            )}
+        {s.mine && (
+          <div className={cn(PANEL, 'px-5 pt-7.5 pb-9.5 sm:px-9')}>
+            <div key={reference?.path ?? 'instructions'} className={picked === null ? undefined : 'animate-plugin-fade'}>
+              <h2 id="skill-instructions" className="mb-5.5 text-window-title leading-7 font-medium tracking-doc-title wrap-anywhere">{reference?.title ?? 'Instructions'}</h2>
+              {reference === undefined ? instructions() : (
+                <article aria-labelledby="skill-instructions"><Markdown text={underTitle(reference.body, reference.title)} look="page" /></article>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </DetailColumns>
       {deletion.question}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}

@@ -59,6 +59,17 @@ const NOT_REACHED = "We couldn't reach Inhouse. Try again in a moment."
 export const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
   (signedIn ? ADVICE_SIGNED_IN[reason] : undefined) ?? ADVICE[reason] ?? null
 
+/**
+ * The refusals the same address would get again. Every other one can pass: a tool that's down can answer with an HTML error
+ * page, which reads as a security page, and a name lookup that fails or times out reads as an address that wasn't found
+ * (or, for a sign-in address, as an unsafe one).
+ */
+const FINAL_FOR_ADDRESS: Partial<Record<ConnectReasonCode, true>> = {
+  address_not_https: true, address_not_public: true, address_secret_query: true, redirected: true, not_mcp: true, metadata_mismatch: true,
+  version_unsupported: true, destination_refused: true, settings_invalid: true, not_approved: true,
+}
+export const addressRefused = (n: Notice): boolean => n.reason !== null && FINAL_FOR_ADDRESS[n.reason] === true
+
 const TITLE: Record<Where, string> = {
   detect: "We couldn't check that address", prepare: "We couldn't set it up", signin: "We couldn't start the sign-in", credential: "We couldn't save that",
   confirm: "We couldn't save its actions", tools: "We couldn't read its actions", load: "We couldn't open this connection", connector: "We couldn't start the connector",

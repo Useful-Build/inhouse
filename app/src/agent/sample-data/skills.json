@@ -77,8 +77,9 @@
       "d": "Works out how much to reorder and flags what runs out before a delivery lands.",
       "icon": "inventory_2",
       "need": 1,
-      "by": "Inhouse",
+      "by": "Sam Mercer, in a task",
       "used": "12 times",
+      "mine": true,
       "tools": [
         "shopify",
         "shipbob"
