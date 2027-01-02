@@ -24,7 +24,7 @@ A card shows what will change and where. Approve it, ask for something different
 
 ### Decide what it may do alone
 
-Changes to your Shopify store start switched off. An Admin turns on the ones you want and sets the limits. A few, such as order tags and adding stock, can then run without asking, up to a daily limit. Any Shopify change that moves money, reaches a customer or can't be undone always asks, so every refund, cancelled order and new price waits for a yes. Changes in your other tools ask first, until an Admin lets one run without asking.
+Changes to your Shopify store start switched off. An Admin turns on the ones you want and sets the limits. A few, such as order tags and adding stock, can then run without asking, up to a daily limit. Any Shopify change that moves money, reaches a customer or can't be undone always asks, so every refund, cancelled order and new price waits for a yes. Changes in your other tools ask first, until an Admin lets one run without asking. Reading your Shopify store never asks, so every read below is on Always allow.
 
 ![Shopify permissions: 38 in all, with 14 reads such as Find orders and Check stock, each set to Always allow, and a key to Always allow, Ask first and Block.](docs/images/readme/limits.png)
 
@@ -32,7 +32,7 @@ Changes to your Shopify store start switched off. An Admin turns on the ones you
 
 Useful Build connects your Shopify store for you. An Admin adds the others, such as ShipBob, Klaviyo, Gorgias, Stripe, Triple Whale and Slack, for the whole team or just for themselves. If a tool isn't listed, an Admin can add it by its web address, as long as it supports MCP, the open standard for connecting tools to AI.
 
-![Connectors: 17 tools, 13 of them connected, grouped into Store and shipping, Money, Customers and Marketing.](docs/images/readme/plugins.png)
+![Connectors: 17 tools, 13 of them connected, in groups such as Store and shipping, Money, Customers and Marketing.](docs/images/readme/plugins.png)
 
 ### Put regular work on a schedule
 
