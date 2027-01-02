@@ -407,7 +407,8 @@ Sidebar
             row is a button (`aria-expanded`) that folds its own group, both open until folded, the choice kept in this browser
             (`inhouse.ui.sideFold.pinned.v1` and `.recent.v1`) across reloads; folded, See all goes with the rows, and the
             Recent Tasks heading shows at its right end a sapphire dot for a hidden new answer and "N need you" ("1 needs you")
-            for hidden waiting tasks (Pinned shows neither); "Couldn't load your tasks." stays when folded; no motion with
+            for hidden waiting tasks (Pinned shows neither); "Couldn't load your tasks." stays when folded, and with no tasks under it the Recent Tasks heading can't be
+            pressed; a Pin or Unpin into a folded group moves focus to the next or previous row, else that group's heading; no motion with
             reduced motion; Recent Tasks lists the 50 newest unpinned chats and the open one (never more, however many All tasks
             has read); every pinned chat is under Pinned, however old; newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member

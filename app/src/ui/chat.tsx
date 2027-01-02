@@ -271,13 +271,16 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
   // every row as a lone square.
   const trigger = cn(open ? 'pointer-fine:bg-fill-hover' : 'pointer-fine:bg-side-hover', 'pointer-fine:hover:bg-fill-strong')
 
-  // Where focus goes after Pin (the same chat, redrawn in its new group) or Delete (the next row, else the previous,
-  // else the list's fallback). Read from the page before the change, applied after it, by the menu.
+  // Where focus goes after Pin (the same chat, redrawn in its new group) or Delete: the next row, else the previous. A
+  // pin or unpin into a folded sidebar group leaves no row for that chat, so it takes the same neighbours; with none, the
+  // folded group's heading. Read from the page before the change, applied after it, by the menu.
   const focusAfter = (kind: 'pin' | 'delete') => {
     const scope = box.current?.closest('aside, main')
     const rows = scope ? [...scope.querySelectorAll<HTMLElement>('[data-chat-row]')] : []
     const at = rows.indexOf(box.current as HTMLElement)
-    const ids = kind === 'pin' ? [chat.id] : [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()].map(r => r.dataset.chatRow ?? '')
+    const near = [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()].map(r => r.dataset.chatRow ?? '')
+    const ids = kind === 'pin' ? [chat.id, ...near] : near
+    const heading = (group: 'pinned' | 'recent') => scope?.querySelector<HTMLElement>(`[aria-controls="side-${group}-rows"]`)
     return () => {
       if (!scope?.isConnected) return
       const now = [...scope.querySelectorAll<HTMLElement>('[data-chat-row]')]
@@ -285,8 +288,10 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
         const btn = now.find(r => r.dataset.chatRow === id)?.querySelector<HTMLElement>('[data-chat-open]')
         if (btn) { btn.focus(); return }
       }
-      // With no chats left the sidebar has no See all: New chat takes focus.
-      ;(scope.querySelector<HTMLElement>('[data-chat-fallback]') ?? scope.querySelector<HTMLElement>('[data-new-chat]'))?.focus()
+      // The destination's heading is read now: Pinned has none until its first pin has drawn.
+      const moved = kind === 'pin' ? heading(chat.pinned ? 'recent' : 'pinned') : null
+      // See all goes with folded rows, and with no chats left there is no Recent Tasks at all: New Task takes focus.
+      ;(moved ?? scope.querySelector<HTMLElement>('[data-chat-fallback]') ?? heading('recent') ?? scope.querySelector<HTMLElement>('[data-new-chat]'))?.focus()
     }
   }
 

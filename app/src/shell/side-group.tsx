@@ -25,13 +25,16 @@ export function useSideFold(group: SideGroup): { open: boolean; toggle: () => vo
   return { open, toggle }
 }
 
-/** `summary` is what a folded group still has to say; it sits at the heading's right end. */
-export function SideGroupHeading({ group, labelId, label, open, onToggle, summary, phone }: {
-  group: SideGroup; labelId?: string; label: string; open: boolean; onToggle: () => void; summary?: ReactNode; phone: boolean
+/**
+ * `summary` is what a folded group still has to say; it sits at the heading's right end. `empty`: nothing is under the
+ * heading, so it can't be pressed: a fold saved then would hide the rows that arrive later.
+ */
+export function SideGroupHeading({ group, labelId, label, open, onToggle, summary, phone, empty }: {
+  group: SideGroup; labelId?: string; label: string; open: boolean; onToggle: () => void; summary?: ReactNode; phone: boolean; empty?: boolean
 }) {
   return (
-    <button type="button" aria-expanded={open} aria-controls={`side-${group}-rows`} onClick={onToggle}
-      className={cn('mt-4 box-border flex h-7 w-full flex-none items-center gap-0.75 rounded-lg px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground', phone && TAP_ROW)}>
+    <button type="button" aria-expanded={open} aria-controls={`side-${group}-rows`} onClick={onToggle} disabled={empty}
+      className={cn('mt-4 box-border flex h-7 w-full flex-none items-center gap-0.75 rounded-lg px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors enabled:hover:text-foreground', phone && TAP_ROW)}>
       <span id={labelId}>{label}</span>
       <Icon name="expand_more" size={16} className={cn('text-faint transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
       {!open && summary}

@@ -93,6 +93,49 @@ describe('folding', () => {
     expect(heading('Pinned').textContent).not.toContain('need')
   })
 
+  /** Opens a row's menu from the keyboard, picks `item`, and waits for focus to move (a frame after the rows redraw). */
+  const choose = async (row: Element, item: string) => {
+    const trigger = row.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+    await act(async () => { trigger.focus(); trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    const picked = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(m => m.textContent!.endsWith(item))!
+    await act(async () => { picked.click(); await new Promise(done => requestAnimationFrame(done)) })
+  }
+  const rowOf = (el: Element | null) => el?.closest('[data-chat-row]')?.getAttribute('data-chat-row')
+  const ids = (group: string) => [...host.querySelectorAll(`#side-${group}-rows [data-chat-row]`)].map(r => r.getAttribute('data-chat-row'))
+
+  test('pinning into a folded Pinned moves focus to the next task, not to See all', async () => {
+    vi.restoreAllMocks()
+    await mount()
+    const [first] = ids('recent')
+    await choose(host.querySelector(`[data-chat-row="${first}"]`)!, 'Pin')
+    await press('Pinned')
+    const [top, next] = ids('recent')
+    await choose(host.querySelector(`[data-chat-row="${top}"]`)!, 'Pin')
+    expect(rowOf(document.activeElement)).toBe(next)
+  })
+
+  test('unpinning the only pin into a folded Recent Tasks moves focus to its heading', async () => {
+    vi.restoreAllMocks()
+    await mount()
+    const [first] = ids('recent')
+    await choose(host.querySelector(`[data-chat-row="${first}"]`)!, 'Pin')
+    await press('Recent Tasks')
+    await choose(host.querySelector('#side-pinned-rows [data-chat-row]')!, 'Unpin')
+    expect(document.activeElement).toBe(heading('Recent Tasks'))
+  })
+
+  test("with the list unread and no tasks, the Recent Tasks heading can't be folded, so a retry shows the tasks", async () => {
+    const data = agent.read()
+    const read = vi.spyOn(agent, 'read').mockReturnValue({ ...data, chat: { ...data.chat, chats: [] }, resources: { ...data.resources, chat: { status: 'error', error: 'offline' } } })
+    await mount()
+    await press('Recent Tasks')
+    expect(store.has('inhouse.ui.sideFold.recent.v1')).toBe(false)
+    read.mockRestore()
+    unmount()
+    await mount()
+    expect(recentRows()).toBeGreaterThan(0)
+  })
+
   test('a folded group is still folded when the sidebar is built again', async () => {
     await mount()
     await press('Recent Tasks')

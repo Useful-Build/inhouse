@@ -257,7 +257,7 @@ export function Sidebar() {
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. A list that couldn't be read is not
             one, so it says so. */}
         {(chats.length > 0 || list === 'error' || listLoading) && (
-          <SideGroupHeading group="recent" label="Recent Tasks" open={recentFold.open} onToggle={recentFold.toggle} phone={phone}
+          <SideGroupHeading group="recent" label="Recent Tasks" open={recentFold.open} onToggle={recentFold.toggle} phone={phone} empty={chats.length === 0 && !listLoading}
             summary={<HiddenMarks unread={unreadHidden} needs={needsHidden} />} />
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
