@@ -27,7 +27,7 @@ async function check(claimed: number, items: unknown[], reads: readonly string[]
   const agent = { failedTools: async (turnId: string) => (turnId === s.turnId ? failed.map(f => `mcp__apps__${f}`) : []), busyChats: async () => [] }
   const nowMs = claimed + 180_000
   await routineEnd({ id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }, {
-    nowMs, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: connections, BRAND_AGENT: { getByName: () => agent } } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} },
+    nowMs, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: connections, BRAND_AGENT: { getByName: () => agent } } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {}, flushTurn: async () => true },
   })
   return db.prepare('SELECT failure, result_text FROM routine_slots WHERE slot_key = ?').bind(s.key).first<{ failure: string | null; result_text: string }>()
 }

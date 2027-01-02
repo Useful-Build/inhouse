@@ -21,7 +21,7 @@ const BOTTOM = 24
 /** A character of the stage's value (text-sm, semibold), against CHAR_W's text-xs. */
 const VALUE_CHAR_W = CHAR_W * (14 / 12)
 
-export function Funnel({ model, width, height, still }: { model: ChartModel; width: number; height: number; still: boolean }) {
+export function Funnel({ model, width, height, still, bare }: { model: ChartModel; width: number; height: number; still: boolean; bare: boolean }) {
   const tipId = useId()
   const clipId = useId()
   const entered = useEntered()
@@ -107,7 +107,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
         })}
       </svg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
-      <Said text={said} />
+      {!bare && <Said text={said} />}
     </>
   )
 }

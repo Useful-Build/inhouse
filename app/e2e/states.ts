@@ -9,6 +9,7 @@ import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
 import { turnTo } from './support/today-ring.js'
 import { draftRows, openDraft } from './support/approvals.js'
+import { LIBRARY_CHARTS } from './states-library-charts.js'
 import { MANY_ROUTINES } from './support/many-routines.js'
 import { pointerAway } from './support/pointer.js'
 import { MODELS_STATES } from './states-models.js'
@@ -224,7 +225,7 @@ export const STATES: UiState[] = [
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   // Ready once the list's own button shows: the files load after the rest of the page.
-  page_('act-library', 'Normal', '#/library', 'Show all 36', true),
+  page_('act-library', 'Normal', '#/library', 'Show all 38', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'Loading files', true),
@@ -499,7 +500,7 @@ export const STATES: UiState[] = [
   },
   {
     // Select mode in the Library: two files picked, the selection bar with its actions.
-    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
+    name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('button', { name: 'Select', exact: true }).click()
       const files = page.locator('main [data-file]')
@@ -510,7 +511,7 @@ export const STATES: UiState[] = [
   },
   {
     // The Library's file viewer (one size for every file), on the first file, with Close on screen.
-    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 36', a11y: true,
+    name: 'act-library-viewer', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
     act: async page => {
       await page.locator('main [data-file]').first().click()
       const viewer = page.getByRole('dialog', { name: /^File: / })
@@ -518,6 +519,7 @@ export const STATES: UiState[] = [
       await pointerAway(page)
     },
   },
+  ...LIBRARY_CHARTS,
   {
     // Select mode in All chats: two chats picked (the selected row fill), the selection bar.
     name: 'act-chats-select', scenario: 'Normal', hash: '#/chats/all', ready: 'Kestrel delivery times', a11y: true,

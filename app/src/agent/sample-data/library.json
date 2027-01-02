@@ -167,6 +167,23 @@
    }
   },
   {
+   "id": "r-stock-chart",
+   "name": "Canvas Day Pack stock",
+   "type": "MD",
+   "kind": "documents",
+   "chart": true,
+   "place": "routines",
+   "from": "Routine: Morning check",
+   "by": "Inhouse agent",
+   "madeByAgent": true,
+   "size": "275 B",
+   "at": "0d 07:00",
+   "link": {
+    "to": "routines"
+   },
+   "text": "```chart\ntype: area\ntitle: Canvas Day Pack runs out Nov 20\nsubtitle: Units in stock by day\nunit: units\nsource: Shopify, Nov 8 to 16\nday,In stock\n2026-11-08,38\n2026-11-09,35\n2026-11-10,31\n2026-11-11,29\n2026-11-12,25\n2026-11-13,21\n2026-11-14,18\n2026-11-15,15\n2026-11-16,12\n```\n"
+  },
+  {
    "id": "a-returns-csv",
    "name": "restock-11-units.csv",
    "type": "CSV",
@@ -604,6 +621,23 @@
     "id": "numbers"
    },
    "frame": "/library/weekly-numbers-dashboard.html"
+  },
+  {
+   "id": "r-revenue-chart",
+   "name": "Revenue by day",
+   "type": "MD",
+   "kind": "documents",
+   "chart": true,
+   "place": "routines",
+   "from": "Routine: Weekly numbers report",
+   "by": "Inhouse agent",
+   "madeByAgent": true,
+   "size": "293 B",
+   "at": "-3d 16:00",
+   "link": {
+    "to": "routines"
+   },
+   "text": "```chart\ntype: bar\ntitle: Every day beat last week\nsubtitle: Revenue by day, Nov 7 to 13\nunit: USD\nsource: Shopify, Nov 7 to 13\ncolors: Last week=grey, This week=blue\nday,Last week,This week\nSat,7600,7900\nSun,7940,8250\nMon,8150,8640\nTue,8230,8710\nWed,8480,9020\nThu,8800,9480\nFri,9010,9840\n```\n"
   },
   {
    "id": "r-returns",

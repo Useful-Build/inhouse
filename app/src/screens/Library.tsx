@@ -29,11 +29,13 @@ import { Viewer } from './library/Viewer'
 import { BATCH_MAX, pickStatus } from './library/batch'
 import { downloadAll, downloadRefusal } from './library/download'
 import { fmtWhen } from '../lib/format'
-import { pictureOf, sizeBytes } from '../lib/file-meta'
+import { pictureOf, shownType, sizeBytes } from '../lib/file-meta'
 import { display, nowOf } from '../state/display'
 
-type Tab = 'all' | LibraryKind
-const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
+type Tab = 'all' | 'charts' | LibraryKind
+/** A chart kept as a file is under Charts alone, whatever kind of file holds it. */
+const tabOf = (f: LibraryFile): Tab => (f.chart ? 'charts' : f.kind)
+const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['charts', 'Charts', 'monitoring'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
 type Sort = 'Newest' | 'Oldest' | 'Name' | 'Size'
 const SORTS: Sort[] = ['Newest', 'Oldest', 'Name', 'Size']
 // `gone`: the deleted files, whose date is when they were deleted.
@@ -101,9 +103,9 @@ export function Library() {
     return deletedFiles.filter(f => f.name.toLowerCase().includes(needle))
   }, [deletedFiles, q])
   const matching = useMemo(() => (inDeleted ? searchedDeleted : searched.filter(f => place === 'all' || f.place === place)), [inDeleted, searchedDeleted, searched, place])
-  const shown = useMemo(() => matching.filter(f => tab === 'all' || f.kind === tab).sort((a, b) => SORT_BY[sort](a, b, inDeleted)), [matching, tab, sort, inDeleted])
+  const shown = useMemo(() => matching.filter(f => tab === 'all' || tabOf(f) === tab).sort((a, b) => SORT_BY[sort](a, b, inDeleted)), [matching, tab, sort, inDeleted])
   const paged = useReveal(shown, { resetKey: `${place}|${tab}|${sort}|${q}` })
-  const count = (k: Tab) => (k === 'all' ? matching.length : matching.filter(f => f.kind === k).length)
+  const count = (k: Tab) => (k === 'all' ? matching.length : matching.filter(f => tabOf(f) === k).length)
   const placeOf = (id: string): LibraryPlace => {
     const p = places.find(x => x.id === id)
     if (!p) throw new Error(`Library: unknown place "${id}".`)
@@ -471,7 +473,7 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
   const Body = onClick ? 'button' : 'div'
   const thumb = picture
     ? <SmallPicture file={f} className="block size-9 flex-none rounded-lg object-cover preview-dim" />
-    : <TypeBadge type={f.type} size={36} />
+    : <TypeBadge type={shownType(f)} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>
     {/* The list is a container: from 42rem wide the row is columns, below it a name over its details. */}
@@ -482,10 +484,10 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
         {thumb}
         <span className="min-w-0">
           <span className="block text-base font-strong wrap-anywhere">{f.name}</span>
-          <span className="block text-xs text-pretty text-muted-foreground wrap-anywhere @2xl:hidden">{[...(picture ? [f.type] : []), f.size, sourceWords(f), ...(gone ? [`Deleted ${fmtWhen(listedAt(f, gone), nowOf(), display())}`] : [])].join(phone ? ' · ' : ', ')}</span>
+          <span className="block text-xs text-pretty text-muted-foreground wrap-anywhere @2xl:hidden">{[...(picture || f.chart ? [shownType(f)] : []), f.size, sourceWords(f), ...(gone ? [`Deleted ${fmtWhen(listedAt(f, gone), nowOf(), display())}`] : [])].join(phone ? ' · ' : ', ')}</span>
         </span>
       </span>
-      <span className="hidden text-foreground-3 @2xl:block">{f.type}</span>
+      <span className="hidden text-foreground-3 @2xl:block">{shownType(f)}</span>
       <span className="hidden min-w-0 text-foreground-3 text-pretty wrap-anywhere @2xl:block">{sourceWords(f)}</span>
       <span className="hidden text-right text-foreground-3 tabular-nums @2xl:block">{f.size}</span>
       <span className="hidden text-foreground-3 tabular-nums @2xl:block">{fmtWhen(listedAt(f, gone), nowOf(), display())}</span>

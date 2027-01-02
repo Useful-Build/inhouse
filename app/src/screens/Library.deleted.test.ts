@@ -180,6 +180,6 @@ test('before the files are read the row claims no type, and then shows every typ
   await mount()
   expect(types()).toEqual(['All'])
   await act(async () => demo!.setDemo({ scenario: 'Normal' }))
-  expect(types()).toEqual(['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other'])
+  expect(types()).toEqual(['All', 'Charts', 'Images', 'Documents', 'Code', 'Audio and video', 'Other'])
 })
 

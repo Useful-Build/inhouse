@@ -3,6 +3,7 @@
 // needs no stylesheet) and drawn as a `data:` image; every word is drawn on the canvas itself in the page's own loaded
 // fonts, which an SVG image can't reach. Nothing is fetched and nothing leaves the page. Parts marked `data-chart-skip`
 // (the buttons, the table, the code) are left out; a chart hidden behind the table view is still drawn.
+import { titleForFile } from '../../../../shared/chart-file'
 
 const SCALE = 2
 const SKIP = '[data-chart-skip], [role="tooltip"]'
@@ -16,10 +17,7 @@ const SHAPE_STYLES = [
 ] as const
 
 /** The PNG's file name: the chart's title, without the characters a file name can't hold, else "chart". */
-export function chartFileName(title: string | undefined): string {
-  const name = (title ?? '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+/, '').slice(0, 100).trim()
-  return `${name || 'chart'}.png`
-}
+export const chartFileName = (title: string | undefined): string => `${titleForFile(title) || 'chart'}.png`
 
 const skipped = (node: Node): boolean => (node instanceof Element ? node : node.parentElement)?.closest(SKIP) != null
 

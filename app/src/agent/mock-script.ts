@@ -342,6 +342,8 @@ const SAVED_FILES_ANSWER = "I made this week's numbers into a dashboard, with th
 /** Asked for every format, the agent saves the week's numbers as a workbook, a PDF, Markdown, JSON and a text log (demo-files.ts). */
 const EVERY_FORMAT_ASK = /\bevery format\b/i
 const EVERY_FORMAT_FILES: ReadonlySet<string> = new Set(['weekly-numbers.xlsx', 'weekly-summary.pdf', 'weekly-notes.md', 'weekly-numbers.json', 'sync-log.txt'])
+/** Kept from a routine's report, so no answer of a task saves it. */
+const REPORT_CHART = 'Revenue by day.chart.md'
 const EVERY_FORMAT_ANSWER = "I saved this week's numbers in every format: a workbook, a PDF summary, notes in Markdown, the figures as JSON and the sync log."
 /** Asked for slides, the agent saves a deck (demo-files.ts): its card gets the preview ready, then opens it in the side panel. */
 const SLIDES_ASK = /\b(slides|slide deck|deck)\b/i
@@ -1103,7 +1105,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && f.name !== REPORT_CHART && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
   }
   if (IMAGE_AGAIN_ASK.test(q)) {
     return { thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.again)], images: { call: 2, make: 1, order: [1] } }
