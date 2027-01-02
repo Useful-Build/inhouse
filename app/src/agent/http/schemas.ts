@@ -57,10 +57,10 @@ export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSc
 
 const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
 
-/** A card as Today's read takes it: unknown keys dropped on it and in its reorder sum, and `reorderShort` read as `reorder`. */
+/** A card as Today's read takes it: unknown keys dropped on it and in its reorder sum, and `reorderShort` read as `reorder`. Stock days that don't read cost the card its chart, never the page. */
 const LINE = ReorderLineSchema.shape
 const ReorderRead = z.object({ ...ReorderSchema.shape, lines: z.array(z.object({ ...LINE, overdue: z.object(LINE.overdue.unwrap().shape).optional() })).min(1) })
-const ProblemRead = z.object({ ...ProblemSchema.shape, reorder: ReorderRead.optional(), reorderShort: ReorderRead.optional() })
+const ProblemRead = z.object({ ...ProblemSchema.shape, reorder: ReorderRead.optional(), reorderShort: ReorderRead.optional(), stockDays: ProblemSchema.shape.stockDays.catch(undefined) })
   .transform(({ reorderShort, ...p }): Problem => (reorderShort === undefined ? p : { ...p, reorder: reorderShort }))
 
 const SCENE = TodaySceneSchema.shape
