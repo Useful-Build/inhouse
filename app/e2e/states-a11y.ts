@@ -6,7 +6,7 @@ import { chartsAnswered, type UiState } from './states.js'
 import { pickPlace, placeButton } from './support/library.js'
 import { dock, turnTo } from './support/today-ring.js'
 
-/** A state on one page whose pop-up `act` opens. */
+/** A state on one page whose pop-up `act` opens. `ready` holds no count or demo figure: the demo's rows change. */
 const popUp = (name: string, hash: string, ready: string, act: (page: Page) => Promise<void>, scenario = 'Normal'): UiState =>
   ({ name, scenario, hash, ready, act })
 
@@ -17,7 +17,7 @@ export const A11Y_STATES: UiState[] = [
     await page.keyboard.press('ControlOrMeta+k')
     await expect(dialog(page, 'Search').getByRole('combobox')).toBeFocused()
   }),
-  popUp('pop-today-why', '#/today', '6 things need you today.', async page => {
+  popUp('pop-today-why', '#/today', 'things need you today.', async page => {
     // The card flips to ask why: reduced motion, so it is read on its back, not on the way round.
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await turnTo(page, 'Paid orders still not shipped')
@@ -37,31 +37,31 @@ export const A11Y_STATES: UiState[] = [
     await page.locator('main [data-results-figure] button').first().click()
     await expect(page.locator('[data-results-proof]')).toBeVisible()
   }),
-  popUp('pop-library-folders', '#/library', 'Show all 36', async page => {
+  popUp('pop-library-folders', '#/library', 'Show all', async page => {
     await placeButton(page).click()
     await expect(page.getByRole('menu', { name: 'Where files came from' })).toBeVisible()
   }),
-  popUp('pop-library-file-menu', '#/library', 'Show all 36', async page => {
+  popUp('pop-library-file-menu', '#/library', 'Show all', async page => {
     await page.locator('main').getByRole('button', { name: /^Actions for / }).first().focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu', { name: 'File actions' })).toBeVisible()
   }),
-  popUp('pop-library-delete', '#/library', 'Show all 36', async page => {
+  popUp('pop-library-delete', '#/library', 'Show all', async page => {
     await page.locator('main').getByRole('button', { name: 'Select', exact: true }).click()
     await page.locator('main [data-file]').first().click()
     await page.getByRole('toolbar', { name: 'Selected files' }).getByRole('button', { name: 'Delete' }).click()
     await expect(dialog(page, 'Delete files')).toBeVisible()
   }),
-  popUp('pop-library-deleted', '#/library', 'Show all 36', async page => {
+  popUp('pop-library-deleted', '#/library', 'Show all', async page => {
     await pickPlace(page, 'Recently deleted')
     await expect(page.getByRole('menu')).toHaveCount(0)
   }),
-  popUp('pop-task-menu', '#/chats/all', 'Kestrel delivery times', async page => {
+  popUp('pop-task-menu', '#/chats/all', 'Select', async page => {
     await page.locator('main [data-chat-row]').first().getByRole('button', { name: 'Task actions' }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu', { name: 'Task actions' })).toBeVisible()
   }),
-  popUp('pop-composer-tools', '#/chats/stuck', '3 orders · $556', async page => {
+  popUp('pop-composer-tools', '#/chats/stuck', 'Worked for', async page => {
     await page.getByRole('textbox', { name: 'Message Inhouse' }).click()
     await page.locator('[data-composer-tools]').click()
     await expect(page.getByRole('menu')).toBeVisible()
@@ -75,7 +75,7 @@ export const A11Y_STATES: UiState[] = [
     await page.locator('main').getByRole('button', { name: 'Invite someone', exact: true }).click()
     await expect(dialog(page, 'Invite someone')).toBeVisible()
   }),
-  popUp('pop-disconnect', '#/tools/mcp:larkdesk', '"Update a ticket" changed', async page => {
+  popUp('pop-disconnect', '#/tools/mcp:larkdesk', 'Larkdesk', async page => {
     await page.locator('main').getByRole('button', { name: 'Disconnect', exact: true }).click()
     await expect(dialog(page, 'Disconnect Larkdesk')).toBeVisible()
   }),
