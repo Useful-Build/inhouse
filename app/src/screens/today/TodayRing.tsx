@@ -24,6 +24,7 @@ import { SMALL_LABEL } from './small-label'
 import { NoteHouse } from './NoteHouse'
 import { ToolLogos } from './ToolLogos'
 import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
+import { CardRoom } from './StockChart'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
@@ -196,7 +197,7 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
  */
 function wholeLines(el: HTMLParagraphElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return
-  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? []))
+  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? [], el.parentElement?.querySelector<HTMLElement>('[data-card-chart]')))
   watch.observe(el)
   // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
   const room = el.parentElement?.querySelector('[data-card-room]')
@@ -253,21 +254,21 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           <ToolLogos tools={p.logos} />How I found this
         </button>}
       </div>
-      <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
+      <h2 className="relative m-0 mt-3.5 card-chart:mt-2.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
       {handled?.result ? <Suspense fallback={null}><FinishedFacts result={handled.result} by={handled.by} /></Suspense>
-        : <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>}
+        : <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 card-chart:mt-1 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>}
       {facts.length > 0 && (
-        <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
+        <div className="relative mt-3.5 card-chart:mt-2.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
             // The two rows are the strip's own: the label row is as tall as the longest label, and the values line up.
-            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
+            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5 card-chart:py-1.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
               <div data-fact-label className="line-clamp-2 text-xs leading-tight text-muted-foreground">{f.label}</div>
               <FactValue value={f.value} warn={p.reorder !== undefined && f.tone === 'bad'} />
             </div>
           ))}
         </div>
       )}
-      <div data-card-room className="min-h-2 flex-1" />
+      {handled?.result ? <div data-card-room className="min-h-2 flex-1" /> : <CardRoom p={p} />}
       <div className="relative flex items-baseline justify-between gap-2.5">
         {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
         {lead && (

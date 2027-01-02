@@ -13,12 +13,13 @@ async function start(page: Page, hash = '#/today') {
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage }) }
 const picker = (page: Page, label: string) => page.getByRole('button', { name: `Model: ${label}` })
+/** A mode's one menu, by what its button says the mode runs on. */
+const runs = (page: Page, mode: string, on: string) => page.getByRole('button', { name: `Model and thinking for ${mode}: ${on}`, exact: true })
 const modeMenu = (page: Page) => page.getByRole('dialog', { name: 'Model', exact: true })
 const modes = (page: Page) => modeMenu(page).getByRole('radio')
-const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking for ${mode}: ${value}`, exact: true })
-const model = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Model for ${mode}: ${value}`, exact: true })
 const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: mode, exact: true })
-const defaultDot = (page: Page, mode: string) => page.getByRole('radio', { name: `Make ${mode} the default`, exact: true })
+const makeDefault = (page: Page, mode: string) => page.getByRole('button', { name: `Make default: ${mode}`, exact: true })
+const expectDefault = (page: Page, mode: string) => expect(makeDefault(page, mode)).toHaveAttribute('aria-pressed', 'true')
 const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.boundingBox(); expect(b).not.toBeNull(); return b! }
 
 test('Models: Expert, Smart and Fast with Smart default; switching one off hides it; effort persists and Reset demo clears it', async ({ page }) => {
@@ -35,18 +36,27 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
   await keep(page, '1440-mode-picker')
   await page.keyboard.press('Escape')
 
-  // The page: three rows in order, their defaults, and every one on.
+  // The page: three cards in the message box's order, their defaults, and every one on.
   await page.goto('/?demo#/settings/team-modes')
   await expect(page.getByRole('heading', { name: 'Models', level: 1 })).toBeVisible()
-  await expect(effort(page, 'Expert', 'Extra high')).toBeVisible()
-  await expect(effort(page, 'Smart', 'Medium')).toBeVisible()
-  await expect(effort(page, 'Fast', 'Medium')).toBeVisible()
+  await expect(runs(page, 'Expert', 'Opus 5.6 Extra high')).toBeVisible()
+  await expect(runs(page, 'Smart', 'Opus 5.6 Medium')).toBeVisible()
+  await expect(runs(page, 'Fast', 'Sonnet 5.6 Medium')).toBeVisible()
   for (const m of ['Expert', 'Smart', 'Fast']) await expect(modeSwitch(page, m)).toHaveAttribute('aria-checked', 'true')
-  const tasks = page.getByRole('radiogroup', { name: 'Default task model', exact: true })
+  const tasks = page.getByRole('group', { name: 'Task models', exact: true })
   await expect(tasks.locator('[data-model]')).toHaveCount(3)
-  for (const [i, m] of ['Expert', 'Smart', 'Fast'].entries()) await expect(tasks.locator('[data-model]').nth(i)).toHaveAttribute('data-setting', m)
-  await expect(defaultDot(page, 'Smart')).toBeChecked()
+  for (const [i, m] of ['Fast', 'Smart', 'Expert'].entries()) await expect(tasks.locator('[data-model]').nth(i)).toHaveAttribute('data-setting', m)
+  await expectDefault(page, 'Smart')
+  await expect(page.getByText('New tasks start on Smart. Anyone can pick another in the message box.', { exact: true })).toBeVisible()
   await expect(tasks).toContainText('Hard problems and long jobs. Costs the most.')
+  // The ring is on the default's card, edge to edge.
+  const onCard = async (mode: string) => {
+    await expect.poll(async () => {
+      const [ring, card] = [await box(tasks.locator('[data-default-ring]')), await box(tasks.locator(`[data-setting="${mode}"]`))]
+      return Math.max(Math.abs(ring.x - card.x), Math.abs(ring.y - card.y), Math.abs(ring.width - card.width), Math.abs(ring.height - card.height))
+    }, { message: `the ring on ${mode}` }).toBeLessThanOrEqual(1)
+  }
+  await onCard('Smart')
   await keep(page, '1440-thinking-modes-page')
 
   // Turning the default off asks which one takes over; Cancel leaves both as they were.
@@ -57,17 +67,19 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
   await turnOff.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(turnOff).toHaveCount(0)
   await expect(modeSwitch(page, 'Smart')).toBeChecked()
-  await expect(defaultDot(page, 'Smart')).toBeChecked()
+  await expectDefault(page, 'Smart')
 
   // Switch Expert off: it leaves the picker, and can't be the default.
   await modeSwitch(page, 'Expert').click()
   await expect(modeSwitch(page, 'Expert')).toHaveAttribute('aria-checked', 'false')
-  await expect(tasks.getByRole('radio', { name: /^Make .+ the default$/ })).toHaveCount(2)
-  await expect(defaultDot(page, 'Expert')).toHaveCount(0)
+  await expect(tasks.getByRole('button', { name: /^Make default: / })).toHaveCount(2)
+  await expect(makeDefault(page, 'Expert')).toHaveCount(0)
+  await expect(tasks.locator('[data-setting="Expert"]')).toContainText('Off. Nobody can pick it.')
   // Another default: turning that one off is what asks now.
-  await defaultDot(page, 'Fast').click()
-  await expect(defaultDot(page, 'Fast')).toBeChecked()
-  await expect(defaultDot(page, 'Smart')).not.toBeChecked()
+  await makeDefault(page, 'Fast').click()
+  await expectDefault(page, 'Fast')
+  await expect(makeDefault(page, 'Smart')).toHaveAttribute('aria-pressed', 'false')
+  await onCard('Fast')
   await modeSwitch(page, 'Fast').click()
   await expect(page.getByRole('dialog', { name: 'Turn off Fast?', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -81,13 +93,16 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
 
   // Effort persists across a reload.
   await page.goto('/?demo#/settings/team-modes')
-  await effort(page, 'Smart', 'Medium').click()
-  await expect(page.getByRole('option')).toHaveCount(5)
-  for (const o of ['Low', 'Medium', 'High', 'Extra high', 'Highest']) await expect(page.getByRole('option', { name: o, exact: true })).toBeVisible()
-  await page.getByRole('option', { name: 'Highest' }).click()
-  await expect(effort(page, 'Smart', 'Highest')).toBeVisible()
+  await runs(page, 'Smart', 'Opus 5.6 Medium').click()
+  const levels = page.getByRole('group', { name: 'Thinking', exact: true }).getByRole('menuitemradio')
+  await expect(levels).toHaveCount(5)
+  for (const [i, o] of ['Low', 'Medium', 'High', 'Extra high', 'Highest'].entries()) await expect(levels.nth(i)).toHaveAccessibleName(o)
+  await levels.nth(4).click()
+  await expect(levels.nth(4)).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(runs(page, 'Smart', 'Opus 5.6 Highest')).toBeVisible()
   await page.reload()
-  await expect(effort(page, 'Smart', 'Highest')).toBeVisible()
+  await expect(runs(page, 'Smart', 'Opus 5.6 Highest')).toBeVisible()
   await expect(modeSwitch(page, 'Expert')).toHaveAttribute('aria-checked', 'false')
 
   // Reset demo clears all of it.
@@ -95,22 +110,25 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
   await expect(picker(page, 'Smart')).toBeVisible()
   await page.goto('/?demo#/settings/team-modes')
-  await expect(effort(page, 'Smart', 'Medium')).toBeVisible()
+  await expect(runs(page, 'Smart', 'Opus 5.6 Medium')).toBeVisible()
   await expect(modeSwitch(page, 'Expert')).toHaveAttribute('aria-checked', 'true')
-  await expect(defaultDot(page, 'Smart')).toBeChecked()
+  await expectDefault(page, 'Smart')
 })
 
-test('An Admin gives Expert another model: the column saves it, the message box says so and no other mode changes; a mode that is off has no choice', async ({ page }) => {
+test('An Admin gives Expert another model: its menu saves it, the message box says so and no other mode changes; a mode that is off has no choice', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  for (const [m, on] of [['Expert', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6']] as const) await expect(model(page, m, on)).toBeVisible()
-  await model(page, 'Expert', 'Opus 5.6').click()
-  await expect(page.getByRole('option')).toHaveText([/^Fable 5\.2/, /^Opus 5\.6/, /^Sonnet 5\.6/])
+  for (const [m, on] of [['Expert', 'Opus 5.6 Extra high'], ['Smart', 'Opus 5.6 Medium'], ['Fast', 'Sonnet 5.6 Medium']] as const) await expect(runs(page, m, on)).toBeVisible()
+  await runs(page, 'Expert', 'Opus 5.6 Extra high').click()
+  const offered = page.getByRole('group', { name: 'Model', exact: true }).getByRole('menuitemradio')
+  await expect(offered).toHaveText([/^Fable 5\.2/, /^Opus 5\.6/, /^Sonnet 5\.6/])
   await keep(page, '1440-model-picker-open')
-  await page.getByRole('option', { name: /^Fable 5\.2/ }).click()
-  await expect(model(page, 'Expert', 'Fable 5.2')).toBeVisible()
-  await expect(effort(page, 'Expert', 'Extra high')).toBeVisible()
+  await offered.first().click()
+  await expect(offered.first()).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(runs(page, 'Expert', 'Fable 5.2 Extra high')).toBeVisible()
   await modeSwitch(page, 'Fast').click()
-  await expect(page.getByRole('combobox', { name: /^Model for Fast/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Model and thinking for Fast/ })).toHaveCount(0)
 
   await page.goto('/?demo#/today')
   await picker(page, 'Smart').click()

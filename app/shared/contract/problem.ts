@@ -1,7 +1,8 @@
 // A problem the agent found, and the fix it drafted.
 import { z } from 'zod'
 import { InstantSchema, MoneySchema, PairSchema } from './common.ts'
-import { ReorderSchema } from './reorder.ts'
+import { SOLD_DAYS } from '../reorder.ts'
+import { LocalDateSchema, ReorderSchema } from './reorder.ts'
 
 /**
  * How soon a Today card needs a person: now, today or this week. Derived in code from the card's kind and severity
@@ -18,6 +19,10 @@ export const ProblemFactSchema = z.object({
   label: z.string(), value: z.string(), note: z.string(), tone: z.enum(['bad']).optional(),
 })
 export type ProblemFact = z.infer<typeof ProblemFactSchema>
+
+/** The units of a product there were on a brand-local day. */
+export const StockDaySchema = z.object({ date: LocalDateSchema, left: z.number().int().nonnegative() })
+export type StockDay = z.infer<typeof StockDaySchema>
 
 export const DraftSchema = z.object({
   title: z.string(),
@@ -91,6 +96,11 @@ export const ProblemSchema = z.object({
    * it back to `reorder`.
    */
   reorderShort: ReorderSchema.optional(),
+  /**
+   * The days of stock the low stock card draws, oldest first: its first product's, the last one the units its sum counts.
+   * Missing: too few days recorded (shared/stock-days.ts), so the card has no chart.
+   */
+  stockDays: z.array(StockDaySchema).max(SOLD_DAYS + 1).optional(),
   draft: DraftSchema,
   /** When the agent made this problem's draft (Activity, Approvals): what Approvals sorts by. */
   draftedAt: InstantSchema,

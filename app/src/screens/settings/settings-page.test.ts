@@ -7,6 +7,7 @@
 //  - picking which websites may open opens them wider on the way than what was picked, or loses a second pick made while the
 //    first is saving;
 //  - the default model is offered as its own replacement, or an image model's pick is saved as a task model's;
+//  - the notice for a default another Admin moved first names the mode as it is stored ("Max");
 //  - Forget says "Forgotten" before the write is saved, or after it was refused.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -22,6 +23,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 
 const { agent, demo } = await import('../../agent')
+const { AgentError } = await import('../../agent/types')
 const { useUi } = await import('../../state/store')
 const { Settings } = await import('../Settings')
 const { Memory } = await import('../Memory')
@@ -101,39 +103,141 @@ test('None picked while a wider choice is still saving is what stays', async () 
   expect(picked().join()).toContain('None')
 })
 
+/** A button by its name: what it is called, else its words. */
+const button = (name: string) => [...document.body.querySelectorAll('button')].find(b => (b.ariaLabel ?? b.textContent) === name)
+const press = (name: string) => act(async () => { button(name)!.click() })
+const card = (title: string) => host.querySelector<HTMLElement>(`[data-model][data-setting="${title}"]`)!
+/** The mode whose card says it's the default, and where the ring is. */
+const defaultMode = () => [[...host.querySelectorAll('[aria-label="Task models"] [aria-pressed=true]')].map(b => b.ariaLabel), host.querySelector('[data-default-ring]')?.getAttribute('data-default-ring')]
+const line = () => host.querySelector('[data-settings-group="Task Models"] p')!
+/** A write that lost to another Admin's, which left the record as `current`. */
+const stale = (current: Record<string, unknown>) => vi.spyOn(agent, 'setSetting').mockRejectedValueOnce(new AgentError('conflict', 'Someone changed this.', { current }))
+const toasts = () => useUi.getState().toasts.map(t => t.text)
+
 test('turning the default model off offers only the others to take over, also when the page draws again under the question', async () => {
   await open('team-modes')
   await flip('Smart')
-  const offered = () => [...document.body.querySelectorAll('[role=radiogroup][aria-label="New default"] [role=radio]')].map(r => r.closest('label')!.textContent)
-  expect(offered()).toHaveLength(2)
+  const offered = () => [...document.body.querySelectorAll('[role=radiogroup][aria-label="New default"] [role=radio]')].map(r => r.textContent)
+  const others = [expect.stringMatching(/^Fast.*Quick questions/), expect.stringMatching(/^Expert.*Hard problems/)]
+  expect(offered()).toEqual(others)
+  expect(picked()).toEqual(['Fast'])
   await act(async () => { await agent.setSetting('b:name', 'Fernhill') })
-  expect(offered()).toHaveLength(2)
-  expect(offered().join()).not.toContain('Smart')
+  expect(offered()).toEqual(others)
   await pick('Expert')
-  await act(async () => { [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Turn off Smart')!.click() })
+  await press('Turn it off')
   await act(async () => { await vi.dynamicImportSettled() })
-  expect(host.querySelector('[role=radio][aria-label="Make Expert the default"]')!.getAttribute('aria-checked')).toBe('true')
+  expect(defaultMode()).toEqual([['Make default: Expert'], '2'])
   expect(host.querySelector('[role=switch][aria-label="Smart"]')!.getAttribute('aria-checked')).toBe('false')
+  expect(agent.getSnapshot().settings).toMatchObject({ 'g:mode': 'Max', 'tm:opus:on': 'off' })
 })
 
-test('an image model: the default moves by its dot, a quality shows its price, and turning the default off asks for the next one', async () => {
+test("the modes' cards: the message box's order, Make default moves the ring and the line over them, and a mode that's off says nobody can pick it", async () => {
+  await open('team-modes')
+  expect([...host.querySelectorAll('[aria-label="Task models"] h3')].map(h => h.textContent)).toEqual(['Fast', 'Smart', 'Expert'])
+  expect(defaultMode()).toEqual([['Make default: Smart'], '1'])
+  expect(line().textContent).toBe('New tasks start on Smart. Anyone can pick another in the message box.')
+  expect(line().querySelector('strong')!.textContent).toBe('Smart')
+  button('Make default: Expert')!.focus()
+  await press('Make default: Expert')
+  expect(agent.getSnapshot().settings['g:mode']).toBe('Max')
+  expect(defaultMode()).toEqual([['Make default: Expert'], '2'])
+  expect(card('Expert').textContent).toContain('Default')
+  expect(line().textContent).toContain('New tasks start on Expert.')
+  // The same button, so the keyboard keeps its place; pressed again it changes nothing.
+  expect(document.activeElement).toBe(button('Make default: Expert'))
+  const save = vi.spyOn(agent, 'setSetting')
+  await press('Make default: Expert')
+  expect(save).not.toHaveBeenCalled()
+
+  await flip('Fast')
+  expect(card('Fast').textContent).toContain('Off. Nobody can pick it.')
+  expect([...card('Fast').querySelectorAll('button')].map(b => b.ariaLabel)).toEqual(['Fast'])
+  expect(card('Fast').querySelector('[data-mode-face]')!.hasAttribute('data-off')).toBe(true)
+  // With one mode left there is no other to pick, and its switch stays.
+  await flip('Smart')
+  expect(line().textContent).toBe('New tasks start on Expert.')
+  await flip('Expert')
+  expect(host.querySelector('[role=switch][aria-label="Expert"]')!.getAttribute('aria-checked')).toBe('true')
+})
+
+test("a mode's menu saves its model and how hard it thinks, and stays open for both", async () => {
+  await open('team-modes')
+  const trigger = () => card('Smart').querySelector<HTMLElement>('[aria-haspopup=menu]')!
+  expect(trigger().ariaLabel).toBe('Model and thinking for Smart: Opus 5.6 Medium')
+  // What's shown reads as its name does, the space included.
+  expect(trigger().textContent).toContain('Opus 5.6 Medium')
+  await act(async () => { trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  const items = (group: string) => [...document.body.querySelectorAll<HTMLElement>(`[role=menu] [role=group][aria-label="${group}"] [role=menuitemradio]`)]
+  expect(items('Model').map(i => [i.textContent, i.ariaChecked ?? i.getAttribute('aria-checked')])).toEqual([[expect.stringContaining('Fable 5.2'), 'false'], [expect.stringContaining('Opus 5.6'), 'true'], [expect.stringContaining('Sonnet 5.6'), 'false']])
+  expect(items('Thinking').map(i => i.getAttribute('aria-label'))).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Highest'])
+  const bars = () => items('Thinking').filter(i => i.querySelector('[data-bar=on]')).length
+  expect(bars()).toBe(2)
+  await act(async () => { items('Model')[2]!.click() })
+  await act(async () => { items('Thinking')[3]!.click() })
+  expect(agent.getSnapshot().settings).toMatchObject({ 'tm:opus:model': 'sonnet', 'tm:opus:effort': 'Extra high' })
+  expect(bars()).toBe(4)
+  expect(trigger().ariaLabel).toBe('Model and thinking for Smart: Sonnet 5.6 Extra high')
+  // Left and right walk the bars.
+  items('Thinking')[3]!.focus()
+  await act(async () => { items('Thinking')[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })) })
+  expect(document.activeElement).toBe(items('Thinking')[4])
+})
+
+test("when another Admin moved the default first, the notice says the mode's shown name, whichever way it was being changed", async () => {
+  const told = "Someone changed this. It's now Expert."
+  // Expert is off here: the other Admin turned it on and made it the default in between.
+  await agent.setSetting('tm:fable:on', 'off')
+  await open('team-modes')
+  stale({ key: 'g:mode', value: 'Max', rev: 3 })
+  await press('Make default: Fast')
+  expect(toasts()).toContain(told)
+  act(() => useUi.setState({ toasts: [] }))
+  const save = stale({ key: 'g:mode', value: 'Max', rev: 4 })
+  await flip('Smart')
+  await press('Turn it off')
+  expect(toasts()).toEqual([told])
+  expect(save.mock.calls.map(c => c[0]), 'nothing is turned off when the default did not move').not.toContain('tm:opus:on')
+  // An image model's is its name too, never its key.
+  act(() => useUi.setState({ toasts: [] }))
+  stale({ key: 'im:default', value: 'gpt', rev: 2 })
+  await press('Make default: Muse Image 2.0')
+  expect(toasts()).toEqual(["Someone changed this. It's now GPT Image 2.6 Flare."])
+})
+
+test('an image model: the default moves by its button, a quality shows its price, and turning the default off asks for the next one', async () => {
   await open('team-modes')
   const saved = () => Object.fromEntries(Object.entries(agent.getSnapshot().settings).filter(([k]) => k.startsWith('im:') || k === 'g:mode'))
   const was = saved()['g:mode']
   const price = (id: string) => host.querySelector(`[data-model="${id}"] [data-price]`)!.textContent
-  await pick('Make Muse Image 2.0 the default')
+  const isDefault = () => [...host.querySelectorAll('[data-settings-group="Image Models"] [data-model]')].filter(r => r.querySelector('[data-slot=badge]')?.textContent === 'Default').map(r => r.getAttribute('data-model'))
+  expect(isDefault()).toEqual(['flux'])
+  button('Make default: Muse Image 2.0')!.focus()
+  await press('Make default: Muse Image 2.0')
   expect(saved()).toMatchObject({ 'im:default': 'muse' })
-  await pick('Make FLUX 3.1 the default')
+  expect(isDefault()).toEqual(['muse'])
+  // Its button is gone with the press: the keyboard stays in the row.
+  expect(document.activeElement).toBe(host.querySelector('[role=switch][aria-label="Muse Image 2.0"]'))
+  await press('Make default: FLUX 3.1')
   expect(saved()).toMatchObject({ 'im:default': 'flux' })
-  expect(price('nano')).toBe('about $0.04')
+  expect(price('nano')).toBe('$0.04')
+  // The quality's button says its price too. A model that's off shows its own dimmed: an Admin needs it before turning it on.
+  const quality = () => host.querySelector('[data-model=nano] [role=combobox]')!.getAttribute('aria-label')
+  expect(quality()).toBe('Quality for Nano Banana 3: 1K $0.04')
+  const dimmed = () => host.querySelector('[data-model=vector] [data-price]')!.classList.contains('text-foreground-3')
+  expect([price('vector'), dimmed()]).toEqual(['$0.08', true])
+  await flip('Recraft V4.1 Vector')
+  expect([price('vector'), dimmed()]).toEqual(['$0.08', false])
+  await flip('Recraft V4.1 Vector')
   await act(async () => { await agent.setSetting('im:nano:quality', '4K') })
-  expect(price('nano')).toBe('about $0.12')
+  expect(price('nano')).toBe('$0.12')
+  expect(quality()).toBe('Quality for Nano Banana 3: 4K $0.12')
   await flip('FLUX 3.1')
-  expect(document.body.textContent).toContain("It's the default image model. Choose the one that takes over.")
+  expect(document.body.textContent).toContain("It's the default. Choose the one that takes over.")
   await pick('Nano Banana 3')
-  await act(async () => { [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Turn off FLUX 3.1')!.click() })
+  await press('Turn it off')
   await act(async () => { await vi.dynamicImportSettled() })
   expect(saved()).toMatchObject({ 'im:default': 'nano', 'im:flux:on': 'off' })
+  expect(button('Make default: FLUX 3.1')).toBeUndefined()
   expect(saved()['g:mode']).toBe(was)
   // The last one on can't go: its switch says why instead.
   for (const name of ['Muse Image 2.0', 'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'GPT Image 2.5 Sunburst']) await flip(name)
@@ -157,16 +261,16 @@ test('picking which websites may open saves how far first, then switches it on; 
 })
 
 test('Forget says so only once it is saved, and not at all when it is refused', async () => {
-  const toasts = () => useUi.getState().toasts.map(t => t.text).filter(t => t.startsWith('Forgotten'))
+  const forgotten = () => toasts().filter(t => t.startsWith('Forgotten'))
   let settle!: { ok: () => void; no: (e: Error) => void }
   vi.spyOn(agent, 'forgetMemory').mockImplementation(() => new Promise<void>((ok, no) => { settle = { ok, no } }))
   await open('you-general', Memory)
   const forget = () => act(async () => { [...host.querySelectorAll('button')].find(b => b.ariaLabel?.startsWith('Forget: '))!.click() })
   await forget()
-  expect(toasts()).toEqual([])
+  expect(forgotten()).toEqual([])
   await act(async () => settle.no(new Error('refused')))
-  expect(toasts()).toEqual([])
+  expect(forgotten()).toEqual([])
   await forget()
   await act(async () => settle.ok())
-  expect(toasts()).toEqual(["Forgotten. Inhouse won't use this any more."])
+  expect(forgotten()).toEqual(["Forgotten. Inhouse won't use this any more."])
 })

@@ -505,7 +505,7 @@
         "foundAt": "-1d 18:01",
         "readAt": "0d 07:31",
         "items": [
-          { "sku": "CDP-24", "title": "Canvas Day Pack", "sold": 42, "available": 12, "incoming": 0, "supplier": "Fieldhouse Goods", "deliveryDays": 4, "minOrder": 60, "packSize": 12, "unitCost": 22.5 },
+          { "sku": "CDP-24", "title": "Canvas Day Pack", "sold": 42, "available": 12, "before": [38, 35, 31, 29, 25, 21, 18, 15], "incoming": 0, "supplier": "Fieldhouse Goods", "deliveryDays": 4, "minOrder": 60, "packSize": 12, "unitCost": 22.5 },
           { "sku": "TCP-OLV", "title": "Trail Cap, Olive", "sold": 28, "available": 10, "incoming": 0, "supplier": null, "deliveryDays": null, "minOrder": null, "packSize": null, "unitCost": null }
         ]
       },

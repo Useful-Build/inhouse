@@ -50,7 +50,7 @@ describe('the web switches (failures 1 and 2)', () => {
   it('the Make images row says when it is switched off, and when it is on but nothing is set up to make them', () => {
     // Not known (an older server) is never told as a fault.
     for (const imagesReady of [true, undefined]) for (const on of [true, undefined]) {
-      expect(images(on, { imagesReady })).toEqual({ warn: undefined, models: IMAGE_MODEL_FACTS.map(m => m.name), under: ['Images a day', 'Background removal'] })
+      expect(images(on, { imagesReady })).toEqual({ warn: undefined, models: ['Muse Image 2.0', ...IMAGE_MODEL_FACTS.map(m => m.name).filter(n => n !== 'Muse Image 2.0')], under: ['Images a day', 'Background removal'] })
     }
     for (const on of [true, undefined]) expect(images(on, { imagesReady: false }).warn).toEqual({ title: "Inhouse can't make images right now.", text: expect.stringMatching(/^Image making isn't set up for this workspace yet\. Write to Inhouse support/) })
     // Off, there is nothing to say of the models or of what is wrong with them.
@@ -68,12 +68,14 @@ describe('the web switches (failures 1 and 2)', () => {
     const e = env()
     const page = (settings: Record<string, string>, imagesToday?: number) => rowsOf(settingsPage('team-modes', { ...e, agent: { ...e.agent, settings, toggles: {} }, data: { ...e.data, imagesToday } })).filter(r => r.mode?.switchKey.startsWith('im:') || r.key?.startsWith('im:'))
     const models = (settings: Record<string, string>) => page(settings).filter(r => r.mode).map(r => [r.mode!.id, r.mode!.isDefault, r.mode!.on, r.mode!.price, r.value])
-    expect(models({})).toEqual([['flux', true, true, 'from $0.015', ''], ['gpt', false, true, 'about $0.02', 'low'], ['sunburst', false, true, 'about $0.02', 'low'], ['sunburst25', false, true, 'about $0.006', 'low'], ['nano', false, true, 'about $0.04', '1K'], ['muse', false, true, '$0.01', ''], ['vector', false, false, '$0.08', '']])
-    expect(models({ 'im:default': 'gpt', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:sunburst:quality': 'max', 'im:nano:quality': '4K' })).toEqual([['flux', false, false, 'from $0.015', ''], ['gpt', true, true, 'about $0.05', 'high'], ['sunburst', false, true, 'about $0.21', 'max'], ['sunburst25', false, true, 'about $0.006', 'low'], ['nano', false, true, 'about $0.12', '4K'], ['muse', false, true, '$0.01', ''], ['vector', false, false, '$0.08', '']])
+    expect(models({})).toEqual([['muse', false, true, '$0.01', ''], ['flux', true, true, 'from $0.015', ''], ['gpt', false, true, 'about $0.02', 'low'], ['sunburst', false, true, 'about $0.02', 'low'], ['sunburst25', false, true, 'about $0.006', 'low'], ['nano', false, true, 'about $0.04', '1K'], ['vector', false, false, '$0.08', '']])
+    expect(models({ 'im:default': 'gpt', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:sunburst:quality': 'max', 'im:nano:quality': '4K' })).toEqual([['muse', false, true, '$0.01', ''], ['flux', false, false, 'from $0.015', ''], ['gpt', true, true, 'about $0.05', 'high'], ['sunburst', false, true, 'about $0.21', 'max'], ['sunburst25', false, true, 'about $0.006', 'low'], ['nano', false, true, 'about $0.12', '4K'], ['vector', false, false, '$0.08', '']])
     expect(models({ 'im:vector:on': 'on' }).at(-1)).toEqual(['vector', false, true, '$0.08', ''])
     const day = (settings: Record<string, string>, made?: number) => { const r = page(settings, made).find(x => x.key === 'im:day')!; return [r.kind, r.value, r.desc] }
-    expect(day({}, 12)).toEqual(['select', '200', 'For the whole team, cut-outs included. 12 made today.'])
-    expect(day({ 'im:day': '50' })).toEqual(['select', '50', 'For the whole team, cut-outs included.'])
+    expect(day({}, 12)).toEqual(['select', '500', 'For the whole team, cut-outs included. 12 made today.'])
+    expect(day({ 'im:day': '200' })).toEqual(['select', '200', 'For the whole team, cut-outs included.'])
+    for (const gone of ['50', '100']) expect(day({ 'im:day': gone })[1], gone).toBe('500')
+    expect(page({}).find(x => x.key === 'im:day')!.options).toEqual(['200', '500', '1,000'])
     for (const r of page({})) {
       expect(allowance(r, ADMIN, true), r.title).toBe(true)
       expect(allowance(r, MEMBER, true), r.title).toBe(false)

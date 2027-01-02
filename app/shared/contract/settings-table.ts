@@ -113,8 +113,11 @@ export const GPT_IMAGE_KEYS = ['gpt', 'sunburst', 'sunburst25'] as const satisfi
 export type GptImageKey = (typeof GPT_IMAGE_KEYS)[number]
 export const IMAGE_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const
-/** How many pictures a day a brand can allow (`im:day`). The first is the most, and the limit of a brand that set none. */
-export const IMAGES_A_DAY = ['200', '100', '50'] as const
+/** How many pictures a day a brand can allow (`im:day`), and the limit of a brand that set none. */
+export const IMAGES_A_DAY = ['200', '500', '1,000'] as const
+export const DEFAULT_IMAGES_A_DAY: (typeof IMAGES_A_DAY)[number] = '500'
+/** The limit in force from the setting as stored: the default when it was never set, was reset or isn't one of the list. */
+export const imagesADay = (stored: unknown): (typeof IMAGES_A_DAY)[number] => listed(IMAGES_A_DAY, stored, DEFAULT_IMAGES_A_DAY)
 
 /** The retention classes the Data and access page offers (and the table registry's terms). */
 export const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted'] as const

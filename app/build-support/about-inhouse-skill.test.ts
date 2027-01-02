@@ -19,6 +19,7 @@ import { TOOL_CATALOG } from '../server/api/tools-catalog.ts'
 import { ECOMMERCE_SHOPIFY } from '../shared/packs/ecommerce-shopify/pack.ts'
 import { CUSTOMER_DETAIL_READS } from '../shared/packs/installed.ts'
 import { settingLabel } from '../shared/contract/settings.ts'
+import { DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY } from '../shared/contract/settings-table.ts'
 import { IMAGES_PER_DAY } from '../server/images/limits.ts'
 
 const text = readFileSync(new URL('../runner/image/plugin/skills/about-inhouse/SKILL.md', import.meta.url), 'utf8')
@@ -161,7 +162,9 @@ describe('about-inhouse: images and what always asks', () => {
     const images = section('Where things are')
     expect(images).toContain(`Settings > Models > ${settingLabel('t:images')}`)
     expect(images).toContain('on by default; Admins can turn it off')
-    expect(images).toContain(`${IMAGES_PER_DAY} pictures a day`)
+    // The default alone would be wrong for a brand on another limit, so the others are named too.
+    const others = IMAGES_A_DAY.filter(n => n !== DEFAULT_IMAGES_A_DAY).join(' or ')
+    expect(images).toContain(`${IMAGES_PER_DAY} pictures a day unless an Admin picks ${others} there`)
   })
   it('says pictures need no OK but count toward the spending limit', () => {
     expect(section('Where things are')).toContain('No OK needed; they count toward spending limits.')

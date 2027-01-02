@@ -1,5 +1,5 @@
 // One row of a settings card: what it is on the left, its control on the right. Every page uses it; a section drawn as a
-// table or as cards (Models.tsx, Themes.tsx, WebAccess.tsx) has its own.
+// list or as cards (Models.tsx, Themes.tsx, WebAccess.tsx) has its own.
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -46,13 +46,13 @@ export function SavedMark({ of }: { of: string | undefined }) {
   )
 }
 
-/** A row's `select`. `label` and `className` are for a table, which names and sizes its own. */
-export function RowSelect({ row, onAsk, label = row.title, minWidth, className }: { row: Row; onAsk: (a: Ask) => void; label?: string; minWidth?: number; className?: string }) {
+/** A row's `select`. The rest are for a list that names and sizes its own. */
+export function RowSelect({ row, onAsk, label = row.title, minWidth, className, display = row.display, drawn, down }: { row: Row; onAsk: (a: Ask) => void; label?: string; minWidth?: number; className?: string; display?: string; drawn?: ReactNode; down?: boolean }) {
   const { field } = useControlSize()
   // A row with labels shows them and saves the value behind the one picked (an unknown saved value shows as it is).
   const shown = (v: string) => row.labels?.[v] ?? v
   const valueOf = (l: string) => Object.keys(row.labels ?? {}).find(k => row.labels![k] === l) ?? l
-  return <Select size={field} label={label} minWidth={minWidth} className={className} value={shown(row.value)} options={(row.options ?? []).map(shown)} notes={row.notes && Object.fromEntries(Object.entries(row.notes).map(([v, note]) => [shown(v), note]))} disabled={!row.key || row.busy} display={row.display} onChange={l => {
+  return <Select size={field} label={label} minWidth={row.fit ? 0 : minWidth} className={cn(row.fit && 'font-medium', className)} value={shown(row.value)} options={(row.options ?? []).map(shown)} notes={row.notes && Object.fromEntries(Object.entries(row.notes).map(([v, note]) => [shown(v), note]))} disabled={!row.key || row.busy} display={display} drawn={drawn} down={down} onChange={l => {
     const v = valueOf(l)
     const q = row.confirm?.(v)
     if (q) onAsk({ ...q, go: () => { void saveRow(row, v) } })
@@ -138,7 +138,7 @@ function Control({ row, on, onAsk }: { row: Row; on: boolean; onAsk: (a: Ask) =>
     case 'button': return <RowButton row={row} onAsk={onAsk} />
     case 'toggle': return <RowSwitch row={row} on={on} />
     case 'photo': return <PhotoControl personId={row.avatar!.who} />
-    // A model's switch and thinking level are a table's (Models.tsx); on a phone they are read as text. The logo's row is its own (LogoRow.tsx).
+    // A model's switch and its level are on its card or line (Models.tsx); on a phone they are read as text. The logo's row is its own (LogoRow.tsx).
     case 'mode': case 'logo': return null
   }
 }

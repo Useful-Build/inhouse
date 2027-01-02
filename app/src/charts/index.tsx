@@ -12,6 +12,7 @@ import { type ChartModel, checkModel, isLineSeries } from './model'
 import { useStill } from './motion'
 import { useElementWidth } from './parent-size'
 import { Pie } from './pie'
+import { type SmallForm, SmallLine } from './small-line'
 
 export type { ChartModel, ChartSeries } from './model'
 export { modelOfBlock } from './block-model'
@@ -56,8 +57,11 @@ function Drawing({ model, height, drawn, bare }: { model: ChartModel; height: nu
  * `drawn`: this chart was drawn before in this page (an answer mounted again, the enlarged window), so it starts in
  * place: the entrance plays once, when a finished chart first draws. `bare`: the marks alone, from edge to edge, with no
  * axis, label, legend or live region, for a picture of the chart that isn't used (a Library tile, which is `inert`).
+ * `small`: one line with its words on it and nothing to press or point at, as large as what holds it, for a card that
+ * isn't about the chart (small-line.tsx).
  */
-export default function Chart({ model, height = CHART_HEIGHT, drawn = false, bare = false }: { model: ChartModel; height?: number; drawn?: boolean; bare?: boolean }) {
+export default function Chart({ model, height = CHART_HEIGHT, drawn = false, bare = false, small }: { model: ChartModel; height?: number; drawn?: boolean; bare?: boolean; small?: SmallForm }) {
+  if (small) return <SmallLine model={model} small={small} />
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
