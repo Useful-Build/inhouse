@@ -31,12 +31,12 @@ React 19, TypeScript, Vite, Tailwind v4, shadcn/ui on Radix, zustand, Cloudflare
 
 Run in `app/` unless noted. Ports, env flags, and sandbox commands are in `VERIFY.md`; which CI job runs what is in `docs/ci.md`.
 
-**Where checks run (the laptop rule; the other guides point here):** on Wasim's laptop (a 16 GB Mac), run only the light checks (typecheck, lint, unit and property tests, hub and runner unit tests), through `~/.agents/tools/light-lock.sh` so parallel sessions don't run out of memory. Builds (the Worker and hub bundles included), bundle guards, E2E, a11y, visual baselines, Docker, the product and test-build projects, and screenshots run in GitHub CI, never locally; live QA drives Aside against a deployed URL (`VERIFY.md` §5). Read results from the CI logs and artifacts. Cloud and CI runners may run everything and skip the locks, but before a push a cloud session runs only the short set in `VERIFY.md` §4. The one exception on the laptop: `npm run dev` only when Wasim asks to see the app on localhost, through `~/.agents/tools/heavy-lock.sh`.
+**Where checks run (the laptop rule; the other guides point here):** on Wasim's laptop (a 16 GB Mac), run only the light checks (typecheck, lint, unit and property tests, hub and runner unit tests), through `~/.agents/tools/light-lock.sh` so parallel sessions don't run out of memory. Builds (the Worker and hub bundles included), bundle guards, E2E, a11y, visual baselines, Docker, the product and test-build projects, and screenshots run in GitHub CI, never locally; live QA drives Aside against a deployed URL (`VERIFY.md` §5). Read results from the CI logs and artifacts. Cloud and CI runners may run everything and skip the locks. Before a push, on the laptop and in the cloud alike, run only the short set in `VERIFY.md` §4; CI runs the rest. The one exception on the laptop: `npm run dev` only when Wasim asks to see the app on localhost, through `~/.agents/tools/heavy-lock.sh`.
 
 - Dev (laptop only when Wasim asks): `npm run dev` (port 5173)
 - Typecheck and lint (local): `npm run typecheck && npm run lint`
-- Unit and property tests (local): `npm run test:unit` (Vitest + in-process workerd)
-- Hub and runner unit tests (local): `cd app/hub && npm run typecheck && npm run test:node`; `cd app/runner && npm test`
+- Unit and property tests (Vitest + in-process workerd): `npx vitest run <files>` for what you changed (local), `npm run test:unit` for all of them (CI)
+- Hub and runner unit tests (local for the files you changed, all of them in CI): `cd app/hub && npm run typecheck && npm run test:node`; `cd app/runner && npm test`
 - Builds (CI): `npm run build` (demo), `npm run build:product`, `npm run build:product-test`, `npm run build:product-eval`
 - Bundle and config guards (CI): `node scripts/check-product-build.mjs`, `node scripts/check-hub-build.mjs`, `node scripts/check-hub-config.mjs wrangler.hub.jsonc`
 - E2E, a11y and visual (CI): the `e2e (n/8)` and `visual` jobs; the `visual` patch or `baselines.yml` updates baselines; phone projects are frozen, run only with `PHONE=1` (decision 0031). To re-check only some tests in CI, dispatch `targeted.yml` (`VERIFY.md` §4)
