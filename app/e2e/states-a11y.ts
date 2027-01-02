@@ -30,7 +30,7 @@ export const A11Y_STATES: UiState[] = [
     await expect(dialog(page, 'Rules for the check')).toBeVisible()
   }),
   popUp('pop-activity-sheet', '#/activity', 'Activity', async page => {
-    await page.locator('main [data-reveal]').first().click()
+    await page.locator('main [data-activity-row]').first().click()
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toBeVisible()
   }),
   popUp('pop-results-proof', '#/results', 'Money on your records', async page => {
@@ -75,11 +75,11 @@ export const A11Y_STATES: UiState[] = [
     await page.locator('main').getByRole('button', { name: 'Invite someone', exact: true }).click()
     await expect(dialog(page, 'Invite someone')).toBeVisible()
   }),
-  popUp('pop-disconnect', '#/tools/shopify', 'On its own', async page => {
+  popUp('pop-disconnect', '#/tools/mcp:larkdesk', '"Update a ticket" changed', async page => {
     await page.locator('main').getByRole('button', { name: 'Disconnect', exact: true }).click()
-    await expect(dialog(page, 'Disconnect Shopify')).toBeVisible()
+    await expect(dialog(page, 'Disconnect Larkdesk?')).toBeVisible()
   }),
-  popUp('pop-skill-delete', '#/skills/stuck-order-nudge', 'Delete skill', async page => {
+  popUp('pop-skill-delete', '#/skills/stuck-order-nudge', 'Runs in', async page => {
     await page.getByRole('button', { name: 'Delete skill' }).click()
     await expect(dialog(page, 'Delete skill')).toBeVisible()
   }),
