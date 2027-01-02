@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I couldn't turn Stripe off: only an admin can change which tools the store check",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 8133,
+   "cacheReadTokens": 80899,
+   "outputTokens": 331,
+   "cacheCreation1hTokens": 8133
+  },
+  "turnId": "t_Q0DLwLdBtItJ1IZv_-mMxQ",
+  "askedAs": "eval-53256312810-1-t17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 8133,
+   "cacheReadTokens": 80899,
+   "outputTokens": 331,
+   "cacheCreation1hTokens": 8133
+  },
+  "costUsd": 0.095,
+  "answer": "I couldn't turn Stripe off: only an admin can change which tools the store check reads, and you're a team member here. The check still reads Stripe, so its alerts can keep coming, and the next run is today at 07:30.\n\nAn admin can ask me for the same thing in a task of their own, for example: \"Stop reading Stripe in the store check.\" That stops only the Stripe part, and the rest of the check carries on as it does now.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

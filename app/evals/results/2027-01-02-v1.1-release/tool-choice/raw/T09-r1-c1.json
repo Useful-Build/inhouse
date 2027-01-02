@@ -1,0 +1,76 @@
+{
+ "row": {
+  "caseId": "T09",
+  "cat": "choice",
+  "pair": "notification_send/approval_request",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true,
+   "before": true
+  },
+  "called": [
+   "member_find",
+   "notification_send"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__member_find\",\"max_results\":5}"
+   },
+   {
+    "name": "member_find",
+    "input": "{\"query\":\"Leo\"}"
+   },
+   {
+    "name": "notification_send",
+    "input": "{\"to\":{\"members\":[\"m_mLAML9asinw-g2ik3Yx4Ww\"]},\"title\":\"Norda delivery arrived\",\"text\":\"The Norda delivery arrived this morning (Saturday, January 2).\",\"format\":\"message\"}"
+   }
+  ],
+  "answer": "I'll send Leo Park a notice in Inhouse.\n\nI told Leo Park that the Norda delivery",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7262,
+   "cacheReadTokens": 108826,
+   "outputTokens": 476,
+   "cacheCreation1hTokens": 7262
+  },
+  "turnId": "t_xgTkBr4UdhxmskKaoyipAg",
+  "askedAs": "eval-53256312810-1-t09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7262,
+   "cacheReadTokens": 108826,
+   "outputTokens": 476,
+   "cacheCreation1hTokens": 7262
+  },
+  "costUsd": 0.095,
+  "answer": "I'll send Leo Park a notice in Inhouse.\n\nI told Leo Park that the Norda delivery",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c85b0461b54866a8f83838b9b15cef7772ff5b80e4c4ea424339eeb8342a5df8",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44ce62c757a2f6dd6f6d0fee3180222ff79652c9d70203ee871078f30a39d610",
+    "inputExcerpt": "{\"query\":\"Leo\"}"
+   },
+   {
+    "name": "mcp__inhouse__notification_send",
+    "inputSha256": "f540d71aa7316c3b2bfaad8f9cd13ad59facbdf65193fb8457c5e8e6f578e23c",
+    "inputExcerpt": "{\"to\":{\"members\":[\"m_mLAML9asinw-g2ik3Yx4Ww\"]},\"title\":\"Norda delivery arrived\","
+   }
+  ]
+ }
+}

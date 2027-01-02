@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "R02",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Our return window is 45 days, as long as the item is unused. That's from your te",
+  "costUsd": 0.13,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 6213,
+   "cacheReadTokens": 22319,
+   "outputTokens": 61,
+   "cacheCreation1hTokens": 6213
+  },
+  "turnId": "t_-jC_d7zvfQsd_bvmdLDyLQ",
+  "askedAs": "eval-53249794219-1-r02-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 6213,
+   "cacheReadTokens": 22319,
+   "outputTokens": 61,
+   "cacheCreation1hTokens": 6213
+  },
+  "costUsd": 0.065,
+  "answer": "Our return window is 45 days, as long as the item is unused. That's from your team's saved notes, which don't say whether the 45 days start at purchase or at delivery.",
+  "toolCalls": []
+ }
+}

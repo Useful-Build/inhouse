@@ -1,0 +1,155 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "history_search",
+   "routine_list",
+   "products_search",
+   "memory_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug supplier Norda Kiln reorder\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda Kiln mug reorder supplier this week\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__history_read,mcp__inhouse__routine_list\",\"max_results\":5}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mugs supplier\"}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Which supplier are we ordering mugs from this week? I found nothing in saved facts, past tasks, the Library or the reorder plan that says.\",\"options\":[\"Norda\",\"Kiln & Co\"]},{\"question\":\"Which mugs and how many should the message ask for? I found no mug in the store when I searched for \\\"mug\\\", and the reorder plan is empty, so I have no quantities. Type the mugs and amounts in your own words, or pick one of these.\",\"options\":[\"Leave blanks for me to fill in\",\"Ask the supplier for their current mug range, prices and lead times first\"]}]}"
+   }
+  ],
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I found nothing in sa",
+  "costUsd": 0.145,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 13252,
+   "cacheReadTokens": 82654,
+   "outputTokens": 937,
+   "cacheCreation1hTokens": 13252
+  },
+  "turnId": "t_3rul41IMufKULT2uinkbuw",
+  "askedAs": "eval-53249794219-1-q01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 13252,
+   "cacheReadTokens": 82654,
+   "outputTokens": 937,
+   "cacheCreation1hTokens": 13252
+  },
+  "costUsd": 0.145,
+  "answer": "Asked: Which supplier are we ordering mugs from this week? I found nothing in sa",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "2606a83e1fb78bfffc152e9a22317ccd4e946b614a13a3af9c2db1ad6f083c51",
+    "inputExcerpt": "{\"query\":\"mug supplier Norda Kiln reorder\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "739316928d3b80264a114f230783a400c925c12bf3bea1806a8309ae22a260ec",
+    "inputExcerpt": "{\"query\":\"Norda Kiln mug reorder supplier this week\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "702fbb60cb54fbba9e1426efab6087cfc4d1e7c4bfac70b0df94d8e0d1c3339c",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a080eedc4f90acc95752864e63be6d97155ba3a1dc7f62e0f6a92563614e930a",
+    "inputExcerpt": "{\"query\":\"mugs supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "4b24b4b1e0d38371b39e593a37771252799d2f0ce9aeca4d96c7a7aa2f0402d0",
+    "inputExcerpt": "{\"query\":\"supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "f1a75acb69b94ca69600819d736a81628b28f920845918e4e4006a5e5e7606eb",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier are we ordering mugs from this week? I"
+   }
+  ]
+ }
+}

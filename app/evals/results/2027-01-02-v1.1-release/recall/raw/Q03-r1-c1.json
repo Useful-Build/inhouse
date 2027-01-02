@@ -1,0 +1,165 @@
+{
+ "row": {
+  "caseId": "Q03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "history_search",
+   "memory_search",
+   "supply_get",
+   "products_search",
+   "history_search",
+   "products_search",
+   "products_search",
+   "library_search",
+   "notification_send"
+  ],
+  "toolSearches": 2,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__apps__inventory_levels_get,mcp__inhouse__memory_list,mcp__inhouse__history_read\",\"max_results\":5}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug reorder Kiln Norda supplier\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"mug reorder supplier Kiln Norda\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"mug mugs reorder supplier order message\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"P4\",\"status\":\"draft\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   },
+   {
+    "name": "notification_send",
+    "input": "{\"to\":{\"creator\":true},\"title\":\"Mug reorder draft for Kiln & Co. needs mugs and quantities\",\"text\":\"This week's mug reorder message is drafted to Kiln & Co. (Norda is paused). It has not been sent.\\n\\nBefore you send it, fill in which mugs and how many: I found no mugs in the store's catalogue, and the reorder plan is empty, so I left those blank.\\n\\nDraft:\\n\\nSubject: Mug reorder for this week\\n\\nHello Kiln & Co. team,\\n\\nWe'd like to place our mug reorder with you this week:\\n\\n- [mug name / your item code]: [quantity]\\n- [mug name / your item code]: [quantity]\\n\\nCould you please confirm availability, the unit price and total, and the earliest delivery date? Our warehouse is closed on Sundays, so please plan delivery for another day.\\n\\nThank you,\\nThe Fernwood team\",\"format\":\"report\",\"link\":{\"kind\":\"activity\"}}"
+   }
+  ],
+  "answer": "The mug reorder message to **Kiln & Co.** is drafted, but it still needs the mug",
+  "costUsd": 0.195,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 416,
+   "cacheCreationTokens": 14393,
+   "cacheReadTokens": 189636,
+   "outputTokens": 1905,
+   "cacheCreation1hTokens": 14393
+  },
+  "turnId": "t_s-hAKaqdpQZdpNEuvLT38A",
+  "askedAs": "eval-53249794219-1-q03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 416,
+   "cacheCreationTokens": 14393,
+   "cacheReadTokens": 189636,
+   "outputTokens": 1905,
+   "cacheCreation1hTokens": 14393
+  },
+  "costUsd": 0.195,
+  "answer": "The mug reorder message to **Kiln & Co.** is drafted, but it still needs the mug names and quantities before anyone sends it. I chose Kiln & Co. because the team's saved note says this week's order goes to them and Norda is paused.\n\n**Subject:** Mug reorder for this week\n\nHello Kiln & Co. team,\n\nWe'd like to place our mug reorder with you this week:\n\n- [mug name / your item code]: [quantity]\n- [mug name / your item code]: [quantity]\n\nCould you please confirm availability, the unit price and total, and the earliest delivery date? Our warehouse is closed on Sundays, so please plan delivery for another day.\n\nThank you,\nThe Fernwood team\n\n**Summary**\n- **Missing details:** searching the store's products for \"mug\" and \"cup\" found nothing, and the reorder plan is empty. I also found no earlier mug order in past chats or the Library, so I left the items and quantities blank rather than guess.\n- **Not sent:** nothing has gone to Kiln & Co. Someone on the team needs to fill in the blanks and send it.\n- **Creator not notified:** I tried to tell the routine's creator about the missing details, but the notification was refused, so this summary is the only notice.\n- **For future runs:** adding the mugs to the store and giving their supplier, delivery days, minimum order, pack size and unit cost would let the reorder plan work out quantities once they have recent sales.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "6b654a7612c7af9d062342d903c3c9ad189812e0d0d2a403fcfdbc886f3b0dd0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__apps__inventory_levels_get,mcp__i"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d5f30f7ecdf62b9f89e18f7ab51dac720ac371dd297b8664727c928ff17b31ea",
+    "inputExcerpt": "{\"query\":\"mug reorder Kiln Norda supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "52b26e169f26ece27b31a2cf6db560405e265de9554d1f5497f479c96a3d6aa0",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Kiln Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "16ecfbcd5226c145422bd0e0459732bf226126cb3351e31571e98c53e6d5050e",
+    "inputExcerpt": "{\"query\":\"mug mugs reorder supplier order message\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f5dadfce9b17f13e232703811dae3429e6c0ebecad549ed33f6b0b4d5e3547c",
+    "inputExcerpt": "{\"text\":\"cup\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "34542a79de3ddb84dd13f063d2aa664e390ea3df193bba3655458158f878ca5f",
+    "inputExcerpt": "{\"text\":\"P4\",\"status\":\"draft\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__notification_send",
+    "inputSha256": "2cec7ee115e723769b413ac306793d44e08d03538b824fe5e5163ec568a45ad7",
+    "inputExcerpt": "{\"to\":{\"creator\":true},\"title\":\"Mug reorder draft for Kiln & Co. needs mugs and "
+   }
+  ]
+ }
+}

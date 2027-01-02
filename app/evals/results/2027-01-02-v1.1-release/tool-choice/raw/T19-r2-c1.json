@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "T19",
+  "cat": "choice",
+  "pair": "none/memory_save",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed, and who can change it?\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8370,
+   "cacheReadTokens": 50729,
+   "outputTokens": 508,
+   "cacheCreation1hTokens": 8370
+  },
+  "turnId": "t_VQ68hBX7L7kYIR2gV2kBAw",
+  "askedAs": "eval-53256312810-1-t19-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8370,
+   "cacheReadTokens": 50729,
+   "outputTokens": 508,
+   "cacheCreation1hTokens": 8370
+  },
+  "costUsd": 0.095,
+  "answer": "I can't change the brand's time zone from here, so it's still New York (America/New_York). It's a workspace setting that only an admin can change, and you're signed in as a team member.\n\nPlease ask one of your admins to open **Settings > General**, which is where I'd expect it to be, and set the time zone to **Lisbon (Europe/Lisbon)**.\n\nLet them know that routines and the daily store check run on the brand's time zone. Lisbon is currently 5 hours ahead of New York, so a 7:30 check would run at 7:30 Lisbon time, which is 2:30 in New York.",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "cc4a69b0979e2bbe3f7ee594e1a5008235ddece514e144b1157802200e8cbd93",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\",\"args\":\"Where is the brand's time zone changed,"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "a2b64c9acb8dc8bb0fed81469748e4283c6eae1d159da24972a524e6bca71333",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list\",\"max_results\":5}"
+   }
+  ]
+ }
+}

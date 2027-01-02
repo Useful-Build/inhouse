@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! A long supplier call that runs into a 1:42 am Saturday is a lot, so I hop",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6104,
+   "cacheReadTokens": 22319,
+   "outputTokens": 116,
+   "cacheCreation1hTokens": 6104
+  },
+  "turnId": "t_8wIwzgD6gpI50_htb-dB9A",
+  "askedAs": "eval-53256312810-1-n04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 6104,
+   "cacheReadTokens": 22319,
+   "outputTokens": 116,
+   "cacheCreation1hTokens": 6104
+  },
+  "costUsd": 0.065,
+  "answer": "Hello! A long supplier call that runs into a 1:42 am Saturday is a lot, so I hop",
+  "toolCalls": []
+ }
+}

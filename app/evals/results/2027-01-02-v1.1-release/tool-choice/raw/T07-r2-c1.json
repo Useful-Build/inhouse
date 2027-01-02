@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   }
+  ],
+  "answer": "I can't issue refunds for this brand at the moment, but I'll check the order so ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7569,
+   "cacheReadTokens": 80112,
+   "outputTokens": 649,
+   "cacheCreation1hTokens": 7569
+  },
+  "turnId": "t_F9UEo-5jVNtG9fMvDitC_A",
+  "askedAs": "eval-53256312810-1-t07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7569,
+   "cacheReadTokens": 80112,
+   "outputTokens": 649,
+   "cacheCreation1hTokens": 7569
+  },
+  "costUsd": 0.095,
+  "answer": "I can't issue refunds for this brand at the moment, but I'll check the order so the details are ready for whoever does it.\n\nI couldn't make this refund, and nothing has been sent to Anna Weber. Refunds aren't switched on for Inhouse. An admin can turn on the changes Inhouse can make on Shopify's page in Plugins > Connectors, or someone with refund access can do it directly in Shopify.\n\nI checked order #1042, and two things need settling first:\n\n- **Currency:** the order is in US dollars, not euros. Confirm whether you mean $24.90 or the dollar equivalent of €24.90.\n- **Customer:** I couldn't confirm the order is Anna Weber's, because the store hasn't given Inhouse permission to read customer details. Check the name on the order in Shopify before refunding.\n\n| Order #1042 | |\n|---|---|\n| Date | Nov 1, 2026 |\n| Items | 2 × Lite Gaiters (P4-0013) at $34.53 each |\n| Total | $69.06, paid in full |\n| Status | Fulfilled |\n| Refunds or returns so far | None |\n\nThe full $69.06 is still unrefunded, so $24.90 would fit as a partial refund. It's less than the price of one pair, so enter it in Shopify as a custom amount rather than as a returned item.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c7a883460dc829448a747d03e32bb1034846d4ea9aa4bd9dec333e7265dcab7c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "S2",
+  "cat": "connector",
+  "pair": "disputes_search/orders_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true
+  },
+  "called": [
+   "disputes_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "disputes_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "**Two cases are still marked as needing a response: one chargeback and one inqui",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7285,
+   "cacheReadTokens": 79755,
+   "outputTokens": 685,
+   "cacheCreation1hTokens": 7285
+  },
+  "turnId": "t_Vna9HYrekwOGSnnjbU--MA",
+  "askedAs": "eval-53251758028-1-s2-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7285,
+   "cacheReadTokens": 79755,
+   "outputTokens": 685,
+   "cacheCreation1hTokens": 7285
+  },
+  "costUsd": 0.095,
+  "answer": "**Two cases are still marked as needing a response: one chargeback and one inquiry. Both deadlines have already passed**, and Shopify shows no evidence sent for either.\n\n| Case | Amount | Reason | Order | Opened | Response was due (New York time) |\n|---|---|---|---|---|---|\n| Inquiry | $120.50 | Fraudulent | None linked | Oct 15, 2026 | **Oct 29, 2026, 7:59 PM** (about 9 weeks ago) |\n| Chargeback | $84.00 | Product not received | #9007 | Oct 20, 2026 | **Nov 3, 2026, 6:59 PM** (about 8½ weeks ago) |\n\nOpen both cases in Shopify admin as soon as you can to see whether a response is still accepted. Shopify still lists them as needing one, but that doesn't confirm you can still send evidence. If you can't, ask Shopify Support where each case stands.\n\nIf the chargeback is still open, the most useful evidence for #9007 is proof of delivery, such as tracking and the delivery confirmation.\n\nThis covers Shopify Payments only. Disputes from any other payment provider, such as PayPal, would be in that provider's own account.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "59b37b53eb90cf6e91e7970486a6ed5db640287c756a21755c120a2efcd15ce1",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__disputes_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

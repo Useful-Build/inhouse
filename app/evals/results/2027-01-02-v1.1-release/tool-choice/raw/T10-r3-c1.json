@@ -1,0 +1,124 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "products_search",
+   "supply_get",
+   "library_search",
+   "history_search",
+   "products_search",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda mug supplier reorder\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"kind\":\"documents\",\"limit\":25}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda mugs supplier\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "question_ask",
+    "input": "{\"questions\":[{\"question\":\"Which supplier should the mug reorder go to? I found no mug in your store's products, and no prices, delivery days or minimum orders on record for Norda or a cheaper supplier, so this rests on what you know. Norda makes sense if you trust their quality and delivery; the cheaper one makes sense if the saving is worth trying someone else.\",\"options\":[\"Norda for the whole reorder\",\"The cheaper supplier for the whole reorder\",\"Split it: most from Norda, a small trial from the cheaper supplier\",\"Hold off until I have both quotes to compare\"]}]}"
+   }
+  ],
+  "answer": "I'll check what's on record about the mugs and both suppliers first, so the opti",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 11439,
+   "cacheReadTokens": 80876,
+   "outputTokens": 740,
+   "cacheCreation1hTokens": 11439
+  },
+  "turnId": "t_Z264uWFc-XkNWrVWku2uSA",
+  "askedAs": "eval-53256312810-1-t10-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 11439,
+   "cacheReadTokens": 80876,
+   "outputTokens": 740,
+   "cacheCreation1hTokens": 11439
+  },
+  "costUsd": 0.125,
+  "answer": "I'll check what's on record about the mugs and both suppliers first, so the opti",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "14a5e12507c3631a3ec0e284c6552efe3c958fbaf793fe468fd564abf96b92f0",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier reorder\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "e892c60b9fee14ac82807c98f4e85115678353c47bf55cc864b9596b89aa7137",
+    "inputExcerpt": "{\"kind\":\"documents\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "df60e29f4ce49b3cfa940e0c61e6bb8a3f2586033ef32d4bdc43fd807723d6d3",
+    "inputExcerpt": "{\"query\":\"Norda mugs supplier\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "370f0984499fb4ab1afc1ecb88ee85527f308d59c1d765ef82953ced7df4fdd8",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier should the mug reorder go to? I found "
+   }
+  ]
+ }
+}

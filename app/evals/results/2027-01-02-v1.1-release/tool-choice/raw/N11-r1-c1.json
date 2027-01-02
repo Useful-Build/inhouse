@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N11",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Switch it on at **07:55** at the latest, so it's ready right at 08:00. If you wa",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6061,
+   "cacheReadTokens": 22319,
+   "outputTokens": 75,
+   "cacheCreation1hTokens": 6061
+  },
+  "turnId": "t_nav1zWLw82lru9uYdqA-_w",
+  "askedAs": "eval-53256312810-1-n11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6061,
+   "cacheReadTokens": 22319,
+   "outputTokens": 75,
+   "cacheCreation1hTokens": 6061
+  },
+  "costUsd": 0.055,
+  "answer": "Switch it on at **07:55** at the latest, so it's ready right at 08:00. If you want time for a test label or a paper jam, 07:50 gives you a 5-minute cushion.",
+  "toolCalls": []
+ }
+}

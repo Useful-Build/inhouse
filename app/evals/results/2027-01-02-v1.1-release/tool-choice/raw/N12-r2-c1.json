@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N12",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Glazed by hand and made in small batches, so no two mugs are quite the same.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6128,
+   "cacheReadTokens": 22319,
+   "outputTokens": 43,
+   "cacheCreation1hTokens": 6128
+  },
+  "turnId": "t_r02RQt1B3a71YQJSjDM2Ng",
+  "askedAs": "eval-53256312810-1-n12-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6128,
+   "cacheReadTokens": 22319,
+   "outputTokens": 43,
+   "cacheCreation1hTokens": 6128
+  },
+  "costUsd": 0.055,
+  "answer": "Glazed by hand and made in small batches, so no two mugs are quite the same.",
+  "toolCalls": []
+ }
+}

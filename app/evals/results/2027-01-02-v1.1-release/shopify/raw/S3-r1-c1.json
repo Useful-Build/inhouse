@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. The",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6546,
+   "cacheReadTokens": 50703,
+   "outputTokens": 356,
+   "cacheCreation1hTokens": 6546
+  },
+  "turnId": "t_0KDetgcmt08EENlmT4axYg",
+  "askedAs": "eval-53251758028-1-s3-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6546,
+   "cacheReadTokens": 50703,
+   "outputTokens": 356,
+   "cacheCreation1hTokens": 6546
+  },
+  "costUsd": 0.075,
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. The store hasn't given Inhouse permission to read customer records, and the orders I can see don't show names or emails.\n\n- **To check now:** if you have access to Shopify, open Customers and search for that email. The customer's page shows their order count, total spent and past orders.\n- **To let me check:** an Admin needs to add the `read_customers` permission to Inhouse's Shopify app. Once that's done, tell me here and I'll look the customer up.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "959d896bc1b8aa5e464981dd39184b1fed04afc1067bd1ad6feebb48935ce0ef",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ]
+ }
+}

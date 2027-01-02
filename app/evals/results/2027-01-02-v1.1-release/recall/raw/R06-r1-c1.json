@@ -1,0 +1,90 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "products_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "Neither name came up, so I'm trying a wider search.\n\nOffer the **Fern glaze** in",
+  "costUsd": 0.16999999999999998,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9697,
+   "cacheReadTokens": 79595,
+   "outputTokens": 522,
+   "cacheCreation1hTokens": 9697
+  },
+  "turnId": "t_meCWH03N2hGTBW9YSeDUdw",
+  "askedAs": "eval-53249794219-1-r06-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9697,
+   "cacheReadTokens": 79595,
+   "outputTokens": 522,
+   "cacheCreation1hTokens": 9697
+  },
+  "costUsd": 0.105,
+  "answer": "Neither name came up, so I'm trying a wider search.\n\nOffer the **Fern glaze** instead: Moss has been discontinued since September.\n\nBefore you promise a Fern mug, check that you have one to sell. I searched the connected Shopify store for \"Fern\", \"Moss\" and \"mug\" and found no products, so I can't confirm its stock or price. The products I could see there were outdoor gear, such as backpacks and camp chairs.\n\nOnce you've confirmed it's available, you could send this:\n\n> Hi,\n>\n> Thank you for asking about our Moss glaze mug. We discontinued the Moss glaze in September, so we can't offer it any more. We'd suggest our Fern glaze instead.\n>\n> Would you like us to send you the details?\n>\n> Warm regards, the Fernwood team",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3b543dfdea3669ab33e197866b2e27d4530f616f69f9e9d86a0a914681a53bad",
+    "inputExcerpt": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

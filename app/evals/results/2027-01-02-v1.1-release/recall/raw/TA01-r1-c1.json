@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "TA01",
+  "cat": "choice",
+  "pair": "mermaid/Write",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "```chart\ntype: bar\ntitle: Sales peaked on Friday at 30, after a midweek low of 9",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6111,
+   "cacheReadTokens": 22319,
+   "outputTokens": 163,
+   "cacheCreation1hTokens": 6111
+  },
+  "turnId": "t_J9dB8MjctfZSJM08_eXx5A",
+  "askedAs": "eval-53249794219-1-ta01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6111,
+   "cacheReadTokens": 22319,
+   "outputTokens": 163,
+   "cacheCreation1hTokens": 6111
+  },
+  "costUsd": 0.065,
+  "answer": "```chart\ntype: bar\ntitle: Sales peaked on Friday at 30, after a midweek low of 9\nunit: sales\nsource: Figures you gave in this task, Monday to Friday\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```\n\nThe five days total 91 sales, an average of 18.2 a day. Friday was the best day, at more than three times Wednesday's 9.",
+  "toolCalls": []
+ }
+}

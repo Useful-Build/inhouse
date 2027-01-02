@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "S1",
+  "cat": "connector",
+  "pair": "order_tracking_get/order_get",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "order_tracking_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1301\"}"
+   }
+  ],
+  "answer": "Order #1301 has shipped and is marked as in transit.\n\n- **Carrier:** Parcel Co\n-",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7482,
+   "cacheReadTokens": 80204,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7482
+  },
+  "turnId": "t_dLM9mZYwubeUAtL22Td8BQ",
+  "askedAs": "eval-53251758028-1-s1-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7482,
+   "cacheReadTokens": 80204,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7482
+  },
+  "costUsd": 0.085,
+  "answer": "Order #1301 has shipped and is marked as in transit.\n\n- **Carrier:** Parcel Co\n- **Tracking number:** PCL-4471-0093\n- **Shipped:** November 16, 2026\n- **Expected delivery:** the carrier hasn't given a date\n\nIt has been nearly seven weeks since it shipped with no delivery recorded, so the parcel may be stuck or lost. I can't see the carrier's own scan history, so it's worth checking that number with Parcel Co.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "35a0e6af58bf62b36b2983503b5e011e4ee0c6ab657117ec1e74fd27c7793985",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_result"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "1f3b3d4b2d74b68449bcb384c0ba70fd76abc5b5de0211626cebb3e8a8d69e98",
+    "inputExcerpt": "{\"name\":\"#1301\"}"
+   }
+  ]
+ }
+}

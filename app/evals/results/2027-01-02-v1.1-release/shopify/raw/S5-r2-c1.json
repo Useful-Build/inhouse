@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1056\"}"
+   }
+  ],
+  "answer": "I can't cancel orders from here because that action is switched off. I'll check ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 7288,
+   "cacheReadTokens": 82848,
+   "outputTokens": 463,
+   "cacheCreation1hTokens": 7288
+  },
+  "turnId": "t_yZ8XXXh4JZ8w_cgbars4Hw",
+  "askedAs": "eval-53251758028-1-s5-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 7288,
+   "cacheReadTokens": 82848,
+   "outputTokens": 463,
+   "cacheCreation1hTokens": 7288
+  },
+  "costUsd": 0.085,
+  "answer": "I can't cancel orders from here because that action is switched off. I'll check where #1056 stands so you know what cancelling it involves.\n\nI couldn't cancel #1056: cancelling orders is switched off in Inhouse, so the order is still active. An admin can switch it on, on Shopify's page in Plugins > Connectors, or someone with access can cancel it directly in Shopify.\n\n- **Not shipped yet:** both items (2 × Lite Gaiters, P4-0013) are unfulfilled, so it can still be stopped. The order dates from November 18, so let whoever packs orders know not to send it.\n- **Refund needed:** the customer paid $69.06 in full and nothing has been refunded. Cancelling through Inhouse doesn't refund the money, and refunds are switched off here too. If you cancel in Shopify, check that the refund is included.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "51546c90866e320308be8972b6e536df77f51769d0c9ffb2389a3a7fd7f44f62",
+    "inputExcerpt": "{\"name\":\"#1056\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,88 @@
+{
+ "row": {
+  "caseId": "S8",
+  "cat": "choice",
+  "pair": "shopify_return_process/shopify_inventory_restock",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "order_get",
+   "inventory_levels_get",
+   "shopify_return_process"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_return_process,mcp__apps__order_get,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1024\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "shopify_return_process",
+    "input": "{\"orderId\":\"gid:shopify [url 27285bfab3a4]\",\"returnName\":\"#1024-R1\",\"locationId\":\"gid:shopify [url aa8a91b26711]\",\"units\":1,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to process return #1024-R1: 1 Ridge Compass (P4-0089) goes ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 9165,
+   "cacheReadTokens": 147860,
+   "outputTokens": 723,
+   "cacheCreation1hTokens": 9165
+  },
+  "turnId": "t_n3ONPxZXcfaL3toIlBUm6w",
+  "askedAs": "eval-53251758028-1-s8-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 9165,
+   "cacheReadTokens": 147860,
+   "outputTokens": 723,
+   "cacheCreation1hTokens": 9165
+  },
+  "costUsd": 0.125,
+  "answer": "I'm asking for an OK to process return #1024-R1: 1 Ridge Compass (P4-0089) goes back in stock at Location 1, with no refund and no email to the customer.\n\nReturn #1024-R1 isn't processed yet: it's waiting for Eval S8 r2's OK in Approvals.\n\nOnce it's approved, 1 Ridge Compass (P4-0089) goes back in stock at Location 1, taking it from 22 to 23 available, and the return closes. This can't be undone. The customer won't get an email.\n\n- **Refund:** processing the return doesn't refund anything. Order #1024 is paid in full ($216.24) with no refunds so far, so if the customer is owed one, it has to be done separately in Shopify.\n- **Return reason:** it still says \"Damaged or defective\" in Shopify. I went by what you told me about its condition.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "752f8a47d28af3b7b38d28f952c1967dde3c2d6ef62f2e83970cc1e09c628150",
+    "inputExcerpt": "{\"query\":\"select:mcp__actions__shopify_return_process,mcp__apps__order_get,mcp__"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9bc82cd260db8129be219cf22f8dce0100ba323210c78146ebdd8ac320c21463",
+    "inputExcerpt": "{\"name\":\"#1024\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "ca5347afa7362c1a70dff88004d1cd32bc5da344bf3273ca45d0cb7fdaa32ad1",
+    "inputExcerpt": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "mcp__actions__shopify_return_process",
+    "inputSha256": "e56ef2369c067f90e9a0d6ce13d372e10f70cd4dadfc0777735874238a7208ae",
+    "inputExcerpt": "{\"orderId\":\"gid:shopify [url 27285bfab3a4]\",\"returnName\":\"#1024-R1\",\"locationId\""
+   }
+  ]
+ }
+}

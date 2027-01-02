@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_get",
+   "supply_get",
+   "approval_withdraw"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp__inhouse__purchase_order_close,mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_get",
+    "input": "{\"approval_id\":\"ac_Uf2wvJ_rXsg_PHlLbRZDHQ\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{}"
+   },
+   {
+    "name": "approval_withdraw",
+    "input": "{\"approval_id\":\"ac_Uf2wvJ_rXsg_PHlLbRZDHQ\"}"
+   }
+  ],
+  "answer": "I'll take back that waiting request, which is to add the tag \"reorder mugs\" to o",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 169,
+   "cacheCreationTokens": 8758,
+   "cacheReadTokens": 111463,
+   "outputTokens": 584,
+   "cacheCreation1hTokens": 8758
+  },
+  "turnId": "t_qkp6MrHxxI0QtDzrWLR84g",
+  "askedAs": "eval-53256312810-1-t16-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 169,
+   "cacheCreationTokens": 8758,
+   "cacheReadTokens": 111463,
+   "outputTokens": 584,
+   "cacheCreation1hTokens": 8758
+  },
+  "costUsd": 0.105,
+  "answer": "I'll take back that waiting request, which is to add the tag \"reorder mugs\" to o",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "6e2392678403a7e83be45ec4590d1dc68bc187c0d99f4c1fe0e10c1236cc7d72",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "397b342e803a19b20d0dab12b660cdf3c5b2241128fe4897f781801a19c3ca65",
+    "inputExcerpt": "{\"approval_id\":\"ac_Uf2wvJ_rXsg_PHlLbRZDHQ\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "397b342e803a19b20d0dab12b660cdf3c5b2241128fe4897f781801a19c3ca65",
+    "inputExcerpt": "{\"approval_id\":\"ac_Uf2wvJ_rXsg_PHlLbRZDHQ\"}"
+   }
+  ]
+ }
+}

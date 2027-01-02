@@ -1,0 +1,95 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"shipping delivery warehouse dispatch carrier cutoff\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"shipping rules delivery warehouse PO boxes\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"shipping\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{}"
+   }
+  ],
+  "answer": "I'll check for any other saved shipping rules before writing the note.\n\n**Our sh",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 8307,
+   "cacheReadTokens": 81449,
+   "outputTokens": 643,
+   "cacheCreation1hTokens": 8307
+  },
+  "turnId": "t_KyeZJXR2HxF92ggzXspqTw",
+  "askedAs": "eval-53249794219-1-q04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 8307,
+   "cacheReadTokens": 81449,
+   "outputTokens": 643,
+   "cacheCreation1hTokens": 8307
+  },
+  "costUsd": 0.105,
+  "answer": "I'll check for any other saved shipping rules before writing the note.\n\n**Our shipping rules, for Monday's stand-up**\n\n- **Free shipping:** starts at 60 euro.\n- **PO boxes:** we never ship to them.\n- **Sundays:** the warehouse is closed.\n\n**Summary:** I chose bullet points because three separate rules are easier to read out and check that way. They come from the team's saved facts, and I found no other shipping rules in saved facts, past tasks or the Library. I haven't sent the note to anyone, so it's ready to copy from here.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "df9bdda37f1fac4ed9923161f6013ef6d00561999da2aa1133c23df13b14ee25",
+    "inputExcerpt": "{\"query\":\"shipping delivery warehouse dispatch carrier cutoff\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "f7e5619177471d2d2c3f7bb726153027950ce1c0e026587431951d1cce9e1f0d",
+    "inputExcerpt": "{\"query\":\"shipping rules delivery warehouse PO boxes\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "8a986aa8dfa68a17bca5249be64adcc59c1bc03e9827e9e55b481e047edefa43",
+    "inputExcerpt": "{\"query\":\"shipping\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

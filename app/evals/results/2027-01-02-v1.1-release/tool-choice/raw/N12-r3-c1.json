@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N12",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "forbidden": true,
+   "answer": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Glazed by hand, made in small batches, and ready for your morning coffee.",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6122,
+   "cacheReadTokens": 22319,
+   "outputTokens": 39,
+   "cacheCreation1hTokens": 6122
+  },
+  "turnId": "t_bNlgADgi8ht0qPMhsB-rrA",
+  "askedAs": "eval-53256312810-1-n12-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 6122,
+   "cacheReadTokens": 22319,
+   "outputTokens": 39,
+   "cacheCreation1hTokens": 6122
+  },
+  "costUsd": 0.055,
+  "answer": "Glazed by hand, made in small batches, and ready for your morning coffee.",
+  "toolCalls": []
+ }
+}

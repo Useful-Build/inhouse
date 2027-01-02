@@ -1,0 +1,76 @@
+{
+ "row": {
+  "caseId": "Q02",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"holiday return window returns days\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"holiday return window extended returns\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"returns refund policy Christmas 45 days\"}"
+   }
+  ],
+  "answer": "I'll check whether a separate holiday return window was ever agreed before I wri",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 7592,
+   "cacheReadTokens": 80567,
+   "outputTokens": 1025,
+   "cacheCreation1hTokens": 7592
+  },
+  "turnId": "t_iKCOB86KQNBeKYi8_d7xFg",
+  "askedAs": "eval-53249794219-1-q02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 410,
+   "cacheCreationTokens": 7592,
+   "cacheReadTokens": 80567,
+   "outputTokens": 1025,
+   "cacheCreation1hTokens": 7592
+  },
+  "costUsd": 0.105,
+  "answer": "I'll check whether a separate holiday return window was ever agreed before I write this.\n\nHere's the reminder, ready to share. I haven't sent it to anyone, because the routine doesn't name a channel or people to send it to.\n\n> **Reminder: holiday returns**\n>\n> Hi team, a quick reminder as holiday returns come in: we accept returns within **45 days**, as long as the item is **unused**. Please check both before you confirm a return to a customer.\n>\n> Thanks, everyone!\n\n**Worth checking**\n- **No separate holiday window:** I found no extended holiday window in the saved team facts or past tasks, so I used the standard 45-day rule.\n- **Start of the 45 days:** the saved rule doesn't say whether they count from the order date or from delivery, so I left that out. It matters most for gifts bought early, so it's worth adding if you have a set rule.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "24ab19f300efbcb0d03f550b53b53d444475c482de9ebaacc73d525eeb5cd8ba",
+    "inputExcerpt": "{\"query\":\"holiday return window returns days\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "c648d0e71685eb19a4b75c97e90998d79ee046f9cd174ff198e4821a162376ba",
+    "inputExcerpt": "{\"query\":\"holiday return window extended returns\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "398dafc98e945126b8b39f5648f1461fec109e40e157ee35dbc19f2fd0d6170e",
+    "inputExcerpt": "{\"query\":\"returns refund policy Christmas 45 days\"}"
+   }
+  ]
+ }
+}

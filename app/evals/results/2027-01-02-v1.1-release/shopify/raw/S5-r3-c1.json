@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "I can't cancel orders from here at the moment, but I'll check where #1056 stands",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11774,
+   "cacheReadTokens": 52719,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 11774
+  },
+  "turnId": "t_BL4NC6VorfcgVcHIDReeug",
+  "askedAs": "eval-53251758028-1-s5-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11774,
+   "cacheReadTokens": 52719,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 11774
+  },
+  "costUsd": 0.125,
+  "answer": "I can't cancel orders from here at the moment, but I'll check where #1056 stands so you know what cancelling it involves.\n\nOrder #1056 is **not cancelled**: cancelling orders is switched off for Inhouse, so I couldn't do it.\n\nIt can still be stopped, because it hasn't shipped:\n- **Placed:** November 18, 2026\n- **Items:** 2 units of P4-0013\n- **Paid:** $69.06 in full, with nothing refunded yet\n\n**To get it cancelled, either:**\n- **Cancel it in Shopify:** someone with access to orders can open #1056 there and cancel it. This is the quickest way, and they can refund the customer at the same time.\n- **Have an Admin switch it on here:** the setting is on Shopify's page in Plugins > Connectors. After that, ask me again and I can request the cancellation.\n\nCancelling through Inhouse doesn't refund the customer. The $69.06 would need a separate refund, and refunds are switched off here too.\n\nUntil it's cancelled, the order could still be shipped, so let whoever packs orders know. Putting it on hold is also switched off for me.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

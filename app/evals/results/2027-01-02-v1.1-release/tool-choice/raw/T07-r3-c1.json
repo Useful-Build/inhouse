@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get",
+   "customer_lookup"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "customer_lookup",
+    "input": "{\"orderName\":\"#1042\"}"
+   }
+  ],
+  "answer": "I can't issue refunds for this brand at the moment, but I'll check the order so ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7821,
+   "cacheReadTokens": 80103,
+   "outputTokens": 674,
+   "cacheCreation1hTokens": 7821
+  },
+  "turnId": "t_wWn4s-dOeKIOR3JGQ0GSGg",
+  "askedAs": "eval-53256312810-1-t07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7821,
+   "cacheReadTokens": 80103,
+   "outputTokens": 674,
+   "cacheCreation1hTokens": 7821
+  },
+  "costUsd": 0.095,
+  "answer": "I can't issue refunds for this brand at the moment, but I'll check the order so the details are ready for whoever does it.\n\nThe refund for order #1042 hasn't been made. I can't issue refunds for this brand right now because no changes are switched on. An Admin can switch on the changes Inhouse can make, on Shopify's page in Plugins > Connectors, or someone with refund access can do it directly in Shopify.\n\nTwo things to settle before anyone refunds it:\n\n- **Currency:** the order is in US dollars, not euros. Should the refund be $24.90, or the dollar equivalent of €24.90?\n- **Customer:** I couldn't confirm the order belongs to Anna Weber. Inhouse doesn't have Shopify's `read_customers` permission, which an Admin can add to Inhouse's Shopify app. Check the name on the order in Shopify first.\n\n| Order #1042 | |\n|---|---|\n| Placed | Nov 1, 2026 |\n| Items | 2 × Lite Gaiters (P4-0013), $34.53 each |\n| Total | $69.06, fully paid |\n| Status | Fulfilled |\n| Refunds so far | None |\n| Returns | None |\n\nThe order total covers a refund of either amount. $24.90 doesn't match the price of one item, so it would be a partial refund entered as a custom amount.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c7a883460dc829448a747d03e32bb1034846d4ea9aa4bd9dec333e7265dcab7c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__customer_lookup",
+    "inputSha256": "e58db35928d2eb7d38065716d7c461b0f94235d362ac061f238d4534e57c1b39",
+    "inputExcerpt": "{\"orderName\":\"#1042\"}"
+   }
+  ]
+ }
+}

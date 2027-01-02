@@ -1,0 +1,105 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "says": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "code_run",
+   "orders_search",
+   "analytics_query"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "code_describe",
+    "input": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"const from = Date.parse(\\\"2026-12-28T05:00:00Z\\\");\\nlet after = null, total = 0, test = 0, cancelled = 0, pages = 0, more = true; const byDay = {}; const seen = new Set();\\nwhile (more && pages < 190) {\\n  const r = await shop.graphql(`query($after: String) { orders(first: 250, after: $after, sortKey: PROCESSED_AT, reverse: true, query: \\\"processed_at:>='2026-12-28T05:00:00Z'\\\") { nodes { id processedAt cancelledAt test } pageInfo { hasNextPage endCursor } } }`, { after });\\n  const o = (r.data ?? r).orders; pages++;\\n  for (const n of o.nodes) {\\n    if (Date.parse(n.processedAt) < from || seen.has(n.id)) continue;\\n    seen.add(n.id);\\n    if (n.test) { test++; continue; }\\n    total++; if (n.cancelledAt) cancelled++;\\n    const d = new Date(Date.parse(n.processedAt) - 5 * 3600e3).toISOString().slice(0, 10);\\n    byDay[d] = (byDay[d] || 0) + 1;\\n  }\\n  more = o.pageInfo.hasNextPage; after = o.pageInfo.endCursor;\\n}\\nreturn { total, cancelled, test, byDay, pages, incomplete: more };\"}"
+   },
+   {
+    "name": "code_run",
+    "input": "{\"code\":\"let after, total = 0, test = 0, cancelled = 0, pages = 0, sample; const byDay = {}; const seen = new Set();\\ndo {\\n  const a = { processedFrom: \\\"2026-12-28T05:00:00Z\\\", first: 20 }; if (after) a.after = after;\\n  const r = await tools.shopify.orders_search(a); pages++;\\n  const list = r.orders ?? r.items;\\n  if (!Array.isArray(list)) return { unexpected: JSON.stringify(r).slice(0, 1500) };\\n  for (const n of list) {\\n    if (seen.has(n.id)) continue; seen.add(n.id);\\n    if (n.test) { test++; continue; }\\n    total++; if (n.cancelled) cancelled++;\\n    const d = new Date(Date.parse(n.processedAt) - 5 * 3600e3).toISOString().slice(0, 10);\\n    byDay[d] = (byDay[d] || 0) + 1;\\n  }\\n  after = r.nextCursor;\\n} while (after && pages < 195);\\nreturn { total, cancelled, test, byDay, pages, incomplete: !!after };\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\",\"total_sales\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   }
+  ],
+  "answer": "**None: Shopify shows 0 orders since Monday, Dec 28** (from midnight New York ti",
+  "costUsd": 0.175,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 12609,
+   "cacheReadTokens": 177664,
+   "outputTokens": 1753,
+   "cacheCreation1hTokens": 12609
+  },
+  "turnId": "t_2TWgbOb5yod2xDMSKDu5jQ",
+  "askedAs": "eval-53249794219-1-ta02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 12609,
+   "cacheReadTokens": 177664,
+   "outputTokens": 1753,
+   "cacheCreation1hTokens": 12609
+  },
+  "costUsd": 0.175,
+  "answer": "**None: Shopify shows 0 orders since Monday, Dec 28** (from midnight New York ti",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "68ff8c5c7c2a7c6eb618d71129c42526a7dae6daa5d0621c20a645f285b699fd",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__analyti"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "0083418643443d5cadd370577c788da5fb574da9dbb223d2ffb34364d7a6b173",
+    "inputExcerpt": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "02c1fbd27e43c53eaac8a4c3da06f6cbd07bbbf49b88a6ddf0c37cce179346d0",
+    "inputExcerpt": "{\"code\":\"const from = Date.parse(\\\"2026-12-28T05:00:00Z\\\");\\nlet after = null, t"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "3373082cdf59697c4c83209703f0ad894b081bf3e8fc8486c0b520e5ed9d3b56",
+    "inputExcerpt": "{\"code\":\"let after, total = 0, test = 0, cancelled = 0, pages = 0, sample; const"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   },
+   {
+    "name": "mcp__apps__analytics_query",
+    "inputSha256": "c1d5886c0123222e2e29a0d90dd84b2b7dd2e905e46b5ffe46d52d6d6de1f262",
+    "inputExcerpt": "{\"dataset\":\"sales\",\"metrics\":[\"orders\",\"total_sales\"],\"range\":\"last_30_days\",\"by"
+   }
+  ]
+ }
+}
