@@ -330,8 +330,8 @@ describe('the demo: a routine\'s runs', () => {
     const plain = (s: string) => s.replaceAll('\u00a0', ' ')
     const normal = morning('Normal')
     expect(normal).toMatchObject({ builtIn: true, by: 'Inhouse', drafts: false })
-    expect(plain(scheduleChip(normal))).toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
-    expect(plain(scheduleChip(morning('Quiet day')))).toBe('7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays')
+    expect(plain(scheduleChip(normal))).toBe('7:30 AM daily, and 11:30 AM, 2:00 PM, 6:00 PM weekdays')
+    expect(plain(scheduleChip(morning('Quiet day')))).toBe('7:30 AM daily, and 11:30 AM, 2:00 PM, 6:00 PM weekdays')
     // The newest run listed is the one the routine's row says ran last.
     for (const scenario of ['Normal', 'Busy morning', 'Partly checked', 'Quiet day', 'Check failed', 'All handled', 'Store disconnected'] as const) {
       const r = morning(scenario)
@@ -345,8 +345,8 @@ describe('the demo: a routine\'s runs', () => {
     const agent = fresh()
     agent.setDemo({ scenario: 'Normal' })
     const lines = async (name: string) => runRows((await agent.routineRunHistory(routineIdOf(name))).runs, agent.read().routines.find(r => r.id === MORNING)!.last!.at.ms + 1_800_000).map(l => [l.kind, l.text])
-    expect(await lines('Held orders check')).toEqual([['plain', 'Drafted 1 approval'], ['quiet', '3 quiet runs · Nothing to report'], ['plain', 'Sent 1 notice to #ops-alerts']])
-    expect(await lines('Refund ticket watch')).toEqual([['waiting', 'Waiting on Dana to answer a question'], ['private', 'Finished · Private to Dana']])
+    expect(await lines('Held orders check')).toEqual([['plain', 'Drafted 1 approval'], ['quiet', '3 quiet runs. Nothing to report'], ['plain', 'Sent 1 notice to #ops-alerts']])
+    expect(await lines('Refund ticket watch')).toEqual([['waiting', 'Waiting on Dana to answer a question'], ['private', 'Finished. Private to Dana']])
     expect(await lines('Weekly numbers report')).toEqual([['plain', 'Saved 3 files']])
     // The rows show what the sample's last run called, including the routine that posted to Slack.
     const byName = (name: string) => agent.read().routines.find(r => r.name === name)!

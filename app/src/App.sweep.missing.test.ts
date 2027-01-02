@@ -47,7 +47,7 @@ const FINE: Fine[] = [
   { missing: ['tools'], pages: ['New Task'], line: { test: l => CARDS.has(l) || BESIDE_CARDS.test(l) }, why: 'the ideas are then the starters for any tool, with no line about which are connected' },
   { missing: ['chatJob'], pages: ['a task'], line: /^(?:Working on a long job.*|(?:\w+ ){2}\d{5}|·|\d+ helpers working|Cancel job)$/, why: "the job's card is read again on the next event of its run (screens/chat/JobStatus.tsx)" },
   { missing: ['tools'], pages: ['Usage'], line: /^(?:\w+ ){2}\d{5}$/, why: 'a tool goes by the name Usage has for it' },
-  { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|(?:1 tool · )?Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
+  { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|1 tool, read only|Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^(?:Address|Today at|\d+:\d\d\s[AP]M|Copy details)$/, why: 'a screen reader hears the first step until the connection says which it is at; a failure says when, and gives its details' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^Add a connector$/, why: "the dialog's title is the step someone is on, and names the tool (Connect <name>) once the connection says which" },
   { missing: ['members'], pages: ['Usage', ...settingsTabs.map(t => `Settings, ${t}`)], line: /^[A-Z]{2}$/, why: 'initials stand in for the photos the team list has' },

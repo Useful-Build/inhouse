@@ -170,8 +170,8 @@
   --app-menu-account: min(270px, calc(100vw - 36px));
   --app-popover-notifications: min(380px, calc(100vw - 36px));
   --app-select-menu: min(320px, calc(100vw - 32px));
-  --app-problem-panel: min(540px, calc(100vw - 40px));
-  --app-run-panel-wide: min(940px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
+  --app-problem-panel: min(560px, calc(100vw - 40px));
+  --app-run-panel-wide: min(960px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
   --app-activity-panel: min(440px, calc(100vw - 40px)); /* an Activity line, opened */
 
   /* windows (Window sizes): the width, where the top sits and the tallest it gets. On desktop a window centers in the room
@@ -295,6 +295,8 @@
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
   --app-text-window-title: 22px;               /* the review window's title */
   --app-text-plugin-lead: 17px;                /* a Plugins list with nothing in it: what that means */
+  --app-text-routine-when: 17px;               /* a routine's schedule, at the head of its panel */
+  --app-text-routine-gone: 14.5px;             /* a deleted routine's name */
   --app-tracking-card: -0.01em;
   --app-tracking-section: -0.015em;
   --app-tracking-stat: -0.02em;
@@ -996,6 +998,13 @@
 }
 /* The stage the ring turns on: one perspective for every card, seen a little from above. */
 @utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
+/* The ring, turned by --ring-turn, and each card's place on it: its angle and its share of a narrow page's extra one
+ * (--card-spread, ring.ts), then its own lean toward the pointer, or its flip. The radius and the extra angle are on
+ * `[data-today-ring]`. */
+@utility orbit-ring { transform: translateZ(calc(-1 * var(--ring-radius))) rotateY(var(--ring-turn)); }
+@utility orbit-card {
+  transform: rotateY(calc(var(--card-angle) + var(--card-spread) * var(--ring-spread))) translateZ(var(--ring-radius)) rotateX(var(--card-lean-x)) rotateY(var(--card-lean-y));
+}
 @utility orbit-floor { background: radial-gradient(ellipse at center, var(--app-ring-floor), transparent 70%); }
 /* The pointer's light on the front card, at --sheen-x and --sheen-y (set from the pointer). */
 @utility orbit-sheen { background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), var(--app-ring-sheen), transparent 45%); }
@@ -1043,9 +1052,16 @@
  * dock, and the negative margin gives back the room the scale frees so the dock and hint stay under the card. The open
  * composer composes its own 0.94 lift on top. */
 [data-today-ring] {
+  --ring-radius: 590px;
+  --ring-spread: 0deg;
   scale: calc(var(--today-scale, 1) * var(--today-lift-scale, 1));
   margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px) + var(--today-fit-room, 0px));
 }
+/* Below 960px of page the full ring's side cards would run under the sidebar and off the window. The cards keep their size
+ * and their type: the ring gets smaller, and its cards stand further apart (--ring-spread on top of the 40 degrees, ring.ts)
+ * so neighbours never cut through each other. ring.property.test.ts works out both for every width here. */
+@container (width < 960px) { [data-today-ring] { --ring-radius: 440px; --ring-spread: 10deg; } }
+@container (width < 820px) { [data-today-ring] { --ring-radius: 395px; --ring-spread: 15deg; } }
 [data-today-ring][data-composing] {
   --today-lift-scale: .94;
   --today-lift-margin: -2.125rem;
@@ -1112,9 +1128,10 @@
   --grid-template-columns-scene-clear: var(--app-grid-scene-clear);
   --grid-template-columns-scene-stop: var(--app-grid-scene-stop);
 }
-/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it. */
-@utility scene-ghost-left { transform: translateX(-380px) translateZ(-150px) rotateY(40deg); }
-@utility scene-ghost-right { transform: translateX(380px) translateZ(-150px) rotateY(-40deg); }
+/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it, and closer in
+ * on a narrow page, where 165px is the turned card's outer half and its air. */
+@utility scene-ghost-left { transform: translateX(calc(-1 * min(380px, 50cqw - 165px))) translateZ(-150px) rotateY(40deg); }
+@utility scene-ghost-right { transform: translateX(min(380px, 50cqw - 165px)) translateZ(-150px) rotateY(-40deg); }
 /* Day one's example ring: two small cards turned toward the front one. */
 @utility scene-example { perspective: 1200px; }
 @utility scene-example-left { transform: translateX(-160px) translateZ(-90px) rotateY(34deg); }
@@ -1152,6 +1169,8 @@
   --text-window-title: var(--app-text-window-title);
   --text-chip: var(--app-text-chip);
   --text-plugin-lead: var(--app-text-plugin-lead);
+  --text-routine-when: var(--app-text-routine-when);
+  --text-routine-gone: var(--app-text-routine-gone);
   --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }

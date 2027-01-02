@@ -17,7 +17,7 @@ const toast = (page: Page, text: string) => page.locator('[data-toast]').filter(
 test("Routines: a team routine's row shows its last run's tools, write and waiting question", async ({ fx, page }) => {
   await start(page, fx, '#/routines')
   const amazon = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Amazon payout check', exact: true }) })
-  await expect(amazon).toContainText('3 tools · Posts to Slack')
+  await expect(amazon).toContainText('3 tools, posts to Slack')
   await expect(amazon.getByRole('img', { name: 'Uses Amazon, Xero and Slack' })).toBeVisible()
   const refund = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Refund ticket watch', exact: true }) })
   await expect(refund).toContainText('Waiting on Dana to answer a question')

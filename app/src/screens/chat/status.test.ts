@@ -2,7 +2,8 @@
 // the server took the send (a timer's word); a live state that loses to an older step, or a step that loses to an older
 // live state; the line showing over the answer's own words; another turn's live words taking this turn's line; the line
 // saying the agent works on pictures that are all on screen (through the whole call that writes the page they go in, in a
-// chat opened mid-answer, which gets no live state), or saying it stopped while a picture or a second call is still to come.
+// chat opened mid-answer, which gets no live state), or saying it stopped while a picture or a second call is still to come;
+// a finished step's words staying in such a chat, or a step still at work losing its words to one that ended beside it.
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
@@ -11,7 +12,7 @@ import type { LiveFrame } from '../../agent/types'
 import { NOTICE } from '../../../shared/contract/chat-codes'
 import { FILE_IMAGES_LABEL } from '../../../shared/step-words'
 import { NOTICE_TEXT } from './notes'
-import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, statusLine as lineOf } from './status'
+import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, runningSteps, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
 
@@ -158,5 +159,53 @@ describe("the image step's line ends with its pictures", () => {
   test("another tool's step keeps its label: only the pictures' own state ends a line", () => {
     expect(line(step)).toEqual({ kind: 'step', text: 'Looking at your Shopify' })
     expect(line(making(0), places('a', 1), picture('a', 1), step)).toEqual({ kind: 'step', text: 'Looking at your Shopify' })
+  })
+})
+
+// Stored events only, as the replay gives a chat opened mid-answer: no live state says the model moved on.
+describe("a step's words end with the step", () => {
+  const use = (n: number, label: string, more: { tool?: string; helper?: string } = {}): ChatEvent => ({ type: 'step', turnId: T, stepId: `${T}.s${n}`, label, tool: 'Read', ...more })
+  const ended = (n: number): ChatEvent => ({ type: 'step.ended', turnId: T, stepId: `${T}.s${n}` })
+  const line = (...events: ChatEvent[]) => lineOf(true, view(queued, started, ...events), null, true)
+  const says = (text: string) => ({ kind: 'step', text })
+  const thinking = { kind: 'thinking', text: THINKING }
+
+  test('a finished step gives way to Thinking, and the next step names the line again', () => {
+    expect(line(use(0, 'Reading a file'))).toEqual(says('Reading a file'))
+    expect(line(use(0, 'Reading a file'), ended(0))).toEqual(thinking)
+    expect(line(use(0, 'Reading a file'), ended(0), use(1, 'Writing a file'))).toEqual(says('Writing a file'))
+  })
+
+  test('of several steps at once, the newest still at work names the line, and is the one whose tool it shows', () => {
+    const both = [use(0, 'Reading a file'), use(1, 'Searching the web')]
+    expect(line(...both, ended(0))).toEqual(says('Searching the web'))
+    expect(line(...both, ended(1))).toEqual(says('Reading a file'))
+    expect(line(...both, ended(1), ended(0))).toEqual(thinking)
+    expect(runningSteps(view(queued, started, ...both, ended(1))).map(s => s.label)).toEqual(['Reading a file'])
+  })
+
+  test('an answer stored before steps had an end keeps its newest step', () => {
+    expect(line(use(0, 'Reading a file'), use(1, 'Searching the web'))).toEqual(says('Searching the web'))
+  })
+
+  test('with every step over, a notice that holds the turn back says so', () => {
+    expect(line(use(0, 'Reading a file'), ended(0), { type: 'notice', code: NOTICE.budgetBusy })).toEqual({ kind: 'held', text: NOTICE_TEXT[NOTICE.budgetBusy] })
+  })
+
+  test("a helper's steps end with the helper, also one cut off mid-call", () => {
+    const helping = [use(0, 'Bringing in helpers', { tool: 'Agent' }), use(1, 'Reading a file', { helper: 'toolu_A' })]
+    expect(line(...helping)).toEqual(says('Reading a file'))
+    expect(line(...helping, ended(0), { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'failed' })).toEqual(thinking)
+  })
+
+  test('once its pictures are in, an image step gives the line to Thinking, and to an older step only when its own end is told', () => {
+    const image = use(1, 'Working on your images', { tool: 'mcp__inhouse__make_image' })
+    const made: ChatEvent[] = [
+      { type: 'images', turnId: T, call: 'a', count: 1, width: 1, height: 1, notMade: [] },
+      { type: 'file', turnId: T, fileId: 'f_a1', name: 'a-1.png', bytes: 1, contentType: 'image/png', image: { call: 'a', n: 1, model: 'FLUX 3.1' } },
+    ]
+    expect(line(use(0, 'Following your skill'), image, ...made)).toEqual(thinking)
+    expect(line(use(0, 'Reading a file'), image, ...made, ended(1))).toEqual(says('Reading a file'))
+    expect(line(use(0, 'Reading a file'), image, ...made, ended(1), ended(0))).toEqual(thinking)
   })
 })
