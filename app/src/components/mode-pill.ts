@@ -182,11 +182,11 @@ export function modePill(parts: Parts, words: readonly string[], start: number, 
     pick(nearest(at))
     wake()
   }
+  const letGo = () => { drag = null; delete track.dataset.dragging }
   const release = (e: PointerEvent) => {
     if (drag?.id !== e.pointerId) return
     const { moved } = drag
-    drag = null
-    delete track.dataset.dragging
+    letGo()
     // A press the browser took back (a system gesture) picks nothing more.
     if (e.type !== 'pointercancel') pick(moved ? nearest(p.at + p.speed * .05) : nearest((along(e) - middle(0)) / WORD))
     wake()
@@ -198,8 +198,11 @@ export function modePill(parts: Parts, words: readonly string[], start: number, 
   show()
 
   return {
-    go: i => { if (drag || (i === to && p.at === i)) return; to = i; wake() },
+    // A drag's own picks come back here already known. Any other pick (a key, while the pill is held) ends the drag, so the
+    // pill never rests on a word that isn't the picked one.
+    go: i => { if (i === to) return; letGo(); to = i; wake() },
     stop: () => {
+      letGo()
       cancelAnimationFrame(frame)
       track.removeEventListener('pointerdown', down)
       track.removeEventListener('pointermove', move)

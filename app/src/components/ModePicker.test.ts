@@ -149,6 +149,25 @@ describe('the pointer', () => {
     expect(pill().style.transform).toBe('translateX(156px)')
   })
 
+  test('a key pressed while the pill is held wins: letting go leaves the pill on the picked word', () => {
+    show()
+    pointer('pointerdown', at.Smart); frames(100)
+    press('ArrowRight'); frames(100)
+    pointer('pointerup', at.Smart); settle()
+    expect(checked()).toEqual(['Expert'])
+    expect(picks).toEqual(['fable'])
+    expect(pill().style.transform).toBe('translateX(156px)')
+  })
+
+  test('a mode turned off in the middle of a drag ends the drag, its grabbing cursor too', () => {
+    show()
+    pointer('pointerdown', at.Smart); pointer('pointermove', at.Smart - 20)
+    const track = document.querySelector('[data-mode-switch]')!
+    expect(track.hasAttribute('data-dragging')).toBe(true)
+    act(() => root.render(createElement(Held, { modes: MODES.filter(m => m.label !== 'Expert') })))
+    expect(track.hasAttribute('data-dragging')).toBe(false)
+  })
+
   test('a press the browser takes back picks nothing', () => {
     show()
     pointer('pointerdown', at.Expert); pointer('pointercancel', at.Expert); settle()
