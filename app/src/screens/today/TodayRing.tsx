@@ -20,9 +20,9 @@ import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } fr
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
 import { SMALL_LABEL } from './small-label'
-import { CardRoom } from './StockChart'
 import { ToolLogos } from './ToolLogos'
 import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
+import { CardRoom } from './StockChart'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
