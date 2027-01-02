@@ -42,15 +42,15 @@ const field = () => host.querySelector<HTMLTextAreaElement>('textarea')!
 const model = () => host.querySelector<HTMLButtonElement>('[data-composer-model]')!
 const press = (el: Element, key: string) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
 
-/** Opens the model menu and picks Fast. The menu is gone when this returns; its focus return, a timer, hasn't run yet. */
+/** Opens the model menu, picks Fast and closes it. The menu is gone when this returns; its focus return, a timer, hasn't run yet. */
 function pickFast() {
   vi.useFakeTimers()
   act(() => model().focus())
-  press(model(), 'Enter')
+  act(() => model().click())
   act(() => { vi.runAllTimers() })
-  const fast = [...document.querySelectorAll('[role="menuitemradio"]')].find(i => i.textContent?.includes('Fast'))!
-  press(fast, 'Enter')
-  expect(document.querySelector('[role="menu"]')).toBeNull()
+  press(document.activeElement!, 'ArrowLeft')
+  press(document.activeElement!, 'Enter')
+  expect(document.querySelector('[role="radiogroup"]')).toBeNull()
   expect(model().getAttribute('aria-label')).toBe('Model: Fast')
 }
 

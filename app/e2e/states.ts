@@ -48,6 +48,17 @@ async function sidebar(page: Page) {
 const page_ = (name: string, scenario: string, hash: string, ready: string, a11y = false): UiState =>
   ({ name, scenario, hash, ready, a11y })
 
+/** Opens the mode picker. False on a phone, which keeps its modes in "+". */
+async function openModes(page: Page): Promise<boolean> {
+  if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return false
+  // Reduced motion, so the pill is where it belongs at once and a shot never catches it as glass.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Model: Smart', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Smart', exact: true })).toBeChecked()
+  await pointerAway(page)
+  return true
+}
+
 /**
  * A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. Pressed
  * once every card has read its action and the chat rests at its end, so the row opens from the same place each time, and
@@ -169,6 +180,20 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
       await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
       await atRest(page)
+    },
+  },
+  {
+    // The mode picker as it opens: the plain pill on Smart, with its line.
+    name: 'pop-mode-picker', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => { await openModes(page) },
+  },
+  {
+    name: 'pop-mode-picker-expert', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => {
+      if (!await openModes(page)) return
+      await page.getByRole('radio', { name: 'Expert', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Model: Expert', exact: true })).toBeVisible()
+      await pointerAway(page)
     },
   },
   // Questions across the page, then every card one height, two to a row.
