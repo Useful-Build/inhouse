@@ -74,7 +74,7 @@ export async function spendOfCall(r: Resolved, f: ResolveFacts, turnId: string |
   }
   // The whole request goes out in the call: the card says what it asks for, and no one gave a price for it.
   const words = wordsOfParams(callParams(args))
-  return { makes, ...words, ...(words.what === undefined && carriesQuote(args) ? { quote: 'lost' as const } : {}) }
+  return { makes, ...words, ...(words.what === undefined && carriesQuote(args) ? { quote: 'lost' as const } : {}), ...(tool.spends.maybe ? { maybe: true as const } : {}) }
 }
 
 /** The stored title: what it makes and where, never the price (it goes out of date, and the agent reads this back). */

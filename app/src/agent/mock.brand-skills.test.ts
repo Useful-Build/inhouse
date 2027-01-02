@@ -98,8 +98,8 @@ describe('the mock: brand skills', () => {
   const all = (a: InstanceType<typeof MockAgent>) => [...a.getSnapshot().skillsExtra, ...a.read().skills]
   const extra = (n: string, visibility: 'team' | 'private', maker = 'Pat Example') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a task`, used: 'New today', mine: true, canChange: true, visibility })
   it('refuses a 26th team skill, in the words the product gives, and shares it once there is room', async () => {
-    // The sample's one shared skill plus 24 more make the team's 25.
-    const a = fresh({ skillsExtra: [extra('Waiting', 'private'), ...Array.from({ length: BRAND_TEAM_SKILLS_MAX - 1 }, (_, i) => extra(`Shared ${i}`, 'team'))] })
+    // The sample's two shared skills plus 23 more make the team's 25.
+    const a = fresh({ skillsExtra: [extra('Waiting', 'private'), ...Array.from({ length: BRAND_TEAM_SKILLS_MAX - 2 }, (_, i) => extra(`Shared ${i}`, 'team'))] })
     expect(all(a).filter(s => s.mine && (s.visibility ?? 'team') === 'team')).toHaveLength(BRAND_TEAM_SKILLS_MAX)
     const refused = await errorOf(a.setSkillSharing('Waiting', 'team'))
     expect(refused).toMatchObject({ code: 'invalid', message: TEAM_SKILLS_FULL_TEXT })

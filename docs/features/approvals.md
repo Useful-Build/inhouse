@@ -858,7 +858,8 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
-            doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
+            doesn't name, and on making or changing a Linear automation, which runs nothing by itself, the caption says "This may spend
+            credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money, convert currency, analytics (billed by use) and general write, PayPal's pay order, check out cart, refund
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
             input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
@@ -871,7 +872,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             names on every surface, Slack too, unless an input would then read like another. A tool our review says changes
             many records in one call (Klaviyo's `bulk_*`, its list membership and its tag tools) always asks, never offers "Always allow this tool", and its title says
             how many: "Bulk create events in Klaviyo (25 records)" (no count when it could be wrong: no list, two that could be it, or records that hold lists of their own, as events
-            grouped by profile do). One the service bills for running (Stripe's analytics) says "This tool can cost money each
+            grouped by profile do; nor on Linear's removal of team home resources, where one entry can be a folder). One the service bills for running (Stripe's analytics) says "This tool can cost money each
             time it runs, so it always asks first." Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.

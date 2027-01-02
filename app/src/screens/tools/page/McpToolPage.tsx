@@ -278,7 +278,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
     const app = admin && connection.path === 'signin' ? appRowOf(conn, holdsCredential) : null
     if (app !== null) {
       facts.push({
-        label: 'App ID',
+        label: 'Client ID',
         value: app === 'unshown' ? <span data-client-id-unshown>{APP_ID_UNSHOWN}</span> : <span data-client-id className="font-mono text-xs">{app.clientId}</span>,
         action: <FactLink label={`Replace ${name}'s app`} onClick={() => setReplacing(true)}>Replace</FactLink>,
       })

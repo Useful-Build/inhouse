@@ -7,10 +7,12 @@ import { Spinner } from '@/components/ui/spinner'
 import { Button } from '../../../ui'
 import { Foot } from './ConnectDialog'
 
-export function AddressStep({ value, onChange, onCheck, onCancel, checking, host, error, children }: {
+export function AddressStep({ value, onChange, onCheck, onCancel, checking, host, error, refused, children }: {
   value: string; onChange: (v: string) => void; onCheck: () => void; onCancel: () => void; checking: boolean
   /** The host being asked, for the quiet line. */
   host: string | null; error: string | null
+  /** The hub turned this address away: it has to change before it's asked again. */
+  refused: boolean
   /** Between the field and the buttons (why the last check was refused). */
   children?: ReactNode
 }) {
@@ -28,7 +30,7 @@ export function AddressStep({ value, onChange, onCheck, onCancel, checking, host
       {children}
       <Foot>
         <Button variant="ghost" size="lg" className="text-foreground" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" size="lg" disabled={checking}>{checking ? <><Spinner aria-hidden="true" />Checking</> : 'Continue'}</Button>
+        <Button type="submit" size="lg" disabled={checking || error !== null || refused}>{checking ? <><Spinner aria-hidden="true" />Checking</> : 'Continue'}</Button>
       </Foot>
     </form>
   )

@@ -577,9 +577,10 @@ export const STATES: UiState[] = [
       await toTop(page)
     },
   },
-  // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
-  // there), and one with reference pages, on its instructions and on one of them. Axe scans these two in
-  // skill-references.spec.ts.
+  // A built-in skill's page shows no instructions. Then a person's skill while its instructions are being read (the
+  // Instructions card and side rail are already there), and one with reference pages, on its instructions and on one of
+  // them. Axe scans these two in skill-references.spec.ts.
+  page_('act-skill-built-in', 'Normal', '#/skills/morning-check', 'Try asking', true),
   {
     name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
