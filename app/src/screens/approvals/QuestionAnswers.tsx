@@ -7,7 +7,7 @@ import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../../shared/question-an
 import type { StepReply } from '../../../shared/question-answers'
 
 /** How long a picked answer shows before the next question, and not at all for someone who asked for less motion. */
-const SHOWN_MS = 420
+export const SHOWN_MS = 420
 export const pickedMs = (): number => (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SHOWN_MS)
 
 /** As many columns as options, one under another where the card is narrow. */

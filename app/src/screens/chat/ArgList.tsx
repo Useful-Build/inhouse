@@ -13,10 +13,10 @@ import type { ArgRow } from './unreviewed'
  * place; the whole text is on the card either way (only its height is clamped), so nothing is cut. The button stays, as
  * "Show less" (`aria-expanded` says which), so focus never drops to the page.
  */
-function ArgValue({ row, open, onOpen }: { row: ArgRow; open: boolean; onOpen: (open: boolean) => void }) {
+function ArgValue({ row, full, open, onOpen }: { row: ArgRow; full: boolean; open: boolean; onOpen: (open: boolean) => void }) {
   const id = useId()
   const text = cn('whitespace-pre-wrap leading-body wrap-anywhere', row.rawValue && 'font-mono text-xs leading-5')
-  if (!folds(row.value)) return <span className={cn('min-w-0 grow basis-48', text)} data-arg-value>{row.value}</span>
+  if (full || !folds(row.value)) return <span className={cn('min-w-0 grow basis-48', text)} data-arg-value>{row.value}</span>
   return (
     <div className="min-w-0 grow basis-48">
       <span id={id} className={cn('block', text, !open && 'line-clamp-6')} data-arg-value data-arg-folded={open ? undefined : ''}>{row.value}</span>
@@ -34,16 +34,17 @@ function ArgValue({ row, open, onOpen }: { row: ArgRow; open: boolean; onOpen: (
  * wait behind the card's "Show N more". In the side panel (no `limit`) every row shows by its full name, the first
  * `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under them. The button stays (as "Show fewer
  * details") so focus never drops to the page. `onFolded`: told whether a row or a value still waits behind Show all.
+ * `full`: nothing is folded, where a yes needs all of it in view.
  */
-export function ArgList({ rows, limit, whole, onFolded, className }: { rows: ArgRow[]; limit?: number; whole?: boolean; onFolded?: (folded: boolean) => void; className?: string }) {
+export function ArgList({ rows, limit, whole, full = false, onFolded, className }: { rows: ArgRow[]; limit?: number; whole?: boolean; full?: boolean; onFolded?: (folded: boolean) => void; className?: string }) {
   const id = useId()
   const [all, setAll] = useState(false)
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const compact = limit !== undefined
-  const long = !compact && rows.length > ARGS_SHOWN
+  const long = !compact && !full && rows.length > ARGS_SHOWN
   const shown = compact ? rows.slice(0, limit) : all || !long ? rows : rows.slice(0, ARGS_SHOWN)
   const labels = compact ? (whole ? moneyLabels(rows) : shortLabels(rows)) : rows.map(r => r.label)
-  const folded = (long && !all) || shown.some((r, i) => folds(r.value) && !opened.has(i))
+  const folded = (long && !all) || shown.some((r, i) => !full && folds(r.value) && !opened.has(i))
   // Before the paint, so no caption ever says it shows what is still folded.
   useLayoutEffect(() => { onFolded?.(folded); return () => onFolded?.(false) }, [folded, onFolded])
   const setOpen = (i: number, open: boolean) => setOpened(o => { const next = new Set(o); if (open) next.add(i); else next.delete(i); return next })
@@ -53,7 +54,7 @@ export function ArgList({ rows, limit, whole, onFolded, className }: { rows: Arg
         {shown.map((r, i) => (
           <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-3 gap-y-0.5 border-b border-divider py-2 text-approval-row text-foreground-2 last:border-b-0" data-arg>
             <span className={cn('w-28 shrink-0 text-approval-meta text-muted-foreground wrap-anywhere', r.rawLabel && labels[i] === r.label && 'font-mono text-xs leading-5')} data-arg-label>{labels[i]}</span>
-            <ArgValue row={r} open={opened.has(i)} onOpen={open => setOpen(i, open)} />
+            <ArgValue row={r} full={full} open={opened.has(i)} onOpen={open => setOpen(i, open)} />
           </li>
         ))}
       </ul>

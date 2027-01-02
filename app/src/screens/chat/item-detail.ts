@@ -91,7 +91,6 @@ export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[]
     .filter(l => { const id = /^\d+ × variant (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Variant ${id}`) })
     .filter(l => !/^Orders: \d+(, \d+)*$/.test(l) || !l.slice('Orders: '.length).split(', ').every(n => named.has(`Order ${n}`)))
     .map(l => (/^(Variant|Product) \d+(:|$)/.test(l) ? withCatalogueNames(l, card.detail) : l))
-    .map(l => l.replace(/\b([Oo]rder) (\d+)\b/g, (own, word: string, id: string) => { const name = named.get(`Order ${id}`)?.order; return name === undefined ? own : `${word} ${name}` }))
     .map(l => withStockNames(l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }), card.detail))
 }
 

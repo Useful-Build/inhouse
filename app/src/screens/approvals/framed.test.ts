@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Approvals on a computer, where every card is one height. Ways it could break, written first:
 //  - a yes covers a line that's behind Show all: a payment taken as an order ships, a custom tool's input, a cut message;
+//  - a whole fix is approved in its panel while a step's items load, after they failed to, or with a long value folded;
+//  - how much a call is for goes behind Show all;
 //  - the second press of a double one on Approve answers in the panel that just opened;
 //  - a harmless card, or a risky one that shows everything, needs two presses;
 //  - a note, a warning or a lapsed line is counted as a row, or goes behind Show all;
@@ -10,13 +12,13 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ActionCard, Question } from '../../agent/types'
+import type { ActionCard, ActionStep, Question } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), questions: vi.fn(), answerQuestion: vi.fn(), approvals: new Set<() => void>(), phone: false }))
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), actionItems: vi.fn(), questions: vi.fn(), answerQuestion: vi.fn(), approvals: new Set<() => void>(), phone: false }))
 vi.mock('../../agent', () => ({
   demo: null,
   agent: {
-    subscribe: () => () => undefined, actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: fake.questions, answerQuestion: fake.answerQuestion,
+    subscribe: () => () => undefined, actions: fake.actions, action: fake.action, answerAction: fake.answerAction, actionItems: fake.actionItems, questions: fake.questions, answerQuestion: fake.answerQuestion,
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => ({ memberId: 'm_Admin', can: { editTechnical: false } }),
   },
@@ -55,7 +57,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   vi.useFakeTimers()
-  for (const f of [fake.actions, fake.action, fake.answerAction, fake.questions, fake.answerQuestion]) f.mockReset()
+  for (const f of [fake.actions, fake.action, fake.answerAction, fake.actionItems, fake.questions, fake.answerQuestion]) f.mockReset()
   fake.approvals.clear(); fake.phone = false
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -139,6 +141,59 @@ describe('a risky card with something behind Show all', () => {
   })
 })
 
+describe('a whole fix', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ ref: `Order ${9001 + i}`, change: 'add VIP' }))
+  const items = { items: rows.map((row, i) => ({ n: i + 1, line: row.ref, row, state: 'pending' })) }
+  const of = { rev: 1, state: 'waiting' as const, tool: { accountId: 'shopify:store', label: 'Shopify' }, records: 1, reachesCustomer: false, reversible: true, canResolve: false }
+  const TAG: ActionStep = { ...of, n: 1, id: 'ac_TAG', title: 'Tag 12 orders', summary: 'Tag 12 orders', lines: [], batch: { itemCount: 12, firstLines: [], firstRows: rows.slice(0, 10), totals: { records: 12, units: 12, unitsLabel: 'orders' } } }
+  const LONG = `${'A long message. '.repeat(44)}The end.`
+  const SEND: ActionStep = { ...of, n: 2, id: 'ac_SEND', title: 'Send in Acme', summary: 'Send in Acme', lines: ['to: "ada"', `body: ${JSON.stringify(LONG)}`, 'amount: 500'], tool: { accountId: 'mcp:acme', label: 'Acme' }, guardrail: 'unreviewed', reversible: false }
+  const open = async (...steps: ActionStep[]) => {
+    await start([card(1, { title: '2 changes', lines: [], reversible: false, steps: { items: steps, counts: { done: 0, failed: 0, unclear: 0, notRun: 0 } } })])
+    await click(yes(host)); await wait(500)
+  }
+  const button = () => yes(panel()!) as HTMLButtonElement
+
+  test('takes no yes while a step’s items load, and a No all the same', async () => {
+    let done!: (page: typeof items) => void
+    fake.actionItems.mockReturnValue(new Promise(r => { done = r }))
+    await open(TAG, SEND)
+    expect(panel()!.textContent).toContain('Loading 10 of 12.')
+    await click(button()); await key('a')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+    expect(panel()!.textContent).toContain('You can approve once every row has loaded.')
+    expect(panel()!.querySelector<HTMLButtonElement>('[data-card-answer="deny"]')!.disabled).toBe(false)
+    await act(async () => { done(items) }); await flush()
+    expect(panel()!.querySelectorAll('[data-item]')).toHaveLength(12)
+    await click(button())
+    expect(fake.answerAction.mock.calls.map(x => [x[2], x[3]])).toEqual([['approve', { steps: 2 }]])
+  })
+
+  test('takes no yes after that failed, until it’s tried again', async () => {
+    fake.actionItems.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(items)
+    await open(TAG, SEND)
+    expect(panel()!.querySelector('[role="alert"]')).not.toBeNull()
+    await click(button())
+    expect(fake.answerAction).not.toHaveBeenCalled()
+    await click([...panel()!.querySelectorAll('button')].find(b => b.textContent === 'Try again'))
+    await click(button())
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+  })
+
+  test('shows a long value and every input whole, with nothing to unfold or close', async () => {
+    await open({ ...SEND, n: 1, lines: [...SEND.lines, ...Array.from({ length: 45 }, (_, i) => `field_${i}: "x"`)] }, { ...SEND, id: 'ac_2' })
+    expect(panel()!.querySelectorAll('[data-step="1"] [data-arg]')).toHaveLength(48)
+    expect(panel()!.textContent).toContain(LONG)
+    expect(panel()!.querySelector('[data-arg-folded], [data-arg-show-all], [data-args-show-all], [aria-expanded]')).toBeNull()
+  })
+
+  test('says a custom tool’s amount on the card', async () => {
+    fake.actionItems.mockResolvedValue(items)
+    await start([card(1, { title: '2 changes', lines: [], reversible: false, steps: { items: [TAG, SEND], counts: { done: 0, failed: 0, unclear: 0, notRun: 0 } } })])
+    expect(host.querySelector('[data-step="2"]')!.textContent).toContain('Amount: 500')
+  })
+})
+
 describe('one press is enough', () => {
   test('for a risky card that shows everything, and for a harmless one with more behind Show all', async () => {
     await start([ship(1, { lines: ['No tracking number.', PAYS] }), card(2, { lines: ['a', 'b', 'c', 'd', 'e'] })])
@@ -173,6 +228,12 @@ describe('what stands on the card', () => {
     expect(rowsIn(host)).toEqual(['Tag: VIP'])
     await click(host.querySelector('[data-card-answer="change"]'))
     expect(rowsIn(host)).toEqual(['Tag: VIP', 'Tag: Gift', 'Tag: Wholesale'])
+  })
+
+  test('with room for one row, it’s how much the call is for', async () => {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.classList.contains('basis-0') ? 200 : 0 })
+    await start([card(1, { title: 'pay in Acme', guardrail: 'unreviewed', movesMoney: true, lines: ['customer: "ada"', 'description: "Trail tee"', 'currency: "usd"', 'amount: 4200'] })])
+    expect(rowsIn(host)).toEqual(['Amount4200'])
   })
 
   test('a clicked card is the marked one, and only it', async () => {
@@ -211,8 +272,14 @@ describe('a question', () => {
   test('with less motion asked for, the next question comes at once', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
     await start([], [question({ question: 'Which stores?', options: STEPS[0]!.options, steps: STEPS })])
+    fake.answerQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Every store', answers: ['Every store', '4 weeks'], answeredBy: 'm_Admin' }))
     await key('ArrowDown'); await key('1')
     expect(heading()).toBe('How far ahead?')
+    // The second press of a quick double one was meant for the question before.
+    await key('1')
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    await wait(420); await key('2')
+    expect(fake.answerQuestion).toHaveBeenCalledWith(question().id, { answers: ['Every store', '4 weeks'] })
     vi.unstubAllGlobals()
   })
 

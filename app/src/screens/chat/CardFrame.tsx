@@ -10,7 +10,7 @@ import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { Icon } from '../../ui'
 import { isTable, itemsText, moreItemsText } from './ask-card'
-import { FRAME_ROWS, frameRisk, frameRows, frameWarnings, messageOf, oneFact } from './frame-rows'
+import { amountText, FRAME_ROWS, frameRisk, frameRows, frameWarnings, messageOf, oneFact } from './frame-rows'
 import type { FrameRow } from './frame-rows'
 import { stepCard, stepLine } from './fix-steps'
 import { spendSource } from './spend-words'
@@ -181,12 +181,13 @@ function After({ card }: { card: ActionCard }) {
 
 /** A waiting whole fix's steps: each one's title and what it changes. What goes out in full is in the panel. */
 const stepRow = (card: ActionCard, s: NonNullable<ActionCard['steps']>['items'][number]) => {
-  const line = stepLine(s)
+  const own = stepCard(card, s)
+  const line = [...new Set([amountText(own), stepLine(s)])].filter(Boolean).join(', ') || null
   return (
     <li key={s.id} className={frameRow(false)} data-row data-step={s.n}>
       <span className="w-4 flex-none text-muted-foreground tabular-nums">{s.n}</span>
       <span className="line-clamp-3 min-w-0 flex-1 wrap-anywhere" data-fit>
-        <span className="font-medium text-foreground" data-step-title>{cardTitle(stepCard(card, s))}</span>{line !== null && <span className="text-muted-foreground">{` ${line}`}</span>}
+        <span className="font-medium text-foreground" data-step-title>{cardTitle(own)}</span>{line !== null && <span className="text-muted-foreground">{` ${line}`}</span>}
         {s.detail?.note && <span className="block text-warning-text" data-step-note>{s.detail.note}</span>}
       </span>
     </li>

@@ -6,8 +6,8 @@ import { factsOf, GUARDRAIL_TEXT, logoKeyOf, riskLine } from './ask-card'
 import { stepCard, stepsRisk } from './fix-steps'
 import { changeView, detailRows, plainLines } from './item-detail'
 import type { RowView } from './item-detail'
-import { moneyLabels, spendRows } from './spend-words'
-import { argRows, isUnknown, isUnreviewed, shortLabels } from './unreviewed'
+import { moneyLabels, saysAmount, spendRows } from './spend-words'
+import { argRows, inputsOf, isUnknown, isUnreviewed, shortLabels, sumOf } from './unreviewed'
 
 /** The most rows a card shows: the rest is behind Show all, in the panel. */
 export const FRAME_ROWS = 3
@@ -22,18 +22,46 @@ export type FrameRow =
   | { kind: 'input'; label: string; short: string; value: string; rawLabel?: boolean; rawValue?: boolean; spend?: true; wide?: true }
   | { kind: 'line'; text: string }
 
-/** Every row of a single action, in the server's order: a spend's own, the store's facts, then the card's inputs or lines. */
+/** How early a payment's or an unreviewed tool's input stands: what it comes to, its other amounts, a list's, any other sum, the rest. */
+function amountPlace(line: string): 0 | 1 | 2 | 3 | 4 {
+  const sum = sumOf(line)
+  if (sum === null) return 4
+  if (!saysAmount(line)) return 3
+  return sum === 'listed' ? 2 : /(?<!sub)(?:amount|total)/i.test(line.slice(0, line.indexOf(': '))) ? 0 : 1
+}
+
+/**
+ * A connected tool's call with how much first: only the first row is sure to fit a card of one height, and nobody at Inhouse
+ * ordered these. `lead`: how many of them say how much. A call that spends at a price has it in its title, so its inputs stay as they came.
+ */
+function callLines(card: ActionCard): { lines: readonly string[]; lead: number } {
+  const { lines } = inputsOf(card).card
+  if (!card.movesMoney && !isUnknown(card)) return { lines, lead: 0 }
+  const placed = lines.map(line => ({ line, at: amountPlace(line) })).sort((a, b) => a.at - b.at)
+  return { lines: placed.map(p => p.line), lead: placed.filter(p => p.at < 3).length }
+}
+
+/** Every row of a single action, in the server's order: a spend's own, the store's facts, then the card's inputs or lines. A connected tool's amounts lead. */
 export function frameRows(card: ActionCard): FrameRow[] {
-  const args = isUnreviewed(card) ? argRows(card.lines) : null
+  const call = isUnreviewed(card) ? callLines(card) : null
+  const args = call === null ? null : argRows(call.lines)
   const short = args === null ? [] : card.movesMoney || isUnknown(card) ? moneyLabels(args) : shortLabels(args)
   // Only a price's own line is drawn as a change: any other, such as a post's text, is shown as it goes out.
   const prices = card.lines.some(l => /^Variant \d+: /.test(l))
+  const inputs = args?.map((a, i): FrameRow => ({ kind: 'input', ...a, short: short[i]! }))
+  const lead = inputs === undefined ? 0 : call!.lead
   return [
+    ...(inputs?.slice(0, lead) ?? []),
     ...spendRows(card).filter(r => !r.warn).map((r): FrameRow => ({ kind: 'input', label: r.label, short: r.label, value: r.value, spend: true })),
     ...(card.detail ? detailRows(card.detail, card) : []).map((view): FrameRow => ({ kind: 'record', view })),
-    ...(args !== null ? args.map((a, i): FrameRow => ({ kind: 'input', ...a, short: short[i]! }))
-      : plainLines(card).map((text): FrameRow => { const view = prices ? changeView(text) : null; return view ? { kind: 'record', view } : { kind: 'line', text } })),
+    ...(inputs?.slice(lead) ?? plainLines(card).map((text): FrameRow => { const view = prices ? changeView(text) : null; return view ? { kind: 'record', view } : { kind: 'line', text } })),
   ]
+}
+
+/** "Amount: 500": how much a connected tool's call says it is for, for a fix's step that has one line. Null when it doesn't say. */
+export function amountText(card: ActionCard): string | null {
+  const first = isUnreviewed(card) && callLines(card).lead > 0 ? frameRows(card)[0] : undefined
+  return first?.kind === 'input' ? `${first.short}: ${first.value}` : null
 }
 
 /** What a person can't count on (no price for a spend): a warning, so never one of the rows. */

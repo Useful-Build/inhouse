@@ -23,7 +23,7 @@ import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
 import { ACTION_CARD } from '../chat/ask-look'
 import { IN_CHANNEL } from '../chat/in-channel'
-import { pickedMs, QuestionAnswers } from './QuestionAnswers'
+import { pickedMs, QuestionAnswers, SHOWN_MS } from './QuestionAnswers'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
@@ -52,6 +52,8 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   // The answer just picked, while the wide card shows it chosen, and the own words being typed.
   const [picked, setPicked] = useState<StepReply | null>(null)
   const [typed, setTyped] = useState('')
+  // When the last answer was picked: a quick second press was meant for that question, however soon the next one shows.
+  const pickedAt = useRef(-Infinity)
   const showing = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (showing.current) clearTimeout(showing.current) }, [])
   const step = Math.min(given.length, steps.length - 1)
@@ -94,9 +96,9 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
 
   // A step's option: the next question, or with the last one every answer goes.
   const pickStep = (choice: StepReply) => {
-    if (busy !== null || held || picked !== null) return
+    if (busy !== null || held || picked !== null || (wide && performance.now() - pickedAt.current < SHOWN_MS)) return
     setError(null)
-    if (wide) setPicked(choice)
+    if (wide) { pickedAt.current = performance.now(); setPicked(choice) }
     if (step === steps.length - 1) { answer(steps.length === 1 ? choice : { answers: [...given, choice] }); return }
     const next = () => { setGiven([...given, choice]); setPicked(null); setTyped('') }
     const ms = wide ? pickedMs() : 0

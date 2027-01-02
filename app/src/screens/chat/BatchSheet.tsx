@@ -222,7 +222,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
             <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
           ) : answers.length > 0 && (
             // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
-            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread || (needsAll && !complete)} tap={tap} kept={!answerable(card)} pressed={pressed}
+            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread} waits={needsAll && !complete} tap={tap} kept={!answerable(card)} pressed={pressed}
               onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
           )}
         </div>}

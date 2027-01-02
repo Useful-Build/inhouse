@@ -770,7 +770,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          {framed ? <CardSheet {...cardSheetProps}><FrameDetails card={priced}>{steps ? <FixSteps card={card} whole /> : order && <OrderRows order={order} />}</FrameDetails></CardSheet>
+          {framed ? <CardSheet {...cardSheetProps} waits={sheetFolded}><FrameDetails card={priced}>{steps ? <FixSteps card={card} whole onWaits={setSheetFolded} /> : order && <OrderRows order={order} />}</FrameDetails></CardSheet>
             : <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={inputs.unknown ? { ...priced, lines: inputs.card.lines } : priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>}
         </Suspense>
       )}

@@ -13,6 +13,9 @@ import type { Answer, CardButton, Hides } from './ask-card'
 
 /** Leaving an answer only counts after this long, so moving across the row goes straight from one to the next. */
 const LEAVE_GRACE_MS = 60
+/** Said where a yes waits for the rest of what it covers. */
+const WAITS_CAPTION = 'You can approve once every row has loaded.'
+const isYes = (a: Answer) => a.kind === 'level' || (a.kind === 'answer' && a.choice !== 'deny')
 
 export interface CardAnswersProps {
   /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). Null for answers of no one card, which bring their own `captions`. */
@@ -33,6 +36,8 @@ export interface CardAnswersProps {
   busy: boolean
   /** The card is drawn from what this tab saw last and not read yet: every answer at .5, none takes a press. */
   unread?: boolean
+  /** Some of what a yes covers isn't loaded, on a panel that must show all of it: every yes waits, a No or a change doesn't. */
+  waits?: boolean
   /** A phone's larger tap area for each answer (the panels' `TAP`). */
   tap?: string
   /** The card left waiting (and needs no check): every answer it still draws is disabled, from the keyboard too. */
@@ -51,7 +56,7 @@ export interface CardAnswersProps {
 /** The key that gives each answer on Approvals. Never one for Always allow or a tool's level: those are pressed on purpose. */
 const ANSWER_KEY: Readonly<Record<string, string>> = { approve: 'A', once: 'A', change: 'C', deny: 'N' }
 
-export function CardAnswers({ card, captions, hides, hints = false, long = false, snug = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+export function CardAnswers({ card, captions, hides, hints = false, long = false, snug = false, answers, place, busy, unread = false, waits = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -94,12 +99,12 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
           const fromEnd = (isCur && step < 0) || (a.key === was && !isCur && step > 0)
           const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === onCur)
           return (
-            <button key={a.key} type="button" disabled={held || kept} data-card-answer={a.key} data-primary={a.primary || undefined}
+            <button key={a.key} type="button" disabled={held || kept || (waits && isYes(a))} data-card-answer={a.key} data-primary={a.primary || undefined}
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
                 a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer',
-                tight && 'gap-1 px-1 text-sm', tight && a.primary && 'px-2', roomy && (a.primary ? 'px-3' : 'px-2.25'), tap)}
+                tight && 'gap-1 px-1 text-sm', tight && a.primary && 'px-2', roomy && (a.primary ? 'px-3' : 'px-2.25'), waits && isYes(a) && 'opacity-50', tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
@@ -118,7 +123,7 @@ export function CardAnswers({ card, captions, hides, hints = false, long = false
       <p aria-hidden="true" className={cn('m-0 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground', snug ? 'mt-2' : 'mt-2.5')} data-card-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
-          const c = card ? captionOf(card, a.key, hides) : { lead: '', text: captions?.[a.key] ?? '' }
+          const c = waits && isYes(a) ? { lead: '', text: WAITS_CAPTION } : card ? captionOf(card, a.key, hides) : { lead: '', text: captions?.[a.key] ?? '' }
           const isOn = a.key === shown
           return (
             <span key={a.key} id={a.key === 'always' && covers !== null ? coversId : undefined} data-caption-line

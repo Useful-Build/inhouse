@@ -38,6 +38,8 @@ export interface CardSheetProps {
   buttons: readonly CardButton[]
   /** A row or a value is still folded behind Show all (ask-card.ts `captionOf`). */
   hides?: Hides
+  /** Some of it isn't loaded: no yes goes until it is (CardAnswers.tsx). */
+  waits?: boolean
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
   pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
   /** Opened from Approvals, where the card's height hides rows: a wider panel with the card's own head. */
@@ -45,7 +47,7 @@ export interface CardSheetProps {
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, hides, pressStart, framed = false, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, hides, waits, pressStart, framed = false, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   // The answer pressed here: held at .6 while its press is out.
@@ -88,7 +90,7 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
             {changing ? (
               <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
             ) : buttons.length > 0 && (
-              <CardAnswers card={card} answers={buttons} place="sheet" hides={hides} busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
+              <CardAnswers card={card} answers={buttons} place="sheet" hides={hides} busy={busy} unread={unread} waits={waits} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
                 onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
             )}
           </div>

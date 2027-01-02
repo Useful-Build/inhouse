@@ -42,14 +42,15 @@ Approvals: Show all, and a risky card's approval (on a computer)
             (a batch's `[data-batch-sheet]`, with "Search orders") with every row whole and the card's answers
   Expected: a row that doesn't fit whole is counted with the ones behind Show all, never cut; a text longer than its three lines
             brings "Show all" too. A note, a warning, a refusal and a lapsed line stand outside the rows, always show and are
-            never counted. A card that moves money or spends, reaches customers, can't be undone, changes who has access or
+            never counted. A connected tool's call says how much first, so its amount always shows. A card that moves money or spends, reaches customers, can't be undone, changes who has access or
             uses a custom tool, and has anything behind Show all, is approved in the panel: Approve (and A, Allow once and
             Always allow) opens it, with the caption "Shows everything it does first. You approve it there.", and the yes is given
-            there with every row in view (a batch's once every page is read). So "Mark order as shipped" is never approved with
+            there with every row in view (a batch's, and a whole fix's, once every page is read: until then, or after a read that failed, no yes goes
+            and the caption says "You can approve once every row has loaded."; No still works). So "Mark order as shipped" is never approved with
             "If the store takes payment when an order ships, this takes it." out of sight. A risky card that shows all it does,
             and any other card, takes one press; No is always given in place. The panel's answers are out of reach for half
             a second as it opens, so a double press never answers in it. Groups, whole fixes (every step open in the
-            panel), purchase orders and the demo's drafts have the same height and the same Show all. A price row names its product once
+            panel, no value folded), purchase orders and the demo's drafts have the same height and the same Show all. A price row names its product once
   Covered:  src/screens/approvals/framed.test.ts, src/screens/chat/frame-rows.test.ts, src/screens/chat/item-detail.test.ts,
             e2e/approvals-page.spec.ts, e2e/states.ts (pop-approvals-show-all)
   Gaps:     in a chat a card keeps its own look: a short risky card shows every row there, a long one or a batch is still approved
@@ -890,7 +891,8 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             `[data-card-caption]`, `[data-card-more]` ("1 input", Show more; on Approvals on a computer Show all), `[data-card-sheet]`
   Expected: the title says what will be made, how many and the price ("Generate 1 image for 0.15 credits"), the rows say
             What, Model and Balance ("1.73 credits, 1.58 after"), and the answers are Approve and No, never Allow once or
-            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." The
+            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." (on the card on Approvals on a
+            computer "Shows everything it does first. You approve it there.", and this one in its panel). The
             call's own arguments (often only a quote's id) wait behind Show more, exactly as they go out, under "These
             details are from Higgsfield's quote for this call. What goes out is below, as it's sent." The price, count
             and balance are what the tool answered our server; What and Model are what our server sent it with that quote.
