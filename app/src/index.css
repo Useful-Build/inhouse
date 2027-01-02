@@ -171,8 +171,8 @@
   --app-menu-account: min(270px, calc(100vw - 36px));
   --app-popover-notifications: min(380px, calc(100vw - 36px));
   --app-select-menu: min(320px, calc(100vw - 32px));
-  --app-problem-panel: min(540px, calc(100vw - 40px));
-  --app-run-panel-wide: min(940px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
+  --app-problem-panel: min(560px, calc(100vw - 40px));
+  --app-run-panel-wide: min(960px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
   --app-activity-panel: min(440px, calc(100vw - 40px)); /* an Activity line, opened */
 
   /* windows (Window sizes): the width, where the top sits and the tallest it gets. On desktop a window centers in the room
@@ -293,6 +293,8 @@
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
   --app-text-window-title: 22px;               /* the review window's title */
   --app-text-plugin-lead: 17px;                /* a Plugins list with nothing in it: what that means */
+  --app-text-routine-when: 17px;               /* a routine's schedule, at the head of its panel */
+  --app-text-routine-gone: 14.5px;             /* a deleted routine's name */
   --app-tracking-card: -0.01em;
   --app-tracking-section: -0.015em;
   --app-tracking-stat: -0.02em;
@@ -1167,6 +1169,8 @@
   --text-window-title: var(--app-text-window-title);
   --text-chip: var(--app-text-chip);
   --text-plugin-lead: var(--app-text-plugin-lead);
+  --text-routine-when: var(--app-text-routine-when);
+  --text-routine-gone: var(--app-text-routine-gone);
   --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }

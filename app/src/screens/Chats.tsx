@@ -47,7 +47,7 @@ import { AnswerFiles } from './chat/AnswerFiles'
 import { FileChip } from './chat/FileChip'
 import { placesOf, readyWords } from './chat/made-images'
 import { drawnOf, helpersBack } from './chat/view'
-import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
+import { helpersTurn, liveBlocks, liveKind, runningSteps, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { FramePage } from '../shell/frame-page'
@@ -228,6 +228,7 @@ function Thread() {
   const cardWait = newest?.role === 'agent' ? cardWaitOf(newest.part) : composerCard
   const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null, cardWait)
   const thinkingText = statusWords(line)
+  const atWork = runningSteps(view)
   // The task's clock (task-clock.ts): from the person's message through every step and card until the chat stops working on
   // it; while a question waits on the person (not answering), only a clock already running carries on.
   const sending = run !== undefined && (run.runId === null || run.sends > 0)
@@ -704,7 +705,7 @@ function Thread() {
                         )
                     }).toSpliced(beforeRules, 0, ...words)}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
-                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} count={ready} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={atWork} count={ready} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
                     {!streaming && line !== null && line.kind !== 'words' && b.at + b.ms.length === msgs.length && <StatusLine line={line} start={clockStart} className="mt-3" />}
                     {/* What this answer saved, and the places of the pictures it's making. */}
@@ -722,7 +723,7 @@ function Thread() {
                   {pendingMark ? [marker(pendingMark)] : undefined}
                   {helpersFold(`steps:${pendingKey}`)}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
-                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} count={ready} {...liveHelpers} onToggle={onToggleLong} />}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={atWork} count={ready} {...liveHelpers} onToggle={onToggleLong} />}
                   {null}
                   {view?.live != null && filesUnder(new Set([view.live]), [])}
                 </ThreadRow>,
@@ -739,7 +740,7 @@ function Thread() {
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
           slot across blank and active states, so the first step of a first question is heard. */}
-      <div role="status" className="sr-only">{[spokenStatus(ctx.data, thinkingText, view?.liveSteps), ready].filter(Boolean).join('. ')}</div>
+      <div role="status" className="sr-only">{[spokenStatus(ctx.data, thinkingText, atWork), ready].filter(Boolean).join('. ')}</div>
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}
