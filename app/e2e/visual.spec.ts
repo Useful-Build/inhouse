@@ -90,7 +90,7 @@ for (const theme of THEMES) {
   for (const s of STATES) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
-      if (!s.act) await growToContent(page)
+      if (!s.act || s.whole) await growToContent(page)
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }

@@ -49,7 +49,7 @@ The Memory page's lines, newest first: the team's and Sam's own, each with who s
 ## routines.json
 
 - `need`: lowest stage index (0 Watch, 1 Act, 2 Run)
-- `builtIn`: set up by Inhouse: listed under Built-in checks
+- `builtIn`: set up by Inhouse: listed under Built-in Checks
 - `drafts`: a run of it has drafted an approval (Drafts for your approval, else Read only)
 - `last`: the newest run: `last.tools` are the tools its steps called (their logo keys), `last.write` is 'slack' when it posted to Slack or 'tools' when it changed another tool, and `last.openQuestion` says who it waits on, never the question
 - `runs`: recent runs, newest first, as the routine panel lists them (outcome: running, done, failed or skipped; trace: recorded steps; summary: what it did in the server's fixed words; quiet: it found nothing to do; privateTo: only that person reads it, so it has no report). What each other run wrote is in routine-reports.json

@@ -799,7 +799,7 @@ Chat: a file deleted from the Library
             gone the line stands alone under the words. A restore puts each picture back in its own place. Both show at
             once in every open tab, in a task that is open or was opened before, and the same after a reload, for
             everyone who can see the task, its owner too, whoever deleted it. The large viewer closes only when the picture on screen goes, and a restore never opens it. The same in a routine run's sheet: the
-            count beside Saved files leaves the deleted ones out. The files brought into the agent's folder for the
+            count beside Saved Files leaves the deleted ones out. The files brought into the agent's folder for the
             next turn leave out the deleted ones, and a restored one comes back. An answer with nothing deleted looks
             as it did. Who may open a file's address hasn't changed: a task's owner can still open a deleted one they have the
             address of, and nobody else can. A picture that exists but can't be read still has its file card
