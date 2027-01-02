@@ -1231,6 +1231,28 @@ Chat: New Task's composer
   Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
             e2e/new-chat-reload-layout.spec.ts
 
+Chat: the mode picker
+  Path:     the message box on Today, a blank New Task or a task -> "Model: Smart"
+  Selector: `[data-composer-model]`; the pop-up is the dialog "Model" with `[data-mode-switch]` (a radio group "Model"),
+            `[data-mode-pill]` and `[data-mode-glass]`
+  Expected: on a computer, one small switch: Fast, Smart and Expert side by side on a 240 by 34px gray track with a 78 by
+            28px pill on the picked one, in a 256px menu, and the picked mode's line under it (`modeSub`: its cost shows
+            only on the model it ships on). The models' names and who chooses them are on Settings, Models. Drag the pill,
+            press a word, or use the arrow keys, Home and End: each picks at once, stops at the ends and leaves the menu
+            open, and the button's name follows. Enter, Escape or a press elsewhere closes it, and focus goes back to the
+            button unless the person is already in the field. It opens with focus on the picked mode, which a screen
+            reader hears with its line. At rest the pill is plain and nothing draws; while it's held or moving it
+            clears to glass that bends the words at its edge, then lands plain. With less motion on it's at the picked
+            word at once and never glass. Neither moves the message box. A mode an Admin turned off isn't there and the
+            track is narrower, with no hole; with one mode left the message box shows its name with no button or menu,
+            and "Pick another model" on a refused message puts the caret in the field. Each word takes a press 44px high.
+            A phone keeps its modes as a list in "+", strongest first, each with what it runs on
+  Covered:  src/components/ModePicker.test.ts (order, a mode off, one left, keys, drag, the glass and less motion),
+            src/components/Composer.menu-focus.test.ts (where focus goes), e2e/models-and-scroll.spec.ts (sizes, drag, keys,
+            modes off), e2e/composer-flex.spec.ts (the pill stays at rest), e2e/menu-reopen.spec.ts, e2e/menus.spec.ts,
+            the `pop-mode-picker` and `pop-mode-picker-expert` states (pictures and the accessibility scan)
+  Gaps:     how the glass looks as it moves is checked by eye
+
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
   Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "Needs Attention" and
@@ -2102,7 +2124,7 @@ Chat: time markers
             demo's time after a reload)
 
 Chat: model switch marker
-  Path:     a chat -> Model: Smart -> Fast -> ask
+  Path:     a chat -> Model: Smart -> Fast -> ask ("Chat: the mode picker")
   Selector: `[data-thread-marker="model"]`
   Expected: "Switched to <model label>" above an answer turn whose model differs from the answer before it (answers
             without a model don't count; a change inside one card isn't marked; a model the Models list doesn't name

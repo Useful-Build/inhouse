@@ -196,8 +196,8 @@ Settings: Task Models
             which older rows may hold. The default is saved by name (`g:mode`), Expert's as "Max", the name it had; both read
             as Expert. Instant (`haiku`) is gone: a default saved as Instant reads as Smart, a new message on it is refused
             (`model_off`) and the page reads its mode list again, and work stored on it (a queued message, an answered
-            question, a job, a claimed routine run) starts on the default. Only Usage and Change history still name it. The
-            message box says what each mode runs on. The cost words under a name ("Costs the most.", "Costs the least.") show
+            question, a job, a claimed routine run) starts on the default. Only Usage and Change history still name it. On a
+            phone the message box says what each mode runs on. The cost words under a name ("Costs the most.", "Costs the least.") show
             only while the mode runs the model it ships on. A new model or effort applies from the next message: a task already going (a
             question's or an approval's answer, a check-back, a background job's next step) finishes on the model and
             effort it started with, at that model's price and ceiling. An Opus or Fable turn's `researcher`

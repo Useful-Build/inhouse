@@ -224,7 +224,7 @@ async function pickFast(page: Page): Promise<void> {
   await expect(menu).toBeVisible()
   if ((await menu.getAttribute('aria-label')) === 'Model: Fast') return
   await menu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
+  await page.getByRole('radio', { name: 'Fast', exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveAttribute('aria-label', 'Model: Fast')
 }

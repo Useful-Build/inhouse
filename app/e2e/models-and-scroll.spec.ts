@@ -12,6 +12,8 @@ async function start(page: Page, hash = '#/today') {
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage }) }
 const picker = (page: Page, label: string) => page.getByRole('button', { name: `Model: ${label}` })
+const modeMenu = (page: Page) => page.getByRole('dialog', { name: 'Model', exact: true })
+const modes = (page: Page) => modeMenu(page).getByRole('radio')
 const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking for ${mode}: ${value}`, exact: true })
 const model = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Model for ${mode}: ${value}`, exact: true })
 const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: mode, exact: true })
@@ -21,17 +23,14 @@ const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.bo
 test('Models: Expert, Smart and Fast with Smart default; switching one off hides it; effort persists and Reset demo clears it', async ({ page }) => {
   await start(page)
   await picker(page, 'Smart').click()
-  const items = page.getByRole('menuitemradio')
-  await expect(items).toHaveCount(3)
-  await expect(items.nth(0)).toContainText('Expert')
-  await expect(items.nth(0)).toContainText('Opus 5.6 · Extra high')
-  await expect(items.nth(0)).toContainText('Hard problems. Costs the most.')
-  await expect(items.nth(1)).toContainText('Smart')
-  await expect(items.nth(1)).toContainText(/Opus 5\.6 · Medium.*Best for everyday work\./)
-  await expect(items.nth(2)).toContainText('Fast')
-  await expect(items.nth(2)).toContainText(/Sonnet 5\.6 · Medium.*Quick questions\. Costs the least\./)
-  await expect(items.nth(1)).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText('Admins choose which models the team can use, in Settings.')).toBeVisible()
+  const items = modes(page)
+  await expect(items).toHaveText(['Fast', 'Smart', 'Expert'])
+  await expect(items.nth(0)).toHaveAccessibleDescription('Quick questions. Costs the least.')
+  await expect(items.nth(1)).toHaveAccessibleDescription('Best for everyday work.')
+  await expect(items.nth(2)).toHaveAccessibleDescription('Hard problems. Costs the most.')
+  await expect(items.nth(1)).toBeChecked()
+  // What each runs on is the Models page's to say.
+  await expect(modeMenu(page)).not.toContainText(/Opus|Sonnet|Admins/)
   await keep(page, '1440-mode-picker')
   await page.keyboard.press('Escape')
 
@@ -76,8 +75,7 @@ test('Models: Expert, Smart and Fast with Smart default; switching one off hides
   await page.goto('/?demo#/today')
   await expect(picker(page, 'Fast')).toBeVisible()
   await picker(page, 'Fast').click()
-  await expect(page.getByRole('menuitemradio')).toHaveCount(2)
-  await expect(page.getByRole('menuitemradio', { name: /Expert/ })).toHaveCount(0)
+  await expect(modes(page)).toHaveText(['Fast', 'Smart'])
   await page.keyboard.press('Escape')
 
   // Effort persists across a reload.
@@ -115,8 +113,62 @@ test('An Admin gives Expert another model: the column saves it, the message box 
 
   await page.goto('/?demo#/today')
   await picker(page, 'Smart').click()
-  const items = page.getByRole('menuitemradio')
-  await expect(items).toHaveText([/^Expert.*Fable 5\.2 · Extra high/, /^Smart.*Opus 5\.6 · Medium/])
+  await expect(modes(page)).toHaveText(['Smart', 'Expert'])
+  // On another model its cost is no longer the most.
+  await expect(modes(page).nth(1)).toHaveAccessibleDescription('Hard problems.')
+  await expect(modes(page).nth(0)).toHaveAccessibleDescription('Best for everyday work.')
+})
+
+test('The mode picker: drag, a press and the keys pick; a mode that is off leaves no hole, and with one left there is no menu', async ({ page }) => {
+  await start(page)
+  await picker(page, 'Smart').click()
+  const track = page.locator('[data-mode-switch]'), pill = page.locator('[data-mode-pill]'), glass = page.locator('[data-mode-glass]')
+  await atRest(page)
+  const places = async () => { const t = await box(track), p = await box(pill), m = await box(modeMenu(page)); return { track: [t.width, t.height], pill: [p.width, p.height], from: p.x - t.x, menu: m.width } }
+  await expect.poll(places).toEqual({ track: [240, 34], pill: [78, 28], from: 81, menu: 256 })
+  await expect(glass).toHaveCSS('opacity', '0')
+
+  // Held, the pill is glass; dragged to Expert it picks it, lands there and is plain again.
+  const composer = await box(page.locator('[data-composer]'))
+  const from = await box(pill)
+  await page.mouse.move(from.x + 39, from.y + 14)
+  await page.mouse.down()
+  await expect(glass).toHaveCSS('opacity', '1')
+  await page.mouse.move(from.x + 117, from.y + 14, { steps: 8 })
+  await expect(picker(page, 'Expert')).toBeVisible()
+  await page.mouse.up()
+  await expect(glass).toHaveCSS('opacity', '0')
+  await expect.poll(async () => (await places()).from).toBe(159)
+  await expect.poll(() => box(page.locator('[data-composer]'))).toEqual(composer)
+
+  // A press on a word, then the keys; Enter closes it.
+  await modes(page).nth(0).click()
+  await expect(picker(page, 'Fast')).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(modes(page).nth(2)).toBeFocused()
+  await expect(picker(page, 'Expert')).toBeVisible()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect(modes(page).nth(1)).toBeChecked()
+  await page.keyboard.press('Enter')
+  await expect(modeMenu(page)).toHaveCount(0)
+  await expect(picker(page, 'Smart')).toBeFocused()
+
+  await page.goto('/?demo#/settings/team-modes')
+  await modeSwitch(page, 'Expert').click()
+  await expect(modeSwitch(page, 'Expert')).not.toBeChecked()
+  await page.goto('/?demo#/today')
+  await picker(page, 'Smart').click()
+  await atRest(page)
+  await expect.poll(async () => (await places()).track).toEqual([162, 34])
+  await page.keyboard.press('Escape')
+
+  await page.goto('/?demo#/settings/team-modes')
+  await modeSwitch(page, 'Fast').click()
+  await expect(modeSwitch(page, 'Fast')).not.toBeChecked()
+  await page.goto('/?demo#/today')
+  await expect(page.locator('[data-composer-model]')).toHaveText('Model: Smart')
+  await expect(picker(page, 'Smart')).toHaveCount(0)
 })
 
 test('Settings search finds Models by its name, effort, Thinking effort and each mode label', async ({ page }) => {
