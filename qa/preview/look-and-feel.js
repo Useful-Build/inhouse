@@ -44,7 +44,7 @@ for (const [hash, title] of SCREENS) {
   });
 }
 await qa.step(`A chat at ${width}`, async () => {
-  const chat = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").first();
+  const chat = pg.getByRole("group", { name: /^Recent tasks$/i }).getByRole("button").first();
   await qa.click(chat, "The first recent chat");
   const log = pg.getByRole("log", { name: "Conversation" });
   await qa.waitFor(log, "The chat", { timeout: 10000 });

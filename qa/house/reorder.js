@@ -14,7 +14,7 @@ const waiting = log.locator('[data-action-card="waiting"]');
 const answer = log.locator("[data-answer-card]").last();
 const NAME = "QA reorder";
 async function openTask() {
-  const row = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").filter({ hasText: NAME }).first();
+  const row = pg.getByRole("group", { name: /^Recent tasks$/i }).getByRole("button").filter({ hasText: NAME }).first();
   if (!(await row.waitFor({ timeout: 15000 }).then(() => true, () => false))) await skip("no QA reorder task: the plan stage didn't leave one");
   await qa.click(row, "The QA reorder task");
   await qa.waitFor(log, "The task", { timeout: 10000 });

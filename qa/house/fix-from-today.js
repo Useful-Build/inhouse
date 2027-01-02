@@ -36,7 +36,7 @@ const hash = () => pg.evaluate(() => location.hash);
 
 /** Opens this run's task from the sidebar and gives its card's title on Today (its first 60 characters). */
 async function openTask() {
-  const row = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").filter({ hasText: NAME }).first();
+  const row = pg.getByRole("group", { name: /^Recent tasks$/i }).getByRole("button").filter({ hasText: NAME }).first();
   if (!(await row.waitFor({ timeout: 15000 }).then(() => true, () => false))) await skip("no QA fix task: the start stage didn't leave one");
   const [, mo, d, h, mi, title] = NAME.exec(clean(await row.innerText()));
   const now = Date.now(), at = Date.UTC(new Date(now).getUTCFullYear(), Number(mo) - 1, Number(d), Number(h), Number(mi));
@@ -118,7 +118,9 @@ async function approveOnly(allowed, what) {
     await qa.hold(250);
   }
   qa.note(`order ${order}, card ${state}: ${clean(text).slice(-300)}`);
-  await qa.check(`Every step is done (order ${order})`, async () => state === "sent" && (read.titles.length === 1 || text.includes(`All ${read.titles.length} steps are done.`)));
+  // The app's own words (server/outbox/group/card.ts stepsResult); a card of one step has none of these.
+  const n = read.titles.length, all = n === 2 ? "Both steps are done." : `All ${n} steps are done.`;
+  await qa.check(`Every step is done (order ${order})`, async () => state === "sent" && (n === 1 || text.includes(all)));
   return order;
 }
 
@@ -201,7 +203,7 @@ const STAGES = {
       await qa.click(pg.getByRole("menuitem", { name: "Rename" }), "Rename");
       await qa.fill(bar.getByRole("textbox", { name: "Task title" }), name, { label: "Task title" });
       await pg.keyboard.press("Enter");
-      await qa.waitFor(pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").filter({ hasText: name }), "Its QA name in the sidebar", { timeout: 8000 });
+      await qa.waitFor(pg.getByRole("group", { name: /^Recent tasks$/i }).getByRole("button").filter({ hasText: name }), "Its QA name in the sidebar", { timeout: 8000 });
     });
   },
 
