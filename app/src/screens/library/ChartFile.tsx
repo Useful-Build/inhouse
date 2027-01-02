@@ -60,8 +60,8 @@ export function ChartFileActions({ text, card, download }: { text: string; card:
   const { block } = chart
   const save = async () => {
     try {
-      const drawn = card.current?.querySelector<HTMLElement>('[data-md-chart][data-state="ready"]')
-      if (!drawn) throw new Error('the chart is not drawn')
+      const drawn = card.current?.querySelector<HTMLElement>('[data-md-chart]')
+      if (!drawn) throw new Error('the chart has no card')
       await saveChartPng(drawn, block.title)
       setFailed(false)
     } catch (e) {

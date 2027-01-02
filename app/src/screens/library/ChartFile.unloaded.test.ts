@@ -41,10 +41,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 const show = async (what: ReactNode, until: () => boolean) => {
-  // Loaded (or refused) first: what the wait below waits for is the app's own answer to it, never the load.
-  await import('./ChartFile').catch(() => {})
   await act(async () => root.render(createElement(TooltipProvider, null, what)))
-  await act(async () => { await vi.waitFor(() => { if (!until()) throw new Error('not yet') }) })
+  // React draws as each `act` ends, so each look has its own.
+  await vi.waitFor(async () => { await act(async () => { await Promise.resolve() }); if (!until()) throw new Error('not yet') }, { timeout: 5000 })
 }
 
 test.each(['card', 'drawings'] as const)('the tile says so in its place when the %s will not load, and keeps its name', async what => {

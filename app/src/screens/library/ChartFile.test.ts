@@ -170,6 +170,14 @@ describe('the window', () => {
     expect(downloads).toHaveBeenCalledTimes(1)
   })
 
+  test('keeps Download while its text is on its way', async () => {
+    vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue('/api/library/x/download')
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const w = await open(file({ text: undefined }))
+    expect(button(w, 'Download')).toBeDefined()
+    expect(button(w, 'Save as PNG')).toBeUndefined()
+  })
+
   test('a file that cannot be read says so and keeps Download', async () => {
     vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue('/api/library/x/download')
     vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()

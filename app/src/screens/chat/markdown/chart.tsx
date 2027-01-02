@@ -7,7 +7,7 @@
 // header lines have said so far and a quiet box where the chart goes, at the drawn chart's height; once it closes, the
 // chart (its code loads with the first one, src/charts/, one lazy chunk). A block that can't be read, or a drawing that
 // throws, is a card saying so with the reason, over the block's source.
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { chartBlockCsv, readDrawableChart } from '../../../../shared/chart-block'
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
@@ -31,8 +31,9 @@ const charts = () => import('../../../charts').then(moduleOrWait)
 /** A block's chart and nothing round it: what the card holds, and (`bare`) a Library tile. */
 export const Drawing = lazy(async () => {
   const { default: Chart, modelOfBlock } = await charts()
-  function BlockDrawing({ block, height, drawn, bare }: { block: ChartBlock; height: number; drawn: boolean; bare?: boolean }) {
+  function BlockDrawing({ block, height, drawn, bare, onMount }: { block: ChartBlock; height: number; drawn: boolean; bare?: boolean; onMount?: () => void }) {
     const model = useMemo(() => modelOfBlock(block), [block])
+    useEffect(() => { onMount?.() }, [onMount])
     return <Chart model={model} height={height} drawn={drawn} bare={bare} />
   }
   return { default: BlockDrawing }
@@ -49,8 +50,9 @@ function rememberDrawn(source: string) {
   if (drawnBlocks.size > DRAWN_KEPT) drawnBlocks.delete(drawnBlocks.values().next().value!)
 }
 
-/** Saves a drawn card as its PNG. Throws when the browser can't draw it. */
+/** Saves a drawn card as its PNG. Throws when the browser can't draw it, or the chart isn't in the card yet: a picture of its words alone would pass for the chart. */
 export async function saveChartPng(card: HTMLElement, title: string | undefined): Promise<void> {
+  if (!card.querySelector('[data-chart] svg')) throw new Error('the chart is not drawn yet')
   saveBlob(chartFileName(title), await chartPng(card))
 }
 
@@ -62,11 +64,11 @@ export function ChartFromSource({ source, word, Source }: { source: string; word
 }
 
 /** The chart drawing in its area: the legend's row comes out of the area, so every chart's area is the same height. */
-function ChartArea({ block, height, drawn }: { block: ChartBlock; height: number; drawn: boolean }) {
+function ChartArea({ block, height, drawn, onMount }: { block: ChartBlock; height: number; drawn: boolean; onMount?: () => void }) {
   const legend = (block.type === 'line' || block.type === 'area' || block.type === 'bar') && block.columns.length >= 2
   return (
     <Suspense fallback={<div style={{ height }} />}>
-      <Drawing block={block} height={legend ? height - LEGEND_PX : height} drawn={drawn} />
+      <Drawing block={block} height={legend ? height - LEGEND_PX : height} drawn={drawn} onMount={onMount} />
     </Suspense>
   )
 }
@@ -77,6 +79,9 @@ export function ChartCard({ block, source, Source, plain = false }: { block: Cha
   const [code, setCode] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
   const [pngFailed, setPngFailed] = useState(false)
+  /** The drawing is in the card: its code loads after the card's own. */
+  const [ready, setReady] = useState(false)
+  const onMount = useCallback(() => setReady(true), [])
   // Read once: whether this card's chart plays its entrance can't change while it plays.
   const [drawn] = useState(() => drawnBlocks.has(source))
   useEffect(() => { rememberDrawn(source) }, [source])
@@ -91,7 +96,7 @@ export function ChartCard({ block, source, Source, plain = false }: { block: Cha
     )
   }
   return (
-    <div ref={card} data-md-chart data-state="ready" role="figure" {...(block.title !== undefined ? { 'aria-labelledby': titleId } : { 'aria-label': name })} className={CARD}>
+    <div ref={card} data-md-chart data-state={ready ? 'ready' : 'drawing'} role="figure" {...(block.title !== undefined ? { 'aria-labelledby': titleId } : { 'aria-label': name })} className={CARD}>
       <div className={HEAD}>
         <Heading title={block.title} subtitle={block.subtitle} id={titleId} />
         <div data-chart-skip><ViewSwitch view={view} onChange={setView} /></div>
@@ -99,7 +104,7 @@ export function ChartCard({ block, source, Source, plain = false }: { block: Cha
       <div data-chart-body className="relative px-4 leading-4" style={{ minHeight: CHART_BODY_PX }}>
         {/* The chart stays drawn behind the table: switching back doesn't draw it again, and Save PNG saves the chart. */}
         <div data-chart-area className={cn(view === 'table' && 'invisible')}>
-          <ChartArea block={block} height={CHART_BODY_PX} drawn={drawn} />
+          <ChartArea block={block} height={CHART_BODY_PX} drawn={drawn} onMount={onMount} />
         </div>
         {view === 'table' && <div data-chart-skip className="absolute inset-x-4 inset-y-0"><Suspense fallback={null}><Table block={block} label={`${name}, table`} /></Suspense></div>}
       </div>

@@ -163,8 +163,9 @@ export function Viewer({ file, place, at, step = 0, from, onClose, onLeave, onDo
   const details: [string, ReactNode][] = rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v])
   const drawn = (onPhone: boolean) => (file.chart ? <ChartPreview text={chartText} onFail={() => setUndrawn(file.id)} /> : <Preview file={file} phone={onPhone} />)
   const downloadButton = <Button size="lg" className={cn(!phone && 'w-full')} onClick={onDownload}><Icon name="download" size={phone ? 18 : 16} />Download</Button>
-  const actions = !file.chart || chartText === 'failed' || undrawn === file.id ? downloadButton
-    : chartText && <ChartBoundary source={file.id} instead={downloadButton}><Suspense fallback={null}><ChartFileActions key={file.id} text={chartText.text} card={preview} download={downloadButton} /></Suspense></ChartBoundary>
+  // Download until the chart's own buttons are there, so the window always has a way to the file.
+  const actions = !file.chart || chartText === null || chartText === 'failed' || undrawn === file.id ? downloadButton
+    : <ChartBoundary source={file.id} instead={downloadButton}><Suspense fallback={downloadButton}><ChartFileActions key={file.id} text={chartText.text} card={preview} download={downloadButton} /></Suspense></ChartBoundary>
   return (
     <Window onClose={onClose} label={`File: ${file.name}`} size={phone ? 'lg' : 'file'}>
       <div className={cn('flex items-center gap-2.5 border-b border-divider pr-3.5 pl-5.5', phone ? 'pt-3.5 pb-3' : 'min-h-14.5 flex-none py-2.5')}>
