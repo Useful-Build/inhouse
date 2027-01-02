@@ -5,6 +5,7 @@
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
+//  - the low stock card's line wasn't there, or ran over the card's number, off its face or through its detail;
 //  - a card with long facts clipped a value (a product's name with its code among them), cut its detail through a line or ran anything off its face, or a value too
 //    long for its lines couldn't be read in full;
 //  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
@@ -486,6 +487,29 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
     .filter(e => getComputedStyle(e).transitionDuration.split(',').some(x => parseFloat(x) > 0.001) && getComputedStyle(e).transitionProperty !== 'none')
     .map(e => `${e.tagName.toLowerCase()}.${e.className}: ${getComputedStyle(e).transitionProperty}`))
   expect(moving).toEqual([])
+})
+
+test('The low stock card: its stock to today and on to the day it is gone, between the facts and the number', async ({ fx, page }) => {
+  await open(page, fx)
+  await turnTo(page, RUNOUT)
+  const chart = frontCard(page).getByRole('img', { name: 'Stock fell from 38 to 12 since Nov 8 and reaches zero on Nov 20.' })
+  await expect(chart).toBeVisible()
+  await expect(chart.locator('text')).toHaveText(['12 left today', 'Nov 8', 'Nov 16', 'Nov 20'])
+  await expect(page.locator('[data-card-chart]')).toHaveCount(1)
+  // Layout boxes, which the card's place in the 3D ring doesn't change: the facts, the line, the number, the suggestion.
+  const room = await frontCard(page).locator('[data-ring-front-face]').evaluate(el => {
+    const at = (sel: string) => { const e = el.querySelector<HTMLElement>(sel)!; return { top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight } }
+    const detail = el.querySelector<HTMLElement>('[data-card-detail]')!
+    const last = el.querySelector<HTMLElement>('[data-fix-note]')!
+    const room = at('[data-card-room]'), number = el.querySelector<HTMLElement>('[data-card-lead]')!.parentElement!
+    return {
+      lines: detail.clientHeight / parseFloat(getComputedStyle(detail).lineHeight), fits: el.querySelector<HTMLElement>('[data-card-chart]')!.offsetHeight <= room.bottom - room.top,
+      clear: number.offsetTop >= room.bottom, inside: last.offsetTop + last.offsetHeight <= el.clientHeight,
+    }
+  })
+  expect(Math.abs(room.lines - 2)).toBeLessThan(0.1)
+  expect(room).toMatchObject({ fits: true, clear: true, inside: true })
+  await shot(page, 'today-stock-chart')
 })
 
 // Longer words than the sample's, put into the demo's bundle for this test alone: the tightest card a check can write (a
