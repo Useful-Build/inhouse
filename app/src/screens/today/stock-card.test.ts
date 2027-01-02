@@ -23,9 +23,11 @@ await Promise.all([import('../../charts'), import('./FixCard'), scenesReady])
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 354 }) })
-afterAll(() => { if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width) })
+// jsdom lays nothing out: the chart's box, as wide as the card's text and as tall as its room.
+const SIZES = { clientWidth: 354, clientHeight: 54 }
+const real = Object.keys(SIZES).map(k => [k, Object.getOwnPropertyDescriptor(Element.prototype, k)!] as const)
+beforeAll(() => { for (const [k, size] of Object.entries(SIZES)) Object.defineProperty(Element.prototype, k, { configurable: true, get: () => size }) })
+afterAll(() => { for (const [k, was] of real) Object.defineProperty(Element.prototype, k, was) })
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>

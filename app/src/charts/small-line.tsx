@@ -5,8 +5,10 @@
 import { fmtDay } from '@/lib/format'
 import { scaleLinear } from 'd3-scale'
 import { area, line } from 'd3-shape'
+import { useRef } from 'react'
 import { display } from '../state/display'
-import { type ChartModel, xTime } from './model'
+import { type ChartModel, checkModel, xTime } from './model'
+import { useElementSize } from './parent-size'
 import { CHAR_W, spacedLabels } from './x'
 
 export interface SmallForm {
@@ -21,7 +23,14 @@ const ROOM = { top: 9, right: 32, bottom: 17, left: 6 }
 /** The note starts this far right of its dot, this far above the line, and no higher than its own cap height allows. */
 const NOTE = { gap: 9, rise: 6, top: 6 }
 
-export function SmallLine({ model, small, width, height }: { model: ChartModel; small: SmallForm; width: number; height: number }) {
+export function SmallLine({ model, small }: { model: ChartModel; small: SmallForm }) {
+  checkModel(model)
+  const box = useRef<HTMLDivElement>(null)
+  const width = useElementSize(box, 'width'), height = useElementSize(box, 'height')
+  return <div ref={box} data-chart={model.type} className="h-full">{width > 0 && height > 0 && <Line model={model} small={small} width={width} height={height} />}</div>
+}
+
+function Line({ model, small, width, height }: { model: ChartModel; small: SmallForm; width: number; height: number }) {
   const [series] = model.series
   const values = series!.values.filter(v => v !== null)
   if (model.series.length !== 1 || values.length !== series!.values.length || values.length < 3) throw new Error('Chart: the small form draws one series of three days or more, with no gaps.')
@@ -41,9 +50,10 @@ export function SmallLine({ model, small, width, height }: { model: ChartModel; 
   const noteX = Math.min(px + NOTE.gap, width - Math.ceil(small.note.length * CHAR_W))
   const covered = read.filter((_, i) => i < at && read[i + 1]![0] >= noteX).map(p => p[1])
   const noteY = Math.max(NOTE.top, Math.min(py, ...covered) - NOTE.rise)
-  // The dot's own date gives way when the three don't fit: its note says which day it is.
+  // The dot's own date gives way when the three don't fit: its note says which day it is. The first date starts at its day,
+  // so its middle is half its words further on.
   const dates = [0, at, last]
-  const shown = spacedLabels(dates.map(i => points[i]![0]), dates.map(i => words[i]!)).length === dates.length ? dates : [0, last]
+  const shown = spacedLabels(dates.map(i => points[i]![0] + (i === 0 ? (words[0]!.length * CHAR_W) / 2 : 0)), dates.map(i => words[i]!)).length === dates.length ? dates : [0, last]
   return (
     <svg width={width} height={height} role="img" aria-label={small.label} className="block overflow-visible">
       <line x1={0} x2={width} y1={base} y2={base} className="stroke-border-strong" shapeRendering="crispEdges" />

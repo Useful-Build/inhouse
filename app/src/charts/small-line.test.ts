@@ -11,9 +11,10 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const WIDTH = 354, HEIGHT = 50
-const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => WIDTH }) })
-afterAll(() => { if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width) })
+const SIZES = { clientWidth: WIDTH, clientHeight: HEIGHT }
+const real = Object.keys(SIZES).map(k => [k, Object.getOwnPropertyDescriptor(Element.prototype, k)!] as const)
+beforeAll(() => { for (const [k, size] of Object.entries(SIZES)) Object.defineProperty(Element.prototype, k, { configurable: true, get: () => size }) })
+afterAll(() => { for (const [k, was] of real) Object.defineProperty(Element.prototype, k, was) })
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -22,7 +23,7 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 const draw = (days: string[], left: (number | null)[], note = '20 left today') => {
   const model: ChartModel = { type: 'area', x: { kind: 'date', values: days }, series: [{ name: 'Stock', values: left, color: 'var(--chart-1)' }], format: String }
-  act(() => root.render(createElement(Chart, { model, height: HEIGHT, small: { label: 'Stock fell.', note } })))
+  act(() => root.render(createElement(Chart, { model, small: { label: 'Stock fell.', note } })))
 }
 const q = (sel: string) => host.querySelector(sel)!
 const num = (el: Element, name: string) => Number(el.getAttribute(name))
@@ -66,6 +67,17 @@ test('gone the same day: the note stays on the card and clear of the line, and t
   const under = line.filter((_, i) => i === line.length - 1 || line[i + 1]![0] >= x)
   for (const [, y] of under) expect(num(note, 'y')).toBeLessThan(y)
   expect(dates()).toEqual(['Nov 8', 'Nov 16'])
+})
+
+test('the first date and the dot\'s own never touch: the dot\'s gives way', () => {
+  for (let ahead = 1; ahead <= 40; ahead++) {
+    const end = new Date(Date.UTC(2026, 10, 16 + ahead)).toISOString().slice(0, 10)
+    draw(['2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', end], [21, 18, 15, 12, 0])
+    const [first, next] = [...host.querySelectorAll('[data-chart-x]')]
+    const half = (next!.textContent!.length * 6.6) / 2
+    expect(num(next!, 'x') - half, `${ahead} days ahead`).toBeGreaterThan(num(first!, 'x') + first!.textContent!.length * 6.6)
+  }
+  expect(dates()).toEqual(['Nov 13', 'Dec 26'])
 })
 
 test('a gap has no small form: it throws, never a line through a day nobody knows', () => {

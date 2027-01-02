@@ -4,7 +4,8 @@
 //  2. one shop's card draws another shop's stock, or a store with no name mixes with the next one's;
 //  3. a card with too few days, or of another kind, carries days; the last day isn't the number the card says;
 //  4. a product Shopify doesn't count is recorded;
-//  5. the stored days outlive what a card can draw, or go while one still draws them.
+//  5. a read late in the evening is kept under the UTC day, not the brand's;
+//  6. the stored days outlive what a card can draw, or go while one still draws them.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { HubResult } from '../../hub/index/contract.ts'
@@ -60,6 +61,20 @@ describe('what a check records', () => {
     // A read from earlier that day, stored late, changes nothing.
     await recordDayLevel(db, { shop: 'store-a', variantId: variant(1), date: TODAY, available: 99, readAtMs: NOW - 1 }).run()
     expect((await rows())[1]).toEqual(row('store-a', TODAY, 15, NOW))
+  })
+
+  it.each([
+    ['America/New_York', '2026-11-16T05:00:00Z'],
+    ['Asia/Tokyo', '2026-11-15T15:00:00Z'],
+  ])('a day ends at the brand\'s own midnight, in %s', async (tz, midnight) => {
+    await db.prepare("UPDATE settings SET value_json = ? WHERE key = 'g:tz'").bind(JSON.stringify(tz)).run()
+    await connect('store-a')
+    const at = Date.parse(midnight), before = at - HOUR / 2, after = at + HOUR / 2
+    // Both reads fall on one UTC day.
+    expect(new Date(before).getUTCDate()).toBe(new Date(after).getUTCDate())
+    await check(before, 20)
+    await check(after, 18)
+    expect(await rows()).toEqual([row('store-a', '2026-11-15', 20, before), row('store-a', TODAY, 18, after)])
   })
 
   it('by shop, and none for a store the hub names no shop for', async () => {

@@ -430,8 +430,11 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hears it as a sentence. The `stock-reads` task records each counted product's units by shop and brand-local day as it
             reads them (`stock_day_levels`, migration 0967, kept 16 days): the day keeps its newest read, and the line's last
             point is the number the card counts. With fewer than 3 days recorded before the card's own, days that don't read, or
-            no shop named by the hub, the card is as it was without a line, with no frame and no words about it. The detail gives up
-            lines for the chart but keeps one; on a card too full for both, the chart goes
+            no shop named by the hub, the card is as it was without a line, with no frame and no words about it. With stock on its
+            way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today",
+            and tells a screen reader how many on the way it doesn't count; the title's day still counts them. The line never
+            costs the card a word: a card with one sits tighter above it (`card-chart` in src/index.css), and where the detail
+            would still lose a line, as under a two-line title with three lines of detail, the card has no line and its usual spacing
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
@@ -451,7 +454,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             and one spent as a draft still count, so a pace over them may read low: it is marked, not corrected. It isn't marked for a sell-out of a
             day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
             product only. The Normal scenario's low stock card keeps its older words. The stock line starts with the first check after the
-            release that added it, draws straight over a day no check read, and doesn't say that stock on its way is counted in the run-out day
+            release that added it and draws straight over a day no check read
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"

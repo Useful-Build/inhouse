@@ -494,21 +494,22 @@ test('The low stock card: its stock to today and on to the day it is gone, betwe
   await turnTo(page, RUNOUT)
   const chart = frontCard(page).getByRole('img', { name: 'Stock fell from 38 to 12 since Nov 8 and reaches zero on Nov 20.' })
   await expect(chart).toBeVisible()
+  await expect(frontCard(page).locator('[data-card-detail]')).toHaveText('Fieldhouse Goods takes 4 days to deliver, so an order placed today lands just in time. 1 other item needs an order too.')
   await expect(chart.locator('text')).toHaveText(['12 left today', 'Nov 8', 'Nov 16', 'Nov 20'])
   await expect(page.locator('[data-card-chart]')).toHaveCount(1)
-  // Layout boxes, which the card's place in the 3D ring doesn't change: the facts, the line, the number, the suggestion.
+  // Layout boxes, which the card's place in the 3D ring doesn't change: the detail whole, the line, the number, the suggestion.
   const room = await frontCard(page).locator('[data-ring-front-face]').evaluate(el => {
     const at = (sel: string) => { const e = el.querySelector<HTMLElement>(sel)!; return { top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight } }
     const detail = el.querySelector<HTMLElement>('[data-card-detail]')!
     const last = el.querySelector<HTMLElement>('[data-fix-note]')!
     const room = at('[data-card-room]'), number = el.querySelector<HTMLElement>('[data-card-lead]')!.parentElement!
     return {
-      lines: detail.clientHeight / parseFloat(getComputedStyle(detail).lineHeight), fits: el.querySelector<HTMLElement>('[data-card-chart]')!.offsetHeight <= room.bottom - room.top,
+      whole: detail.scrollHeight <= detail.clientHeight, chart: el.querySelector<HTMLElement>('[data-card-chart]')!.offsetHeight, room: room.bottom - room.top,
       clear: number.offsetTop >= room.bottom, inside: last.offsetTop + last.offsetHeight <= el.clientHeight,
     }
   })
-  expect(Math.abs(room.lines - 2)).toBeLessThan(0.1)
-  expect(room).toMatchObject({ fits: true, clear: true, inside: true })
+  expect(room).toMatchObject({ whole: true, chart: room.room, clear: true, inside: true })
+  expect(room.chart).toBeGreaterThanOrEqual(46)
   await shot(page, 'today-stock-chart')
 })
 

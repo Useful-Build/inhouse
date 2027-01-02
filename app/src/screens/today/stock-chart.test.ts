@@ -1,5 +1,6 @@
 // What the low stock card's chart says. Ways it could break, written first: a card read a day later calls yesterday's stock
-// today's; stock that rose is said to have fallen; days that don't add up (none, out of order, past the run-out day) draw.
+// today's; stock that rose is said to have fallen; days that don't add up (none, out of order, past the run-out day) draw;
+// with stock on its way, the units on hand are said to last as long as all of it, or to run out when none is left.
 import { expect, test } from 'vitest'
 import type { Problem } from '../../agent'
 import { reorderOf } from '../../../shared/reorder'
@@ -11,6 +12,8 @@ const say = cardWords({ timeZone: 'America/New_York', locale: 'en-US' })
 const supply = { supplier: null, deliveryDays: null, minOrder: null, packSize: null, unitCost: null }
 /** 12 left at 3 a day: gone on Nov 20. */
 const { reorder } = reorderOf(TODAY, [{ variantId: 'v', sku: null, title: 'Cap', stock: { sold: 42, available: 12, incoming: 0, ordered: 0 }, supply, readAtMs: 1 }])!
+/** The same pace with 60 on the way and 30 days to deliver, so it's still time to order. */
+const coming = (available: number) => reorderOf(TODAY, [{ variantId: 'v', sku: null, title: 'Cap', stock: { sold: 42, available, incoming: 60, ordered: 0 }, supply: { ...supply, deliveryDays: 30 }, readAtMs: 1 }])!.reorder
 const days = (...left: number[]): Problem['stockDays'] => left.map((n, i) => ({ date: `2026-11-${String(16 - left.length + 1 + i).padStart(2, '0')}`, left: n }))
 const chart = (stockDays: Problem['stockDays'], today = TODAY) => stockChartOf({ stockDays, reorder }, today, say)
 
@@ -27,6 +30,26 @@ test('a card read on a later day says which day its stock is of, and that a day 
   expect(chart(days(21, 18, 15, 12), '2026-11-17')).toMatchObject({ note: '12 left on Nov 16', label: 'Stock fell from 21 to 12 since Nov 13, as read on Nov 16, and reaches zero on Nov 20.' })
   expect(chart(days(21, 18, 15, 12), '2026-11-20')!.label).toMatch(/and reaches zero today\.$/)
   expect(chart(days(21, 18, 15, 12), '2026-11-21')!.label).toMatch(/and was due to reach zero on Nov 20\.$/)
+})
+
+test('with stock on its way, the line ends when the units on hand are gone, not on the card\'s later day, and says so', () => {
+  const some = coming(6)
+  expect(some.lines[0]!.runOut).toBe('2026-12-08')
+  expect(stockChartOf({ stockDays: days(15, 12, 9, 6), reorder: some }, TODAY, say)).toEqual({
+    days: ['2026-11-13', '2026-11-14', '2026-11-15', TODAY, '2026-11-18'], left: [15, 12, 9, 6, 0],
+    note: '6 on hand today', label: 'Stock on hand fell from 15 to 6 since Nov 13 and reaches zero on Nov 18, not counting 60 on the way.',
+  })
+})
+
+test('none on hand with stock on its way: the line is at zero today, and nothing says it gets there later', () => {
+  const none = coming(0)
+  expect(none.lines[0]!.runOut).toBe('2026-12-06')
+  const at = (today: string) => stockChartOf({ stockDays: days(9, 6, 3, 0), reorder: none }, today, say)
+  expect(at(TODAY)).toEqual({
+    days: ['2026-11-13', '2026-11-14', '2026-11-15', TODAY, TODAY], left: [9, 6, 3, 0, 0],
+    note: '0 on hand today', label: 'Stock on hand fell from 9 to 0 since Nov 13, not counting 60 on the way.',
+  })
+  expect(at('2026-11-17')!.label).toBe('Stock on hand fell from 9 to 0 since Nov 13, as read on Nov 16, not counting 60 on the way.')
 })
 
 test('no days, one day, days out of order or past the run-out day, and a card with no sum have no chart', () => {

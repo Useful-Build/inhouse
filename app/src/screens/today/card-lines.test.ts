@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A finding card's lines. Ways it could break, written first: a short value with a code ("Ridge Compass (P4-0089)") is cut
 // though the detail could give it a line; on a full card a value's third line takes the detail's last one, or pushes the
-// lead number or the suggestion off the card; a card that empties later keeps the old, tighter clamps; a chart takes the
-// detail's last line, or stays away once there is room.
+// lead number or the suggestion off the card; a card that empties later keeps the old, tighter clamps; a chart takes a
+// line of the detail's words, or stays away once there is room.
 // jsdom lays nothing out, so the sizes come from a small model of the card: a fixed height the values and the detail share.
 import { describe, expect, test } from 'vitest'
 import { fitCardLines } from './card-lines'
@@ -39,11 +39,20 @@ describe('fitCardLines', () => {
     c.room.shared = 5
     expect(c.fit()).toEqual({ value: 3, detail: 2, over: false })
   })
-  test('a chart takes lines from the detail but never the last one: then the card is as it is without a chart', () => {
-    expect(card(6, { value: 1, detail: 3, chart: 3 }).fit()).toEqual({ value: 1, detail: 2, over: false, chart: true })
-    const full = card(4, { value: 1, detail: 3, chart: 3 })
-    expect(full.fit()).toEqual({ value: 1, detail: 3, over: false, chart: false })
-    full.room.shared = 5
-    expect(full.fit()).toEqual({ value: 1, detail: 1, over: false, chart: true })
+  test('a chart beside the whole detail is shown', () => {
+    expect(card(7, { value: 1, detail: 3, chart: 3 }).fit()).toEqual({ value: 1, detail: 3, over: false, chart: true })
+    expect(card(5, { value: 1, detail: 1, chart: 3 }).fit()).toEqual({ value: 1, detail: 1, over: false, chart: true })
+    // A fourth line of detail is cut with or without a chart.
+    expect(card(7, { value: 1, detail: 4, chart: 3 }).fit()).toEqual({ value: 1, detail: 3, over: false, chart: true })
+  })
+  test('a chart that would take a line of the detail isn\'t: the card is the one without a chart, until it has room', () => {
+    for (const shared of [3, 4, 5, 6]) for (const value of [1, 3]) {
+      const wants = { value, detail: 3 }
+      expect(card(shared, { ...wants, chart: 3 }).fit(), `${shared} lines`).toEqual({ ...card(shared, wants).fit(), chart: false })
+    }
+    const full = card(6, { value: 1, detail: 3, chart: 3 })
+    full.fit()
+    full.room.shared = 7
+    expect(full.fit()).toEqual({ value: 1, detail: 3, over: false, chart: true })
   })
 })
