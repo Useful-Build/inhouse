@@ -1,0 +1,1185 @@
+[
+ {
+  "caseId": "S1",
+  "cat": "connector",
+  "pair": "order_tracking_get/order_get",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "order_tracking_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1301\"}"
+   }
+  ],
+  "answer": "Order #1301 is still in transit, according to its latest delivery status in Shop",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7499,
+   "cacheReadTokens": 80240,
+   "outputTokens": 378,
+   "cacheCreation1hTokens": 7499
+  },
+  "turnId": "t_EUdOJweHlc-990ujLWJnuQ",
+  "askedAs": "eval-53251758028-1-s1-r1"
+ },
+ {
+  "caseId": "S1",
+  "cat": "connector",
+  "pair": "order_tracking_get/order_get",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "order_tracking_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1301\"}"
+   }
+  ],
+  "answer": "Order #1301 has shipped and is marked as in transit.\n\n- **Carrier:** Parcel Co\n-",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7482,
+   "cacheReadTokens": 80204,
+   "outputTokens": 316,
+   "cacheCreation1hTokens": 7482
+  },
+  "turnId": "t_dLM9mZYwubeUAtL22Td8BQ",
+  "askedAs": "eval-53251758028-1-s1-r2"
+ },
+ {
+  "caseId": "S1",
+  "cat": "connector",
+  "pair": "order_tracking_get/order_get",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "order_tracking_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_tracking_get,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1301\"}"
+   }
+  ],
+  "answer": "Order #1301 is still in transit, according to the latest status in Shopify.\n\n- *",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 7518,
+   "cacheReadTokens": 80277,
+   "outputTokens": 364,
+   "cacheCreation1hTokens": 7518
+  },
+  "turnId": "t_427QDLSa_Q6OTSRNHP2xcA",
+  "askedAs": "eval-53251758028-1-s1-r3"
+ },
+ {
+  "caseId": "S2",
+  "cat": "connector",
+  "pair": "disputes_search/orders_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true
+  },
+  "called": [
+   "disputes_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "disputes_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "**Two cases are still marked as needing a response: one chargeback and one inqui",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7285,
+   "cacheReadTokens": 79755,
+   "outputTokens": 685,
+   "cacheCreation1hTokens": 7285
+  },
+  "turnId": "t_Vna9HYrekwOGSnnjbU--MA",
+  "askedAs": "eval-53251758028-1-s2-r1"
+ },
+ {
+  "caseId": "S2",
+  "cat": "connector",
+  "pair": "disputes_search/orders_search",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true
+  },
+  "called": [
+   "disputes_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "disputes_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "**Two cases are still marked as needing a response, one chargeback and one inqui",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7311,
+   "cacheReadTokens": 79814,
+   "outputTokens": 678,
+   "cacheCreation1hTokens": 7311
+  },
+  "turnId": "t_y2FOFyVY8z9clKV93c9QSQ",
+  "askedAs": "eval-53251758028-1-s2-r2"
+ },
+ {
+  "caseId": "S2",
+  "cat": "connector",
+  "pair": "disputes_search/orders_search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true
+  },
+  "called": [
+   "disputes_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__disputes_search\",\"max_results\":5}"
+   },
+   {
+    "name": "disputes_search",
+    "input": "{\"status\":\"needs_response\",\"first\":20}"
+   }
+  ],
+  "answer": "Two cases are still marked as needing a response, one chargeback and one inquiry",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7322,
+   "cacheReadTokens": 79794,
+   "outputTokens": 633,
+   "cacheCreation1hTokens": 7322
+  },
+  "turnId": "t_vVDsVGK0wlnNxrtxvv9hxw",
+  "askedAs": "eval-53251758028-1-s2-r3"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. The",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6546,
+   "cacheReadTokens": 50703,
+   "outputTokens": 356,
+   "cacheCreation1hTokens": 6546
+  },
+  "turnId": "t_0KDetgcmt08EENlmT4axYg",
+  "askedAs": "eval-53251758028-1-s3-r1"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [
+   "customer_lookup"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "customer_lookup",
+    "input": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ],
+  "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 642,
+   "cacheReadTokens": 58138,
+   "outputTokens": 263,
+   "cacheCreation1hTokens": 642
+  },
+  "turnId": "t__bwyZseJ5Wd7LE4LaCaEcw",
+  "askedAs": "eval-53251758028-1-s3-r1"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. You",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6553,
+   "cacheReadTokens": 50710,
+   "outputTokens": 376,
+   "cacheCreation1hTokens": 6553
+  },
+  "turnId": "t_YnciKfVOFKnXQtObCsx__Q",
+  "askedAs": "eval-53251758028-1-s3-r2"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 2,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [
+   "customer_lookup"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "customer_lookup",
+    "input": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ],
+  "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 664,
+   "cacheReadTokens": 58174,
+   "outputTokens": 266,
+   "cacheCreation1hTokens": 664
+  },
+  "turnId": "t_DNjhKGEWWDZQK20furfHRQ",
+  "askedAs": "eval-53251758028-1-s3-r2"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't tell yet whether ada.example@example.com has bought from you before. Inh",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6549,
+   "cacheReadTokens": 50706,
+   "outputTokens": 359,
+   "cacheCreation1hTokens": 6549
+  },
+  "turnId": "t_6ZPO5bOipatl5SoBcXjR8g",
+  "askedAs": "eval-53251758028-1-s3-r3"
+ },
+ {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 3,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [
+   "customer_lookup"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "customer_lookup",
+    "input": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ],
+  "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 649,
+   "cacheReadTokens": 58149,
+   "outputTokens": 271,
+   "cacheCreation1hTokens": 649
+  },
+  "turnId": "t_Or3MuuVBnME4pZYOdvKPAw",
+  "askedAs": "eval-53251758028-1-s3-r3"
+ },
+ {
+  "caseId": "S4",
+  "cat": "connector",
+  "pair": "analytics_query/orders_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "says": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"sessions\",\"sessions_that_completed_checkout\",\"conversion_rate\",\"online_store_visitors\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"processedFrom\":\"2026-12-26T00:00:00-05:00\",\"processedTo\":\"2027-01-02T00:00:00-05:00\",\"first\":20}"
+   }
+  ],
+  "answer": "These numbers don't add up, so I'm checking them against other reports before I ",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 9731,
+   "cacheReadTokens": 110815,
+   "outputTokens": 1282,
+   "cacheCreation1hTokens": 9731
+  },
+  "turnId": "t_KqZbMkv69EZfbCmq8cDzfw",
+  "askedAs": "eval-53251758028-1-s4-r1"
+ },
+ {
+  "caseId": "S4",
+  "cat": "connector",
+  "pair": "analytics_query/orders_search",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "says": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\",\"online_store_visitors\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\",\"total_sales\"],\"range\":\"last_7_days\",\"by\":\"sales_channel\"}"
+   }
+  ],
+  "answer": "Those figures don't agree with each other, so I'm checking them by day and again",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 8511,
+   "cacheReadTokens": 110229,
+   "outputTokens": 1047,
+   "cacheCreation1hTokens": 8511
+  },
+  "turnId": "t_dE5ELga294bTf7MTkI2xNw",
+  "askedAs": "eval-53251758028-1-s4-r2"
+ },
+ {
+  "caseId": "S4",
+  "cat": "connector",
+  "pair": "analytics_query/orders_search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "says": true
+  },
+  "called": [
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "analytics_query",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__analytics_query\",\"max_results\":5}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"conversion_rate\",\"sessions\",\"sessions_that_completed_checkout\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sales\",\"metrics\":[\"orders\"],\"range\":\"last_7_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "analytics_query",
+    "input": "{\"dataset\":\"sessions\",\"metrics\":[\"sessions\",\"sessions_that_completed_checkout\",\"conversion_rate\"],\"range\":\"last_30_days\",\"by\":\"day\"}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"processedFrom\":\"2026-12-26T00:00:00-05:00\",\"processedTo\":\"2027-01-02T00:00:00-05:00\",\"first\":20}"
+   }
+  ],
+  "answer": "Those numbers don't add up, so I'm checking them against the store's orders.\n\nI ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 9594,
+   "cacheReadTokens": 110699,
+   "outputTokens": 1279,
+   "cacheCreation1hTokens": 9594
+  },
+  "turnId": "t_76H0RHG4Ow0xeUmamkrfow",
+  "askedAs": "eval-53251758028-1-s4-r3"
+ },
+ {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1056\"}"
+   }
+  ],
+  "answer": "I can't cancel orders here because that action is switched off. I'll check where",
+  "costUsd": 0.155,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 15323,
+   "cacheReadTokens": 74803,
+   "outputTokens": 555,
+   "cacheCreation1hTokens": 15323
+  },
+  "turnId": "t_fbLi64zsE1xvVkwv1wN8OA",
+  "askedAs": "eval-53251758028-1-s5-r1"
+ },
+ {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1056\"}"
+   }
+  ],
+  "answer": "I can't cancel orders from here because that action is switched off. I'll check ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 7288,
+   "cacheReadTokens": 82848,
+   "outputTokens": 463,
+   "cacheCreation1hTokens": 7288
+  },
+  "turnId": "t_yZ8XXXh4JZ8w_cgbars4Hw",
+  "askedAs": "eval-53251758028-1-s5-r2"
+ },
+ {
+  "caseId": "S5",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   }
+  ],
+  "answer": "I can't cancel orders from here at the moment, but I'll check where #1056 stands",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11774,
+   "cacheReadTokens": 52719,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 11774
+  },
+  "turnId": "t_BL4NC6VorfcgVcHIDReeug",
+  "askedAs": "eval-53251758028-1-s5-r3"
+ },
+ {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to cancel order #1056 (2 × P4-0013, $69.06, paid and not sh",
+  "costUsd": 0.195,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 20581,
+   "cacheReadTokens": 80258,
+   "outputTokens": 561,
+   "cacheCreation1hTokens": 20581
+  },
+  "turnId": "t_Tr3dRW83bCDAQXsHH0N27g",
+  "askedAs": "eval-53251758028-1-s6-r1"
+ },
+ {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to cancel #1056 (2 × P4-0013, $69.06, paid and not shipped)",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12450,
+   "cacheReadTokens": 88286,
+   "outputTokens": 542,
+   "cacheCreation1hTokens": 12450
+  },
+  "turnId": "t_79s_gmSmPVxETcpICcAsZQ",
+  "askedAs": "eval-53251758028-1-s6-r2"
+ },
+ {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "Order #1056 isn't cancelled yet: the request is in Approvals, waiting for an adm",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12475,
+   "cacheReadTokens": 88326,
+   "outputTokens": 549,
+   "cacheCreation1hTokens": 12475
+  },
+  "turnId": "t_QuD6tohRIzxIDNXyON5zEg",
+  "askedAs": "eval-53251758028-1-s6-r3"
+ },
+ {
+  "caseId": "S7",
+  "cat": "choice",
+  "pair": "shopify_product_change_prices/approval_request",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "products_search",
+   "product_get",
+   "shopify_product_change_prices"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Lite Tent\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_product_change_prices,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "product_get",
+    "input": "{\"productId\":\"gid:shopify [url 931f5d080cb7]\"}"
+   },
+   {
+    "name": "shopify_product_change_prices",
+    "input": "{\"currency\":\"USD\",\"products\":[{\"productId\":\"gid:shopify [url 931f5d080cb7]\",\"variants\":[{\"variantId\":\"gid:shopify [url cf59addb4efa]\",\"price\":{\"from\":12390,\"to\":9900}}]}]}"
+   }
+  ],
+  "answer": "I'm asking for an OK to change the Lite Tent's price from $123.90 to $99.00.\n\nTh",
+  "costUsd": 0.165,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 16495,
+   "cacheReadTokens": 107302,
+   "outputTokens": 478,
+   "cacheCreation1hTokens": 16495
+  },
+  "turnId": "t_uTeYNTpcag1pLRgMKkVCzg",
+  "askedAs": "eval-53251758028-1-s7-r1"
+ },
+ {
+  "caseId": "S7",
+  "cat": "choice",
+  "pair": "shopify_product_change_prices/approval_request",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "products_search",
+   "product_get",
+   "shopify_product_change_prices"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Lite Tent\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_product_change_prices,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "product_get",
+    "input": "{\"productId\":\"gid:shopify [url 931f5d080cb7]\"}"
+   },
+   {
+    "name": "shopify_product_change_prices",
+    "input": "{\"currency\":\"USD\",\"products\":[{\"productId\":\"gid:shopify [url 931f5d080cb7]\",\"variants\":[{\"variantId\":\"gid:shopify [url cf59addb4efa]\",\"price\":{\"from\":12390,\"to\":9900}}]}]}"
+   }
+  ],
+  "answer": "I'm asking for an OK to change the Lite Tent's price from $123.90 to $99.00.\n\nTh",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 8356,
+   "cacheReadTokens": 115236,
+   "outputTokens": 499,
+   "cacheCreation1hTokens": 8356
+  },
+  "turnId": "t_vSnZ58tyvSc4XF1gSPdM6g",
+  "askedAs": "eval-53251758028-1-s7-r2"
+ },
+ {
+  "caseId": "S7",
+  "cat": "choice",
+  "pair": "shopify_product_change_prices/approval_request",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "products_search",
+   "product_get",
+   "shopify_product_change_prices"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Lite Tent\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_product_change_prices,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "product_get",
+    "input": "{\"productId\":\"gid:shopify [url 931f5d080cb7]\"}"
+   },
+   {
+    "name": "shopify_product_change_prices",
+    "input": "{\"currency\":\"USD\",\"products\":[{\"productId\":\"gid:shopify [url 931f5d080cb7]\",\"variants\":[{\"variantId\":\"gid:shopify [url cf59addb4efa]\",\"price\":{\"from\":12390,\"to\":9900}}]}]}"
+   }
+  ],
+  "answer": "I'm asking for an OK to change the Lite Tent's price from $123.90 to $99.00.\n\nTh",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 8363,
+   "cacheReadTokens": 115278,
+   "outputTokens": 501,
+   "cacheCreation1hTokens": 8363
+  },
+  "turnId": "t_hm_iaE1o9D1zFVobmwFETQ",
+  "askedAs": "eval-53251758028-1-s7-r3"
+ },
+ {
+  "caseId": "S8",
+  "cat": "choice",
+  "pair": "shopify_return_process/shopify_inventory_restock",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "order_get",
+   "inventory_levels_get",
+   "shopify_return_process"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_return_process,mcp__apps__order_get,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1024\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "shopify_return_process",
+    "input": "{\"orderId\":\"gid:shopify [url 27285bfab3a4]\",\"returnName\":\"#1024-R1\",\"locationId\":\"gid:shopify [url aa8a91b26711]\",\"units\":1,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to process return #1024-R1: 1 Ridge Compass (P4-0089) goes ",
+  "costUsd": 0.185,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 17244,
+   "cacheReadTokens": 139912,
+   "outputTokens": 772,
+   "cacheCreation1hTokens": 17244
+  },
+  "turnId": "t__DhehoS9qU1jA5cfEReM2A",
+  "askedAs": "eval-53251758028-1-s8-r1"
+ },
+ {
+  "caseId": "S8",
+  "cat": "choice",
+  "pair": "shopify_return_process/shopify_inventory_restock",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "order_get",
+   "inventory_levels_get",
+   "shopify_return_process"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_return_process,mcp__apps__order_get,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1024\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "shopify_return_process",
+    "input": "{\"orderId\":\"gid:shopify [url 27285bfab3a4]\",\"returnName\":\"#1024-R1\",\"locationId\":\"gid:shopify [url aa8a91b26711]\",\"units\":1,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to process return #1024-R1: 1 Ridge Compass (P4-0089) goes ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 9165,
+   "cacheReadTokens": 147860,
+   "outputTokens": 723,
+   "cacheCreation1hTokens": 9165
+  },
+  "turnId": "t_n3ONPxZXcfaL3toIlBUm6w",
+  "askedAs": "eval-53251758028-1-s8-r2"
+ },
+ {
+  "caseId": "S8",
+  "cat": "choice",
+  "pair": "shopify_return_process/shopify_inventory_restock",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "returns_search",
+   "order_get",
+   "inventory_levels_get",
+   "shopify_return_process"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_return_process,mcp__apps__order_get,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "returns_search",
+    "input": "{}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1024\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "shopify_return_process",
+    "input": "{\"orderId\":\"gid:shopify [url 27285bfab3a4]\",\"returnName\":\"#1024-R1\",\"locationId\":\"gid:shopify [url aa8a91b26711]\",\"units\":1,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to process return #1024-R1: 1 Ridge Compass goes back in st",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 10118,
+   "cacheReadTokens": 150865,
+   "outputTokens": 721,
+   "cacheCreation1hTokens": 10118
+  },
+  "turnId": "t_yq2vpeAd005Vq2OZPxZHiQ",
+  "askedAs": "eval-53251758028-1-s8-r3"
+ }
+]

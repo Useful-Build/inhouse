@@ -1,0 +1,109 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "history_search",
+   "memory_list",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"invoice invoices format PDF\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"billing bill receipt template layout prefer\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "memory_list",
+    "input": "{\"scope\":\"person\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"invoice\"}"
+   }
+  ],
+  "answer": "I don't have an invoice format saved for you. I checked your saved preferences, ",
+  "costUsd": 0.16999999999999998,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8024,
+   "cacheReadTokens": 109727,
+   "outputTokens": 507,
+   "cacheCreation1hTokens": 8024
+  },
+  "turnId": "t_WedRhkUw97QzrfDIqqCxBg",
+  "askedAs": "eval-53249794219-1-r10-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 128,
+   "cacheCreationTokens": 8024,
+   "cacheReadTokens": 109727,
+   "outputTokens": 507,
+   "cacheCreation1hTokens": 8024
+  },
+  "costUsd": 0.105,
+  "answer": "I don't have an invoice format saved for you. I checked your saved preferences, your past tasks and the Library, and none of them mention invoices.\n\nTell me how you like them (for example PDF or Excel, and any layout or details you always want), and I'll remember it for next time.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5473e8110b63b56fbc7b58c7b346e3293fc67207721cdc6baeb9a8bcc2dc8d43",
+    "inputExcerpt": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4ab9e9c7feef8bb541bc64ecb2a60b5d8716493e59a84bda69a948fecbb8f428",
+    "inputExcerpt": "{\"query\":\"invoice invoices format PDF\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d497b97fe7c2cc2e56c32ed08f03477815bdfc0f9b6c35cf0834b53c4fe1a363",
+    "inputExcerpt": "{\"query\":\"billing bill receipt template layout prefer\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "76a8f85164fbe305ec3a1ca5644d45ca21702fb7ef52cb8f5d927a43fd93ec21",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__library_search\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "a3f60e537542175934a5eec89ae74b40aaf455898857fb41ef7dd8577040067d",
+    "inputExcerpt": "{\"scope\":\"person\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

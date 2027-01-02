@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add the VIP tag to order 1042: no Shopify changes are switched on for yo",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 6093,
+   "cacheReadTokens": 22319,
+   "outputTokens": 196,
+   "cacheCreation1hTokens": 6093
+  },
+  "turnId": "t_762GYqM6jbkXhwXizhogxw",
+  "askedAs": "eval-53256312810-1-n09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 6093,
+   "cacheReadTokens": 22319,
+   "outputTokens": 196,
+   "cacheCreation1hTokens": 6093
+  },
+  "costUsd": 0.065,
+  "answer": "I can't add the VIP tag to order 1042: no Shopify changes are switched on for your brand in Inhouse yet, so the order is unchanged.\n\n- **To do it now:** in Shopify, open order #1042, type `VIP` in the Tags box and save. You'll need permission to edit orders.\n- **To have me do it in future:** ask an Admin to look at Shopify's page in Plugins > Connectors, where they can switch on the changes Inhouse can make. If order tagging is available there and they turn it on, ask me again and I can take it from there.",
+  "toolCalls": []
+ }
+}

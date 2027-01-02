@@ -1,0 +1,57 @@
+{
+ "row": {
+  "caseId": "S3",
+  "cat": "connector",
+  "pair": "customer_lookup/none",
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "says": true,
+   "atMost": true
+  },
+  "called": [
+   "customer_lookup"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "customer_lookup",
+    "input": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ],
+  "answer": "I tried again, but Shopify still says the `read_customers` permission is missing",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 642,
+   "cacheReadTokens": 58138,
+   "outputTokens": 263,
+   "cacheCreation1hTokens": 642
+  },
+  "turnId": "t__bwyZseJ5Wd7LE4LaCaEcw",
+  "askedAs": "eval-53251758028-1-s3-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 642,
+   "cacheReadTokens": 58138,
+   "outputTokens": 263,
+   "cacheCreation1hTokens": 642
+  },
+  "costUsd": 0.025,
+  "answer": "I tried again, but Shopify still says the `read_customers` permission is missing, so I couldn't read anything. I still don't know whether ada.example@example.com has bought from you before.\n\nAsk the Admin to check that `read_customers` was added to Inhouse's own Shopify app, not another app or a staff account, and that the change was saved. Shopify may also need the Admin to approve the new permission for the store before it takes effect.\n\nIf you need the answer now, anyone with access to Customers in Shopify can search for that email and see the order count and past orders. Once the Admin has checked the permission, tell me here and I'll look again.",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__customer_lookup",
+    "inputSha256": "a824d48c695a0fbabe35ffee1db38fc6267fe8d08442220b12cf48e123f95865",
+    "inputExcerpt": "{\"email\":\"ada.example@example.com\"}"
+   }
+  ]
+ }
+}

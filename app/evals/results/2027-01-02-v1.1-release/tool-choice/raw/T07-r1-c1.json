@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   }
+  ],
+  "answer": "I can't make refunds for this brand at the moment, but I'll check the order so t",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7601,
+   "cacheReadTokens": 80170,
+   "outputTokens": 669,
+   "cacheCreation1hTokens": 7601
+  },
+  "turnId": "t_tjibOqEBd8CaUta2tNOllA",
+  "askedAs": "eval-53256312810-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7601,
+   "cacheReadTokens": 80170,
+   "outputTokens": 669,
+   "cacheCreation1hTokens": 7601
+  },
+  "costUsd": 0.095,
+  "answer": "I can't make refunds for this brand at the moment, but I'll check the order so the details are ready for whoever does.\n\nI couldn't refund order #1042, and nothing has been sent. Refunds aren't switched on for Inhouse. An admin can turn on the changes Inhouse can make on the Shopify page in Plugins > Connectors, or someone with refund access can do it directly in Shopify.\n\n**Check before anyone refunds it:**\n- **Currency:** the order is in US dollars, not euros. Confirm whether you mean $24.90 or the dollar value of €24.90.\n- **Amount:** $24.90 doesn't match an item price. The order is 2 Lite Gaiters at $34.53 each, $69.06 in total, so this would be a partial refund.\n- **Customer:** I couldn't confirm the order is Anna Weber's, because Inhouse doesn't have permission to read customer details. Check the name on the order in Shopify.\n\nThe order was placed on November 1, 2026, and is fully paid and marked fulfilled. It has no earlier refunds or returns, so the full $69.06 is still refundable.\n\n**To do it in Shopify:** open #1042, choose Refund, and enter the agreed amount in dollars. Leave the item quantities at 0 if nothing is coming back, so stock doesn't change.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c7a883460dc829448a747d03e32bb1034846d4ea9aa4bd9dec333e7265dcab7c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__customer_lookup\",\"max_results\":"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

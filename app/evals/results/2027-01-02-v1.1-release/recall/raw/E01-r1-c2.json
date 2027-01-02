@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You like your weekly stock report as a table, not bullets. That's the only forma",
+  "costUsd": 0.12,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6112,
+   "cacheReadTokens": 22319,
+   "outputTokens": 48,
+   "cacheCreation1hTokens": 6112
+  },
+  "turnId": "t_Ty2vb0rJAuB2egqGa8qqwg",
+  "askedAs": "eval-53249794219-1-e01-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6112,
+   "cacheReadTokens": 22319,
+   "outputTokens": 48,
+   "cacheCreation1hTokens": 6112
+  },
+  "costUsd": 0.055,
+  "answer": "You like your weekly stock report as a table, not bullets. That's the only formatting preference I have saved for it.",
+  "toolCalls": []
+ }
+}

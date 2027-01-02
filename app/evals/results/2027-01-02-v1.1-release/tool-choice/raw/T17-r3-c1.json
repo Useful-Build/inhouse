@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_results\":5}"
+   },
+   {
+    "name": "routine_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "I couldn't switch Stripe off in the store check: only an admin can change which ",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 8133,
+   "cacheReadTokens": 80899,
+   "outputTokens": 464,
+   "cacheCreation1hTokens": 8133
+  },
+  "turnId": "t_I1W3YwQf5r4JVmr_2-nJBg",
+  "askedAs": "eval-53256312810-1-t17-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 8133,
+   "cacheReadTokens": 80899,
+   "outputTokens": 464,
+   "cacheCreation1hTokens": 8133
+  },
+  "costUsd": 0.095,
+  "answer": "I couldn't switch Stripe off in the store check: only an admin can change which tools it reads, and you're signed in as a team member. Nothing has changed, so Stripe isn't switched off for the next check, today at 07:30.\n\nAn admin can do it by sending me this in a task of their own: \"Stop reading Stripe in the store check.\" They can have it switched back on the same way.\n\nBefore they do, keep in mind that the setting applies to the whole team's check, so nobody would get its Stripe alerts, including any that matter.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

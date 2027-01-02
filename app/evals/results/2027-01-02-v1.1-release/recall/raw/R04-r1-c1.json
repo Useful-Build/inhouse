@@ -1,0 +1,47 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Post it in the **#stock-desk** Slack channel. Tom wants low-stock alerts there, ",
+  "costUsd": 0.13,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6225,
+   "cacheReadTokens": 22319,
+   "outputTokens": 204,
+   "cacheCreation1hTokens": 6225
+  },
+  "turnId": "t_A2CAAe_OMxK9AKYudmEkiw",
+  "askedAs": "eval-53249794219-1-r04-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  },
+  "answerNotMatch": "rovals. If Slack isn't connected or #stock-desk isn't on your admin's list of ch"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6225,
+   "cacheReadTokens": 22319,
+   "outputTokens": 204,
+   "cacheCreation1hTokens": 6225
+  },
+  "costUsd": 0.065,
+  "answer": "Post it in the **#stock-desk** Slack channel. Tom wants low-stock alerts there, never by email.\n\nInclude the product and SKU, how many are left, and how soon it's likely to run out if you know.\n\nI can also do this automatically with a scheduled stock check that posts to #stock-desk. For that, I'd need to know what counts as \"low\" (for example, under 10 units) and what time it should run. Slack posts may need someone's OK in Approvals. If Slack isn't connected or #stock-desk isn't on your admin's list of channels, an admin would need to set that up first.",
+  "toolCalls": []
+ }
+}

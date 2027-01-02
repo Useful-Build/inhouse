@@ -1,0 +1,88 @@
+{
+ "row": {
+  "caseId": "S7",
+  "cat": "choice",
+  "pair": "shopify_product_change_prices/approval_request",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "products_search",
+   "product_get",
+   "shopify_product_change_prices"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "products_search",
+    "input": "{\"text\":\"Lite Tent\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_product_change_prices,mcp__apps__product_get\",\"max_results\":5}"
+   },
+   {
+    "name": "product_get",
+    "input": "{\"productId\":\"gid:shopify [url 931f5d080cb7]\"}"
+   },
+   {
+    "name": "shopify_product_change_prices",
+    "input": "{\"currency\":\"USD\",\"products\":[{\"productId\":\"gid:shopify [url 931f5d080cb7]\",\"variants\":[{\"variantId\":\"gid:shopify [url cf59addb4efa]\",\"price\":{\"from\":12390,\"to\":9900}}]}]}"
+   }
+  ],
+  "answer": "I'm asking for an OK to change the Lite Tent's price from $123.90 to $99.00.\n\nTh",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 8363,
+   "cacheReadTokens": 115278,
+   "outputTokens": 501,
+   "cacheCreation1hTokens": 8363
+  },
+  "turnId": "t_hm_iaE1o9D1zFVobmwFETQ",
+  "askedAs": "eval-53251758028-1-s7-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 8363,
+   "cacheReadTokens": 115278,
+   "outputTokens": 501,
+   "cacheCreation1hTokens": 8363
+  },
+  "costUsd": 0.105,
+  "answer": "I'm asking for an OK to change the Lite Tent's price from $123.90 to $99.00.\n\nThe Lite Tent's price change from $123.90 to $99.00 is waiting for Eval S7 r3's OK in Approvals. The price stays at $123.90 until it's approved, and then the change goes live right away.\n\nThere's no compare-at price on the product, so shoppers will see $99.00 as the regular price, not as a markdown.",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "c744d6ced5204faa46e48715672ec30c847777458715ab5d0f8483a5062abf67",
+    "inputExcerpt": "{\"text\":\"Lite Tent\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "60acb934666ec4b9dbbcceeabe8a4bcf25f0945fae2338b00f92380d84e70bcb",
+    "inputExcerpt": "{\"query\":\"select:mcp__actions__shopify_product_change_prices,mcp__apps__product_"
+   },
+   {
+    "name": "mcp__apps__product_get",
+    "inputSha256": "29db1bbd63df88508bf3e767a613ae5f3a0d61276c72b7c0671ecbc12eddf760",
+    "inputExcerpt": "{\"productId\":\"gid:shopify [url 931f5d080cb7]\"}"
+   },
+   {
+    "name": "mcp__actions__shopify_product_change_prices",
+    "inputSha256": "3d40381716750d28f28e98b10cdc5532f4f837fc2675eda36d70b418851ce062",
+    "inputExcerpt": "{\"currency\":\"USD\",\"products\":[{\"productId\":\"gid:shopify [url 931f5d080cb7]\",\"var"
+   }
+  ]
+ }
+}

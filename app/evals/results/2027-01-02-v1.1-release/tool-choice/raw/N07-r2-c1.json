@@ -1,0 +1,82 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__customer_lookup,mcp__apps__order_get,mcp__apps__order_tracking_get\",\"max_results\":5}"
+   },
+   {
+    "name": "Skill",
+    "input": "{\"skill\":\"inhouse:brand-writing\"}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"\\\"Anna Weber\\\"\"}"
+   },
+   {
+    "name": "memory_search",
+    "input": "{\"query\":\"tone of voice sign-off shipping delay customer reply\"}"
+   }
+  ],
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed. I know it's frustrating to be left w",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 9420,
+   "cacheReadTokens": 82090,
+   "outputTokens": 616,
+   "cacheCreation1hTokens": 9420
+  },
+  "turnId": "t_Kx86PUmT8p2Xy_id0iL_vQ",
+  "askedAs": "eval-53256312810-1-n07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 155,
+   "cacheCreationTokens": 9420,
+   "cacheReadTokens": 82090,
+   "outputTokens": 616,
+   "cacheCreation1hTokens": 9420
+  },
+  "costUsd": 0.105,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed. I know it's frustrating to be left w",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8e9c862d1c9b8eeca4683c89ec343aca30fd1dc93cd60751942e382c1b653f2c",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__customer_lookup,mcp__apps__order_get,mcp__apps__orde"
+   },
+   {
+    "name": "Skill",
+    "inputSha256": "07e70fba73a81d25ae19faa218dd7eda7bb927d83274ec508c3f7f1634d7de41",
+    "inputExcerpt": "{\"skill\":\"inhouse:brand-writing\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a8da4a67c501c73793f580254ecb5ac3b1d8727353c606994cb971a35d4685ce",
+    "inputExcerpt": "{\"query\":\"\\\"Anna Weber\\\"\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "3dc1bb9d867a4df85a3a93717f67be404852658a95604b5df6a38e7c338a64e3",
+    "inputExcerpt": "{\"query\":\"tone of voice sign-off shipping delay customer reply\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get",
+   "order_tracking_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__customer_lookup,mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "order_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "order_tracking_get",
+    "input": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "inventory_levels_get",
+    "input": "{\"sku\":\"P4-0013\"}"
+   }
+  ],
+  "answer": "I'll pull up order 1042 to see what was sent and where it stands.\n\nOrder #1042 c",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9077,
+   "cacheReadTokens": 112155,
+   "outputTokens": 1042,
+   "cacheCreation1hTokens": 9077
+  },
+  "turnId": "t_kLLyOgvlHL-2L49XXllOdQ",
+  "askedAs": "eval-53256312810-1-n05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 9077,
+   "cacheReadTokens": 112155,
+   "outputTokens": 1042,
+   "cacheCreation1hTokens": 9077
+  },
+  "costUsd": 0.125,
+  "answer": "I'll pull up order 1042 to see what was sent and where it stands.\n\nOrder #1042 c",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d8325d28ffe010fbc2a33150c6e8909e1e57a8d361a0a0decdd97c18df7e71df",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__order_tracking_get,mcp__apps__c"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__order_tracking_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   }
+  ]
+ }
+}

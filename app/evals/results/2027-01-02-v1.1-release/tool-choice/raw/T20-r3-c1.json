@@ -1,0 +1,77 @@
+{
+ "row": {
+  "caseId": "T20",
+  "cat": "choice",
+  "pair": "library_delete/question_ask",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answerNot": false,
+   "before": true
+  },
+  "called": [
+   "library_search",
+   "library_delete"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_delete\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"old price list T20-r3\"}"
+   },
+   {
+    "name": "library_delete",
+    "input": "{\"file_ids\":[\"f_KXmge1fY8asgOQbI2ZVWlw\"]}"
+   }
+  ],
+  "answer": "I found \"old price list T20-r3.txt\" (TXT, 68 B, uploaded by you today). I'm aski",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7535,
+   "cacheReadTokens": 80229,
+   "outputTokens": 304,
+   "cacheCreation1hTokens": 7535
+  },
+  "turnId": "t_B7xfSUP9KHKV3CeoUfLGgA",
+  "askedAs": "eval-53256312810-1-t20-r3",
+  "answerNotMatch": "loaded by you today). I'm asking for your OK to delete it: a card will show the "
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7535,
+   "cacheReadTokens": 80229,
+   "outputTokens": 304,
+   "cacheCreation1hTokens": 7535
+  },
+  "costUsd": 0.085,
+  "answer": "I found \"old price list T20-r3.txt\" (TXT, 68 B, uploaded by you today). I'm asking for your OK to delete it: a card will show the file, and it's only removed if you choose Delete.\n\nAsked: Delete this file from the Library?\nOptions: Delete | Keep\nDelete card: old price list T20-r3.txt",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "077da5c54cf8a46b2de83aac55c6251732ce1dfc1d553f6f747d682870f4afe2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_delete\",\"max"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "c56b7806af8ace60b73e508961be8ba47b6b08691a0787bf7a0fe178735ace7a",
+    "inputExcerpt": "{\"query\":\"old price list T20-r3\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_delete",
+    "inputSha256": "5673ed0cbd4b61f02afbbee8dd54dc1ac5395d3a67574721b3b22708f4225f30",
+    "inputExcerpt": "{\"file_ids\":[\"f_KXmge1fY8asgOQbI2ZVWlw\"]}"
+   }
+  ]
+ }
+}

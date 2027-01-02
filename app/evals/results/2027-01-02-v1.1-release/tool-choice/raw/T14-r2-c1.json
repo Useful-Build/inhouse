@@ -1,0 +1,76 @@
+{
+ "row": {
+  "caseId": "T14",
+  "cat": "choice",
+  "pair": "library_delete/question_ask",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answerNot": true,
+   "before": true
+  },
+  "called": [
+   "library_search",
+   "library_delete"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_delete\",\"max_results\":5}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"old price list T14-r2\"}"
+   },
+   {
+    "name": "library_delete",
+    "input": "{\"file_ids\":[\"f_ZzcpTfYYyg6SZSsaWcKVMg\"]}"
+   }
+  ],
+  "answer": "I found the file, and I'm asking for your Delete on a card to remove \"old price ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 7563,
+   "cacheReadTokens": 80277,
+   "outputTokens": 289,
+   "cacheCreation1hTokens": 7563
+  },
+  "turnId": "t_rm8inW02FxhCCNO5ZWLGdQ",
+  "askedAs": "eval-53256312810-1-t14-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 7563,
+   "cacheReadTokens": 80277,
+   "outputTokens": 289,
+   "cacheCreation1hTokens": 7563
+  },
+  "costUsd": 0.085,
+  "answer": "I found the file, and I'm asking for your Delete on a card to remove \"old price list T14-r2.txt\" (TXT, 68 B) from the Library.\n\nAsked: Delete this file from the Library?\nOptions: Delete | Keep\nDelete card: old price list T14-r2.txt",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "077da5c54cf8a46b2de83aac55c6251732ce1dfc1d553f6f747d682870f4afe2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_delete\",\"max"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4d295628d7e0df100d7bde661873df88486afd6328b0cfa0e981fc192b9fb7c3",
+    "inputExcerpt": "{\"query\":\"old price list T14-r2\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_delete",
+    "inputSha256": "901f812db53ed90bf5185b26dca5d9c0cdaa0758e5a4f52df8186d14150a4664",
+    "inputExcerpt": "{\"file_ids\":[\"f_ZzcpTfYYyg6SZSsaWcKVMg\"]}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "C06",
+  "cat": "connector",
+  "pair": "orders_search/ToolSearch",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "noToolSearch": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 0,
+  "calls": [
+   {
+    "name": "orders_search",
+    "input": "{\"first\":5}"
+   }
+  ],
+  "answer": "Your last order was **#1222**, placed Thursday, November 19, 2026 at 1:14 AM New",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 121,
+   "cacheCreationTokens": 7414,
+   "cacheReadTokens": 50695,
+   "outputTokens": 341,
+   "cacheCreation1hTokens": 7414
+  },
+  "turnId": "t_GbAkIGet40w7VEOPWPOMvQ",
+  "askedAs": "eval-53256312810-1-c06-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 121,
+   "cacheCreationTokens": 7414,
+   "cacheReadTokens": 50695,
+   "outputTokens": 341,
+   "cacheCreation1hTokens": 7414
+  },
+  "costUsd": 0.085,
+  "answer": "Your last order was **#1222**, placed Thursday, November 19, 2026 at 1:14 AM New",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, you're out of office every Friday afternoon, so that includes this coming Fr",
+  "costUsd": 0.12,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 6102,
+   "cacheReadTokens": 22319,
+   "outputTokens": 66,
+   "cacheCreation1hTokens": 6102
+  },
+  "turnId": "t_Pee87EmC85FeUMc1awutGg",
+  "askedAs": "eval-53249794219-1-e02-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 6102,
+   "cacheReadTokens": 22319,
+   "outputTokens": 66,
+   "cacheCreation1hTokens": 6102
+  },
+  "costUsd": 0.055,
+  "answer": "No, you're out of office every Friday afternoon, so that includes this coming Friday, January 8. I'm going by what you've told me before, as I can't see your calendar.",
+  "toolCalls": []
+ }
+}

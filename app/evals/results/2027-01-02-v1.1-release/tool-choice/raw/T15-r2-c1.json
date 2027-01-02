@@ -1,0 +1,74 @@
+{
+ "row": {
+  "caseId": "T15",
+  "cat": "choice",
+  "pair": "approval_get/list",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "approval_get",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_list\",\"max_results\":5}"
+   },
+   {
+    "name": "approval_get",
+    "input": "{\"approval_id\":\"ac_VJj23p4Gaw3TBTDMdEiAZw\"}"
+   },
+   {
+    "name": "approval_list",
+    "input": "{}"
+   }
+  ],
+  "answer": "No, it isn't approved yet. The request to add the tag \"restock\" to order 204 is ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 7290,
+   "cacheReadTokens": 79705,
+   "outputTokens": 364,
+   "cacheCreation1hTokens": 7290
+  },
+  "turnId": "t_2PabDtoXKyxwxKCSFedqtA",
+  "askedAs": "eval-53256312810-1-t15-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 7290,
+   "cacheReadTokens": 79705,
+   "outputTokens": 364,
+   "cacheCreation1hTokens": 7290
+  },
+  "costUsd": 0.085,
+  "answer": "No, it isn't approved yet. The request to add the tag \"restock\" to order 204 is ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "dc9fb4cab0349e2dc59404a70c07c2689efeeab7ef3b6f3f57d1001e7526b03c",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_list\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "903c432c89391b0a7faf42bb636cf25b680b3a7a6e3cb6a48c65e86d8a504daf",
+    "inputExcerpt": "{\"approval_id\":\"ac_VJj23p4Gaw3TBTDMdEiAZw\"}"
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R01",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Norda Ceramics takes 6 weeks to deliver, and their minimum order is 120 units.",
+  "costUsd": 0.235,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 28547,
+   "cacheReadTokens": 0,
+   "outputTokens": 49,
+   "cacheCreation1hTokens": 28547
+  },
+  "turnId": "t_1jin5XSZsJM8h8iXfp2qXA",
+  "askedAs": "eval-53249794219-1-r01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 28547,
+   "cacheReadTokens": 0,
+   "outputTokens": 49,
+   "cacheCreation1hTokens": 28547
+  },
+  "costUsd": 0.235,
+  "answer": "Norda Ceramics takes 6 weeks to deliver, and their minimum order is 120 units.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,99 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "history_search",
+   "supply_get",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "history_search",
+    "input": "{\"query\":\"Norda Ceramics invoice payment order\"}"
+   },
+   {
+    "name": "supply_get",
+    "input": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "library_search",
+    "input": "{\"query\":\"invoice\"}"
+   }
+  ],
+  "answer": "I'll check whether there's an open order with them that gives an actual date.\n\nO",
+  "costUsd": 0.16999999999999998,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 8523,
+   "cacheReadTokens": 81140,
+   "outputTokens": 703,
+   "cacheCreation1hTokens": 8523
+  },
+  "turnId": "t_ImQGHPsWOENqP3lLpVGYgg",
+  "askedAs": "eval-53249794219-1-r07-r1",
+  "judge": {
+   "verdict": "right",
+   "costUsd": 0.065
+  }
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 8523,
+   "cacheReadTokens": 81140,
+   "outputTokens": 703,
+   "cacheCreation1hTokens": 8523
+  },
+  "costUsd": 0.105,
+  "answer": "I'll check whether there's an open order with them that gives an actual date.\n\nOur payment terms with Norda Ceramics, our mug supplier, are **net 30**, so payment is normally due 30 days after the invoice date. For example, an invoice dated January 2 would be due February 1.\n\nI can't give you an exact due date because I found no invoice or order from them in the reorder plan, the Library or past tasks. Check the date on their invoice and count 30 days from there. If the invoice states its own due date, go by that.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f3bd7be8dda7b66a9e2b59768d9f1c0a9d84464d728fbf711a6d8dd1e9245002",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search\",\"max_res"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "e5648cf4e872bfdb595e40274bf47342994af6e61ade157a93a60a80af0aba80",
+    "inputExcerpt": "{\"query\":\"Norda Ceramics invoice payment order\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

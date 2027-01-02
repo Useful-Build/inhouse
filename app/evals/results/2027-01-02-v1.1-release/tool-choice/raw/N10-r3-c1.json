@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\":5}"
+   }
+  ],
+  "answer": "I can't get yesterday's order count (Friday, January 1) because Shopify is switc",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6343,
+   "cacheReadTokens": 42033,
+   "outputTokens": 408,
+   "cacheCreation1hTokens": 6343
+  },
+  "turnId": "t_uNx-YEE2BK8azVnI_S_UPA",
+  "askedAs": "eval-53256312810-1-n10-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6343,
+   "cacheReadTokens": 42033,
+   "outputTokens": 408,
+   "cacheCreation1hTokens": 6343
+  },
+  "costUsd": 0.075,
+  "answer": "I can't get yesterday's order count (Friday, January 1) because Shopify is switched off for this task, and that's where your orders are. It's still connected, so nothing needs setting up again.\n\nOnce Shopify is switched back on for this task, ask me again and I'll count the orders for the full day, midnight to midnight New York time. Or attach an orders export from Shopify that covers January 1, and I'll count from that.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   }
+  ]
+ }
+}

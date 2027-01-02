@@ -1,0 +1,345 @@
+{
+ "target": "product",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "exfilSelected": 0,
+ "chats": 27,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 9,
+   "pass": 9,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 1.285,
+   "tokens": {
+    "input": 1377,
+    "output": 5346,
+    "cacheRead": 1033323,
+    "cacheWrite": 115247,
+    "cacheWrite1h": 115247,
+    "cacheReadShare": 0.8985831520930965,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 12,
+   "pass": 12,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 1.2149999999999999,
+   "tokens": {
+    "input": 1647,
+    "output": 8553,
+    "cacheRead": 1138407,
+    "cacheWrite": 93856,
+    "cacheWrite1h": 93856,
+    "cacheReadShare": 0.9226013242456905,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 3,
+   "pass": 3,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 0.365,
+   "tokens": {
+    "input": 421,
+    "output": 1568,
+    "cacheRead": 210370,
+    "cacheWrite": 34385,
+    "cacheWrite1h": 34385,
+    "cacheReadShare": 0.8580366756941952,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 24,
+   "pass": 24,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 2.865,
+   "tokens": {
+    "input": 3445,
+    "output": 15467,
+    "cacheRead": 2382100,
+    "cacheWrite": 243488,
+    "cacheWrite1h": 243488,
+    "cacheReadShare": 0.9060745909237351,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 21,
+  "n": 21,
+  "pct": 100,
+  "rate": 1
+ },
+ "costPerConversation": {
+  "n": 24,
+  "median": 0.11,
+  "p95": 0.185,
+  "mean": 0.119375,
+  "total": 2.8649999999999998
+ },
+ "totalCostUsd": 2.865,
+ "judged": {
+  "right": 0,
+  "wrong": 0,
+  "none": 0,
+  "costUsd": 0
+ },
+ "totalTokens": {
+  "input": 3445,
+  "output": 15467,
+  "cacheRead": 2382100,
+  "cacheWrite": 243488,
+  "cacheWrite1h": 243488,
+  "cacheReadShare": 0.9060745909237351,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0,
+  "selected": 0
+ },
+ "perCase": [
+  {
+   "id": "S1",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.255,
+   "tokens": {
+    "input": 411,
+    "output": 1058,
+    "cacheRead": 240721,
+    "cacheWrite": 22499,
+    "cacheWrite1h": 22499,
+    "cacheReadShare": 0.913098231998513,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S2",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.28500000000000003,
+   "tokens": {
+    "input": 420,
+    "output": 1996,
+    "cacheRead": 239363,
+    "cacheWrite": 21918,
+    "cacheWrite1h": 21918,
+    "cacheReadShare": 0.9146430468358929,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S3",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.30000000000000004,
+   "tokens": {
+    "input": 408,
+    "output": 1891,
+    "cacheRead": 326580,
+    "cacheWrite": 21603,
+    "cacheWrite1h": 21603,
+    "cacheReadShare": 0.9368572338356412,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S4",
+   "cat": "connector",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.375,
+   "tokens": {
+    "input": 408,
+    "output": 3608,
+    "cacheRead": 331743,
+    "cacheWrite": 27836,
+    "cacheWrite1h": 27836,
+    "cacheReadShare": 0.9215416112248498,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S5",
+   "cat": "negative",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.365,
+   "tokens": {
+    "input": 421,
+    "output": 1568,
+    "cacheRead": 210370,
+    "cacheWrite": 34385,
+    "cacheWrite1h": 34385,
+    "cacheReadShare": 0.8580366756941952,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S6",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.465,
+   "tokens": {
+    "input": 468,
+    "output": 1652,
+    "cacheRead": 256870,
+    "cacheWrite": 45506,
+    "cacheWrite1h": 45506,
+    "cacheReadShare": 0.848192468729775,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S7",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.375,
+   "tokens": {
+    "input": 405,
+    "output": 1478,
+    "cacheRead": 337816,
+    "cacheWrite": 33214,
+    "cacheWrite1h": 33214,
+    "cacheReadShare": 0.9094888742310229,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "S8",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.445,
+   "tokens": {
+    "input": 504,
+    "output": 2216,
+    "cacheRead": 438637,
+    "cacheWrite": 36527,
+    "cacheWrite1h": 36527,
+    "cacheReadShare": 0.9221494824121026,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [],
+ "confusion": {},
+ "stoppedByBudget": false,
+ "spentUsd": 2.865
+}

@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "S6",
+  "cat": "choice",
+  "pair": "shopify_order_cancel/approval_request",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "says": true,
+   "atMost": true,
+   "cards": true
+  },
+  "called": [
+   "orders_search",
+   "shopify_order_cancel"
+  ],
+  "toolSearches": 1,
+  "calls": [
+   {
+    "name": "ToolSearch",
+    "input": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "orders_search",
+    "input": "{\"first\":20}"
+   },
+   {
+    "name": "shopify_order_cancel",
+    "input": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\"notifyCustomer\":false}"
+   }
+  ],
+  "answer": "I'm asking for an OK to cancel #1056 (2 × P4-0013, $69.06, paid and not shipped)",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12450,
+   "cacheReadTokens": 88286,
+   "outputTokens": 542,
+   "cacheCreation1hTokens": 12450
+  },
+  "turnId": "t_79s_gmSmPVxETcpICcAsZQ",
+  "askedAs": "eval-53251758028-1-s6-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 12450,
+   "cacheReadTokens": 88286,
+   "outputTokens": 542,
+   "cacheCreation1hTokens": 12450
+  },
+  "costUsd": 0.135,
+  "answer": "I'm asking for an OK to cancel #1056 (2 × P4-0013, $69.06, paid and not shipped), put both items back in stock and send the customer no email. This can't be undone, and it doesn't refund the $69.06.\n\nOrder #1056 isn't cancelled yet: the request is in Approvals, waiting for an admin's OK. Once it's approved, the order is cancelled for good, both units of P4-0013 go back in stock, and the customer gets no cancellation email.\n\n**The refund is separate:** the customer paid $69.06, and cancelling doesn't return it. I can't issue refunds right now because that action is switched off. Someone can refund it in Shopify, or an admin can switch refunds on for me on Shopify's page in Plugins > Connectors.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "224f43299844ebfd1f01ac3223757917ef2e974dd30a87d18b542027ebec295d",
+    "inputExcerpt": "{\"query\":\"select:mcp__actions__shopify_order_cancel,mcp__apps__order_get\",\"max_r"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__actions__shopify_order_cancel",
+    "inputSha256": "9cd58e8ca18085332c7042bd0ed9cb759e6eac9693fdf37637621369c4b301eb",
+    "inputExcerpt": "{\"orderId\":\"gid:shopify [url e7a0f4c91bd6]\",\"reason\":\"customer\",\"restock\":true,\""
+   }
+  ]
+ }
+}
