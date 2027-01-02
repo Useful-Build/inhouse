@@ -198,13 +198,14 @@ describe("a step's words end with the step", () => {
     expect(line(...helping, ended(0), { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'failed' })).toEqual(thinking)
   })
 
-  test('an image step whose pictures are in gives the line to a step still at work beside it', () => {
+  test('once its pictures are in, an image step gives the line to Thinking, and to an older step only when its own end is told', () => {
     const image = use(1, 'Working on your images', { tool: 'mcp__inhouse__make_image' })
     const made: ChatEvent[] = [
       { type: 'images', turnId: T, call: 'a', count: 1, width: 1, height: 1, notMade: [] },
       { type: 'file', turnId: T, fileId: 'f_a1', name: 'a-1.png', bytes: 1, contentType: 'image/png', image: { call: 'a', n: 1, model: 'FLUX 3.1' } },
     ]
-    expect(line(use(0, 'Reading a file'), image, ...made)).toEqual(says('Reading a file'))
-    expect(line(use(0, 'Reading a file'), image, ...made, ended(0))).toEqual(thinking)
+    expect(line(use(0, 'Following your skill'), image, ...made)).toEqual(thinking)
+    expect(line(use(0, 'Reading a file'), image, ...made, ended(1))).toEqual(says('Reading a file'))
+    expect(line(use(0, 'Reading a file'), image, ...made, ended(1), ended(0))).toEqual(thinking)
   })
 })

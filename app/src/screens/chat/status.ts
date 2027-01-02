@@ -77,14 +77,17 @@ function picturesIn(v: ChatView): boolean {
 }
 
 /**
- * The live turn's steps still at work, oldest first: not one whose call was answered (`ended`), nor an image step whose
- * pictures are in. From stored events only: the Thinking of the model's next call is a live state, sent only while a tab
- * follows the run and never kept, so a chat opened mid-answer would say a finished step's words through that whole call.
+ * The live turn's steps still at work, oldest first: not one whose call was answered (`ended`). From stored events only:
+ * the Thinking of the model's next call is a live state, sent only while a tab follows the run and never kept, so a chat
+ * opened mid-answer would say a finished step's words through that whole call.
+ * None while the newest is an image step whose pictures are in and whose end isn't told yet: an older step may be over
+ * with no end told either (the demo, an answer from before ends were stored), so it doesn't get the line back.
  */
 export function runningSteps(v: ChatView | undefined): LiveStep[] {
   if (v?.live == null) return []
   const open = v.liveSteps.filter(s => !s.ended)
-  return open.some(isImageStep) && picturesIn(v) ? open.filter(s => !isImageStep(s)) : open
+  const last = open.at(-1)
+  return last !== undefined && isImageStep(last) && picturesIn(v) ? [] : open
 }
 
 /**
