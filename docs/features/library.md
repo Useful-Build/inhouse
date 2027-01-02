@@ -169,7 +169,8 @@ Library: charts
             one that read a customer's details; the run's line, count and bell without them; an older app's reader),
             src/screens/library/ChartFile.test.ts (the tile, the window, its buttons, broken and unread charts, a chart
             longer than 16 KB), src/screens/library/ChartFile.unloaded.test.ts (its code won't load), src/screens/Library.actions.test.ts (the tab and its count), src/screens/RoutineRun.test.ts (the
-            report's row), e2e/library-charts.spec.ts, e2e/states-library-charts.ts `act-library-charts` and `act-library-chart-viewer` (light and dark, a11y)
+            report's row), e2e/library-charts.spec.ts, e2e/states-library-charts.ts `act-library-charts`, `act-library-chart-viewer` and
+            `act-routine-report-chart-file` (light and dark, a11y)
   Gaps:     a chart in a person's task isn't saved as a file (its card has Save PNG and Copy CSV); a source line that is a web
             address is plain text in the window; a chart whose save fails isn't tried again and nobody is told but the log (the
             report still draws it)

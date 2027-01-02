@@ -27,4 +27,17 @@ export const LIBRARY_CHARTS: UiState[] = [
       await pointerAway(page)
     },
   },
+  {
+    // A routine's report scrolled to the files it saved: its chart is the last row, by its title.
+    name: 'act-routine-report-chart-file', scenario: 'Normal', hash: '#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0', ready: 'Every day beat last week', a11y: true,
+    before: page => page.emulateMedia({ reducedMotion: 'reduce' }),
+    act: async page => {
+      const sheet = page.getByRole('dialog', { name: 'Weekly numbers report' })
+      await expect(sheet.locator('[data-md-chart]')).toHaveAttribute('data-state', 'ready')
+      const row = sheet.locator('[data-run-file]').filter({ hasText: 'Chart, from this report' })
+      await row.scrollIntoViewIfNeeded()
+      await expect(row.getByRole('button', { name: 'Open Revenue by day' })).toBeInViewport({ ratio: 1 })
+      await pointerAway(page)
+    },
+  },
 ]
