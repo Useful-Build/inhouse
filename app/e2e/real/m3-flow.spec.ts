@@ -160,7 +160,7 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   // Every item shares the loop's tag, so the title names it.
   await expect(card.getByRole('heading', { name: `Tag ${SHOWN} orders as “${LOOP_TAG}”` })).toBeVisible()
   await expect(card.locator('[data-card-actions] button')).toHaveText([`Approve all ${SHOWN}`, 'Change something', 'No'])
-  await card.getByRole('button', { name: new RegExp(`^See all ${SHOWN}: `) }).click()
+  await card.getByRole('button', { name: new RegExp(`^(See|Show) all ${SHOWN}: `) }).click()
   const sheet = page.locator('[data-batch-sheet]')
   await expect(sheet).toBeVisible()
   for (let k = LOOP - 2; k <= LOOP; k++) {

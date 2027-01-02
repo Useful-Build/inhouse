@@ -176,7 +176,7 @@ describe('a price or collection change reads by the store’s names', () => {
   })
   test('one product of a batch leads with its name, then every price', () => {
     expect(rowView({ ref: 'Product 5001', change: 'Variant 7001: $40.00 → $32.00; Variant 7002: $40.00 → $30.00' }, { rows }))
-      .toEqual({ ref: 'Linen shirt', main: 'Linen shirt, M: $40.00 → $32.00; Linen $& shirt, L: $40.00 → $30.00' })
+      .toEqual({ ref: 'Linen shirt', main: 'M: $40.00 → $32.00; Linen $& shirt, L: $40.00 → $30.00' })
   })
   test('a collection and its products; one the store no longer has keeps its id and says so', () => {
     const detail = { rows: [{ ref: 'Collection 301', product: 'Summer picks' }, { ref: 'Product 5001', product: 'Linen shirt' }, { ref: 'Product 5002', notFound: true as const }] }

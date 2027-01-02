@@ -145,6 +145,8 @@ export interface ConnectionWriteToolFacts {
   reviewed?: true
   /** The hub's review says it changes many records in one call: every call asks, whatever `mode` says, and its card says how many. */
   bulk?: true
+  /** Beside `bulk`: the call's list doesn't say how many records change, so its card says no number. */
+  uncounted?: true
   /** What each kind of call it takes does, by the review: how its card is worded (shared/spend.ts). */
   calls?: NamedCalls
 }

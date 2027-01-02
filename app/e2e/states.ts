@@ -157,8 +157,23 @@ export const STATES: UiState[] = [
       await atRest(page)
     },
   },
-  // The list beside its first request, open.
+  // Questions across the page, then every card one height, two to a row.
   page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
+  {
+    // A refund with more rows than its card shows: all of them in its panel, where it's approved.
+    name: 'pop-approvals-show-all', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
+    act: async page => {
+      const refund = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+      // A phone draws the card in full and keeps its own button for the rest.
+      const all = refund.getByRole('button', { name: /^Show (all )?\d+/ })
+      if (await all.count() === 0) return
+      await all.evaluate(el => (el as HTMLElement).focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+      const panel = page.locator('[data-card-sheet]')
+      await expect(panel.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
+      await expect(panel.locator('[data-sheet-footer][inert]')).toHaveCount(0)
+    },
+  },
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   // Ready once the list's own button shows: the files load after the rest of the page.
@@ -539,9 +554,10 @@ export const STATES: UiState[] = [
       await toTop(page)
     },
   },
-  // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
-  // there), and one with reference pages, on its instructions and on one of them. Axe scans these two in
-  // skill-references.spec.ts.
+  // A built-in skill's page shows no instructions. Then a person's skill while its instructions are being read (the
+  // Instructions card and side rail are already there), and one with reference pages, on its instructions and on one of
+  // them. Axe scans these two in skill-references.spec.ts.
+  page_('act-skill-built-in', 'Normal', '#/skills/morning-check', 'Try asking', true),
   {
     name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.

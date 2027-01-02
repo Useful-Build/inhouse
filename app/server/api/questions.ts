@@ -8,13 +8,18 @@ import type { HandlerContext } from '../routes.ts'
 import { apiError, apiJson } from '../http.ts'
 import { answerQuestion, openQuestions, settledQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
+import { tellClosed } from '../questions/agent.ts'
 import { toQuestion } from '../questions/types.ts'
 import { z } from 'zod'
 
 /** The BrandAgent's waits and resume, over its RPC. */
-function agentOf(c: Pick<HandlerContext, 'env'>): QuestionAgent {
+function agentOf(c: Pick<HandlerContext, 'env' | 'ctx' | 'requestId'>): QuestionAgent {
   const agent = brandAgent(c.env)
-  return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs) }
+  return {
+    waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs),
+    // After the response: the tabs' notice never holds up the person's own answer.
+    closed: async () => c.ctx.waitUntil(tellClosed(agent, c.requestId)()),
+  }
 }
 
 /**

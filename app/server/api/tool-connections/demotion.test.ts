@@ -190,6 +190,56 @@ describe('making an Admin a Member removes their own connections', () => {
     expect(await cardNow(waiting)).toMatchObject({ state: 'withdrawn' })
   })
 
+  /** A second connection of Ada's own, so the run has two removals. */
+  async function second(): Promise<string> {
+    const slug = uniq()
+    const id = `mcp:${slug}`
+    held.set(id, { ...held.get(own)!, accountId: id, slug })
+    expect(await stores.toolConnections.sync({ hub, requestId: uniq(), now: () => T, log: () => {} })).toMatchObject({ ok: true })
+    return id
+  }
+  /** The hub, with `between` run as the first removal is under way. */
+  const during = (between: () => Promise<unknown>): Hub => {
+    let first = true
+    return { ...hub, removeConnection: async (scope, req) => {
+      if (first) { first = false; await between() }
+      return hub.removeConnection(scope, req)
+    } }
+  }
+  const setRole = (id: string, role: 'admin' | 'member') => db.prepare('UPDATE members SET role = ? WHERE id = ?').bind(role, id).run()
+
+  it('an Admin who stops being one between two removals is refused the second, which the next Admin load finishes', async () => {
+    const other = await second()
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const k = uniq()
+    const third = await person(stores, { email: `${k}@example.test`, subject: k, role: 'admin' })
+    expect((await roleTo('member', { by: third, hub: during(() => setRole(third, 'member')) })).status).toBe(200)
+    expect(removes).toHaveLength(1)
+    expect(held.size).toBe(3)
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connections_left', memberId: ada, code: 'actor_not_admin' }))
+    err.mockRestore()
+    await load()
+    expect([...removes].sort()).toEqual([own, other].sort())
+  })
+
+  it('an owner made an Admin again between two removals keeps the second', async () => {
+    const other = await second()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect((await roleTo('member', { hub: during(() => setRole(ada, 'admin')) })).status).toBe(200)
+    expect(removes).toHaveLength(1)
+    const kept = removes[0] === own ? other : own
+    expect(held.has(kept)).toBe(true)
+    expect(await removedMark(kept)).toBeNull()
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connections_kept', memberId: ada, why: 'owner_admin_again' }))
+    warn.mockRestore()
+  })
+
+  it('an Admin who demotes themselves finishes both removals', async () => {
+    const other = await second()
+    expect((await roleTo('member', { by: ada })).status).toBe(200)
+    expect([...removes].sort()).toEqual([own, other].sort())
+  })
+
   it('a refused demotion, a role they already have and a promotion remove nothing', async () => {
     const waiting = await card(own, ada)
     expect((await roleTo('member', { ifRev: 99 })).status).toBe(409)

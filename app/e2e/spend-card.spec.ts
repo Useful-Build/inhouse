@@ -22,17 +22,17 @@ test('light: says what will be made, with what, and the price, and offers Approv
   await expect(card.locator('[data-spend-row="Model"]')).toContainText('Z Image, 1:1')
   await expect(card.locator('[data-spend-row="Balance"]')).toContainText('1.73 credits, 1.58 after')
   await expect(card.locator('[data-card-answer]')).toHaveText(['Approve', 'Change something', 'No'])
-  await expect(card.locator('[data-card-caption]')).toHaveText('Spends 0.15 Higgsfield credits now. Every spend asks first.')
+  await expect(card.locator('[data-card-caption]')).toHaveText('Shows everything it does first. You approve it there.')
   await expect(card).not.toContainText(REF)
   await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).include('[data-card-spend]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const { violations } = await new AxeBuilder({ page }).include('[data-frame-body]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.map(v => v.id)).toEqual([])
   await card.screenshot({ path: test.info().outputPath('spend-card-light.png') })
 })
 
-test('the call itself is behind Show more, exactly as it goes out', async ({ page }) => {
+test('the call itself is behind Show all, exactly as it goes out', async ({ page }) => {
   await start(page)
-  await cardOf(page).getByRole('button', { name: `Show more: ${TITLE}` }).click()
+  await cardOf(page).getByRole('button', { name: new RegExp(`^Show all \\d+: ${TITLE.replaceAll('.', '\\.')}$`) }).click()
   const panel = page.getByRole('dialog', { name: TITLE })
   await expect(panel).toContainText(REF)
   await expect(panel).toContainText("These details are from Higgsfield's quote for this call.")

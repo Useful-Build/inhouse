@@ -627,7 +627,7 @@ describe('Remove', () => {
 
 test('a sign-in that also goes to another host opens the connect dialog, which names it, from Sign in again and Sign in to alike', async () => {
   const destinations = { ...SIGNIN, token: 'https://tokens.example.net/token' }
-  for (const [state, action] of [['waiting_signin', 'Continue'], ['sign_in_again', 'Sign in again']] as const) {
+  for (const [state, action] of [['waiting_signin', 'Sign in'], ['sign_in_again', 'Sign in again']] as const) {
     fake.go.mockClear()
     fake.read.mockResolvedValue(detailOf({ state, destinations }))
     await show({ state })

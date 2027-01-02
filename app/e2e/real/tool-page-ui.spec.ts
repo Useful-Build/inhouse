@@ -281,7 +281,7 @@ test.describe('the Tools list', () => {
     await expect(main(page).getByRole('heading', { name: /^Needs you/ })).toBeVisible()
     const row = page.locator(`[data-not-connected="${id}"]`)
     await expect(row.locator('[data-row-status]')).toHaveText("The sign-in isn't finished")
-    await expect(row.getByRole('button', { name: `Continue, ${name}` })).toBeVisible()
+    await expect(row.getByRole('button', { name: `Sign in, ${name}` })).toBeVisible()
     await checkBothThemes(page, 'tools-list-not-connected-admin')
     // Remove is on its page.
     await row.locator('[data-row-main]').click()
@@ -303,7 +303,7 @@ test.describe('who sees what', () => {
     await signedIn(page, context, 'dana', '#/tools')
     const row = page.locator(`[data-mcp-row="${id}"]`)
     await expect(row).toContainText("The sign-in isn't finished")
-    await expect(row.getByRole('button', { name: /Remove|Continue|Review|More/ })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: /Remove|Sign in|Add API key|Review|More/ })).toHaveCount(0)
     await row.click()
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(status(page)).toHaveText('Being connected')
@@ -320,7 +320,7 @@ test.describe('who sees what', () => {
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
     await checkBothThemes(page, 'tool-page-waiting-admin')
-    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await page.getByRole('button', { name: 'Add API key', exact: true }).click()
     await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 

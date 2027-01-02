@@ -57,8 +57,8 @@ describe('a connection by address', () => {
   // Every stored state, written out (a state added to the contract fails the type check here): its one place, and when it
   // needs a person, the card's line and an Admin's button. A Member reads the same line with no button.
   const BY_STATE: Record<State, ['connected'] | ['needs', string, string]> = {
-    waiting_signin: ['needs', "The sign-in isn't finished", 'Continue'],
-    waiting_key: ['needs', 'It waits for its API key', 'Continue'],
+    waiting_signin: ['needs', "The sign-in isn't finished", 'Sign in'],
+    waiting_key: ['needs', 'It waits for its API key', 'Add API key'],
     needs_review: ['needs', 'Signed in, but not finished', 'Finish'],
     live: ['connected'],
     sign_in_again: ['needs', 'Its sign-in ended', 'Sign in again'],
@@ -172,7 +172,7 @@ describe('a built-in tool, a channel and the catalog', () => {
     const [klaviyo, notion, linear] = (['klaviyo', 'notion', 'linear'] as const).map(k => CATALOG.find(e => e.key === k)!) as [CatalogEntry, CatalogEntry, CatalogEntry]
     const details = { 'mcp:zz': mcp('Zz desk', 'waiting_key'), 'mcp:klaviyo': mcp('Klaviyo', 'needs_review', { logo: 'klaviyo' }) }
     const { needs, offered } = list({ details }, { listed: [klaviyo, notion, linear] })
-    expect(needs.map(r => [r.name, r.action?.label])).toEqual([['Zz desk', 'Continue'], ['Klaviyo', 'Finish']])
+    expect(needs.map(r => [r.name, r.action?.label])).toEqual([['Zz desk', 'Add API key'], ['Klaviyo', 'Finish']])
     expect(offered.map(r => [r.name, r.category, r.action])).toEqual([
       ['Notion', notion.category, { label: 'Connect', does: 'catalog' }], ['Linear', linear.category, { label: 'Connect', does: 'catalog' }],
     ])

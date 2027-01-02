@@ -123,7 +123,7 @@ describe('a Member', () => {
 describe('an Admin', () => {
   test('gets the connect dialog: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_key', path: 'key' }, 'Continue'], [{ state: 'needs_review' }, 'Finish connecting'],
+      [{ state: 'waiting_key', path: 'key' }, 'Add API key'], [{ state: 'needs_review' }, 'Finish connecting'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'See what changed'],
     ]
     for (const [c, action] of cases) {
@@ -141,7 +141,7 @@ describe('an Admin', () => {
     const line = host.querySelector('[data-tool-setup="signin"]')!
     expect(line.textContent).toContain("The sign-in isn't finishedSign in to Kestrel Desk and Inhouse can start reading it.")
     expect(host.querySelectorAll('[data-tool-setup]')).toHaveLength(1)
-    await press('Continue')
+    await press('Sign in')
     expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
@@ -149,13 +149,13 @@ describe('an Admin', () => {
     // One waiting for a key goes on in the connect dialog.
     await show({ state: 'waiting_key', path: 'key' })
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
-    expect(button('Continue')).toBeDefined()
+    expect(button('Add API key')).toBeDefined()
   })
   test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
     const { takeNeedsApp } = await import('../connect/pending')
     fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'no_client' }))
     await show({ state: 'waiting_signin' })
-    await press('Continue')
+    await press('Sign in')
     expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     expect(fake.toast).not.toHaveBeenCalled()
     expect(fake.leave).not.toHaveBeenCalled()
@@ -163,7 +163,7 @@ describe('an Admin', () => {
     // The control: a refusal the dialog can't fix stays a toast on this page, and marks nothing for the dialog.
     fake.go.mockReset()
     fake.startSignIn.mockRejectedValue(new AgentError('unavailable', 'x'))
-    await press('Continue')
+    await press('Sign in')
     expect(fake.go).not.toHaveBeenCalled()
     expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
     expect(takeNeedsApp('kestreldesk')).toBe(false)

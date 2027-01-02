@@ -12,9 +12,10 @@ export type SpendMakes = (typeof SPEND_MAKES)[number]
  * The hub's word on a tool that spends. `quotedBy`: the read, by the name the agent calls, whose answer prices its call.
  * `money`: it moves real money, not credits. A field of its own and never a `makes` value: the hub and the product deploy
  * minutes apart, and a value the older one doesn't know would have it refuse the whole tool list. `billed`, beside `money`:
- * it moves nothing itself, but the service bills the account for running it, so its card says that instead.
+ * it moves nothing itself, but the service bills the account for running it, so its card says that instead. `maybe`: the
+ * call spends nothing by itself but can lead to spending (a saved automation that then runs), so its card says "may spend".
  */
-export type ToolSpend = { makes: SpendMakes; quotedBy?: string; money?: true; billed?: true }
+export type ToolSpend = { makes: SpendMakes; quotedBy?: string; money?: true; billed?: true; maybe?: true }
 
 /**
  * How long a quoted price is shown as the price. The services give no expiry with a quote, so this is ours: time for a

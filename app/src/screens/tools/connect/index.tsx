@@ -37,7 +37,7 @@ import {
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
 import { forgetChatConnect, forgetDialogReturn, forgetPending, rememberChatConnect, rememberDialogReturn, takeNeedsApp, takeReturnRefusal, takeSignInAgain, type ReturnRefusal } from './pending'
-import { NO_SIGNIN_NOW, adminNames, askAdmins, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
+import { NO_SIGNIN_NOW, addressRefused, adminNames, askAdmins, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
 import { returnNoticeOf } from './return-words'
 import { lostOf } from '../page/states'
 
@@ -633,8 +633,8 @@ export function ConnectTool() {
         <View step="address">
           <Head heading={heading} title="Add a connector by address" sub={<span className="text-base">For a tool that isn't in the list. Paste the MCP address from its settings or help pages.</span>} />
           {fromChatLine && <div className="mt-3">{fromChatLine}</div>}
-          <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} onCancel={close} checking={busy === 'detect'}
-            host={asked.ok ? hostOf(asked.url) : null} error={addressError}>{here('address')}</AddressStep>
+          <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null); setNotice(n => (n?.at === 'address' ? null : n)) }} onCheck={() => { void check() }} onCancel={close} checking={busy === 'detect'}
+            host={asked.ok ? hostOf(asked.url) : null} error={addressError} refused={notice?.at === 'address' && addressRefused(notice.n)}>{here('address')}</AddressStep>
         </View>
       </ConnectWindow>
     )
