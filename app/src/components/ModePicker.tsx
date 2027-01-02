@@ -104,7 +104,7 @@ function ModeSwitch({ modes, sel, onPick, onDone }: { modes: readonly ThinkingMo
             {modes.map(m => <span key={m.id} className={cn(WORD, 'flex-none')}>{m.label}</span>)}
           </span>
         </span>
-        <canvas ref={canvas} aria-hidden="true" data-mode-glass className="pointer-events-none absolute -top-5 -left-5 max-w-none opacity-0" />
+        <canvas ref={canvas} hidden aria-hidden="true" data-mode-glass className="pointer-events-none absolute -top-5 -left-5 max-w-none opacity-0" />
       </RadioGroupPrimitive.Root>
       <div className="grid px-2 pt-2.25 pb-px text-center text-chip text-muted-foreground">
         {modes.map(m => (

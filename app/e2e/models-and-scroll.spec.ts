@@ -134,6 +134,8 @@ test('The mode picker: drag, a press and the keys pick; a mode that is off leave
   await page.mouse.move(from.x + 39, from.y + 14)
   await page.mouse.down()
   await expect(glass).toHaveCSS('opacity', '1')
+  await page.mouse.move(from.x + 78, from.y + 14, { steps: 8 })
+  await keep(page, '1440-mode-picker-glass')
   await page.mouse.move(from.x + 117, from.y + 14, { steps: 8 })
   await expect(picker(page, 'Expert')).toBeVisible()
   await page.mouse.up()

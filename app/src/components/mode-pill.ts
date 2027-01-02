@@ -132,6 +132,8 @@ export function modePill(parts: Parts, words: readonly string[], start: number, 
     ink.style.transform = `translateX(${(-shift).toFixed(2)}px)`
     const draw = clear >= .005 ? glass : null
     pill.style.opacity = draw ? String(1 - clear) : '1'
+    // Gone at rest, not only clear: it's wider than the menu, which would count it as its own width.
+    canvas.hidden = draw === null
     canvas.style.opacity = draw ? String(Math.min(1, clear * 1.6)) : '0'
     draw?.(p, x, clear)
   }

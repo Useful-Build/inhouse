@@ -168,6 +168,7 @@ describe('the glass', () => {
     expect(Number(pill().style.opacity)).toBeLessThan(1)
     settle()
     expect([pill().style.transform, pill().style.opacity, glass().style.opacity]).toEqual(['translateX(156px)', '1', '0'])
+    expect(glass().hidden).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
   })
 
