@@ -165,6 +165,13 @@ describe('it asks every time', () => {
     expect(c).not.toHaveProperty('levelTool')
   })
 
+  it('on a bulk tool whose list can\'t be counted: the card says no number and never offers the level', async () => {
+    tools = [connection({ name: 'generate_image', mode: 'ask', spends: undefined, bulk: true, uncounted: true })]
+    const c = await card({ items: [{ id: 'folder' }, { id: 'link' }] })
+    expect(c.title).toBe('Generate image in Higgsfield')
+    expect(c).not.toHaveProperty('levelTool')
+  })
+
   it('on a tool the service bills for running: the card says that beside the money mark', async () => {
     tools = [connection({ mode: 'write', spends: { makes: 'other', money: true, billed: true } })]
     const c = await card({ query: 'SELECT 1' })
@@ -184,6 +191,12 @@ describe('it asks every time', () => {
       expect(ActionCardSchema.omit({ movesMoney: true }).parse(c)).toEqual(before)
     }
     expect(take).not.toHaveBeenCalled()
+  })
+
+  it('on a tool whose review says it only may spend: the card says may, not that it spends', async () => {
+    tools = [connection({ spends: { makes: 'other', maybe: true } })]
+    const c = await card({ name: 'Weekly triage' })
+    expect(ActionCardSchema.parse(c).spend).toEqual({ makes: 'other', maybe: true })
   })
 
   it('a tool that doesn\'t spend keeps "Always allow this tool" on its card', async () => {

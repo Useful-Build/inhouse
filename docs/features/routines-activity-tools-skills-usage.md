@@ -1435,7 +1435,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
             sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
-Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
+Tools: a personal connection ("Just me"; open-tools T4; an Admin's, product only)
   Path:     Plugins -> Connectors -> "Add by address" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
@@ -1464,7 +1464,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             someone who isn't an active Admin: a Member's agent isn't offered its changes, and a card an Admin approves
             all the same ends "It didn't go out.". Nor is anything read on it: each turn of a Member's switches it off
             beside what the message did (`off`, `server/routines/acting.ts`), so its tools aren't listed, called or in a
-            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. Before each one it
+            removes, both roles are read again: an owner made an Admin again keeps what is left, and an Admin no longer one
+            while removing another's stops, which the next Admin load finishes. It finishes for
             an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
             nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
             (including a connection the hub listed but couldn't read now when the copy names the member its owner, and one a removal
@@ -1507,7 +1509,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
-            drives Only me end to end; a personal
+            drives Just me end to end; a personal
             connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
             Tools list, and no screen says so: until then nobody's agent can read or send through it (a turn already
             running when its owner is made a Member may read for up to 5 minutes more, and one the copy has no row for
@@ -1515,8 +1517,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             for Members until a sync reads it (the first turn or so after an upgrade from before migration 0907); one the hub
             removed whose last step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
             the 20 places, until that load too; the prompt tells the owner of one that was paused, or whose login ended,
-            that they can fix it, which a Member can't; an owner made an Admin again
-            while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
+            that they can fix it, which a Member can't; the demo keeps a tool made there with Just me
             when its owner is demoted; Members connecting
             their own tools comes with the Gmail build
 
