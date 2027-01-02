@@ -16,7 +16,7 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Activity** (account menu): what happened, when. **Results** (from Activity): found, approved, done, held.
 - **Usage** (account menu): spend by person, job, model.
 - **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
-- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 200 pictures a day. No OK needed; they count toward spending limits.
+- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 500 pictures a day. No OK needed; they count toward spending limits.
 
 ## What is connected
 

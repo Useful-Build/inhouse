@@ -11,6 +11,7 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton } from './index'
 import { TAP } from './fields'
+import { stepAlong } from './menu-keys'
 
 const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded-lg text-left', {
   variants: {
@@ -213,12 +214,7 @@ export function MenuChoices<T extends string>({ label, icon, value, options, onC
 }) {
   return (
     <DropdownMenuRadioGroup value={value} onValueChange={v => onChange(v as T)} aria-label={label} className="flex h-9.5 items-center gap-2.75 pr-1.5 pl-2.5 text-base text-foreground"
-      onKeyDown={e => {
-        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-        if (step === 0) return
-        const choices = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
-        choices[choices.findIndex(c => c === document.activeElement) + step]?.focus()
-      }}>
+      onKeyDown={stepAlong}>
       <Icon name={icon} size={18} className="text-foreground-3" />{label}
       <div className="ml-auto flex gap-0.5 rounded-lg bg-foreground/5 p-0.75">
         {options.map(([v, name, glyph]) => (

@@ -330,10 +330,48 @@ export const STATES: UiState[] = [
         await expect(other).not.toBeChecked()
       }
       await pointerAway(page)
-      await page.getByRole('combobox', { name: /^Thinking for Smart/ }).focus()
-      await page.keyboard.press('Tab')
+      await page.getByRole('button', { name: /^Model and thinking for Smart/ }).focus()
+      await page.keyboard.press('Shift+Tab')
       await expect(page.getByRole('switch', { name: 'Smart', exact: true })).toBeFocused()
       await expect(page.getByRole('tooltip').filter({ hasText: 'One model has to stay on' }).first()).toBeVisible()
+    },
+  },
+  // Models as it opens: Smart is the default.
+  page_('settings-models', 'Normal', '#/settings/team-modes', 'Models', true),
+  {
+    // Another default: the ring, the card's word and the line over the cards have moved to it.
+    name: 'act-settings-models-default', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models',
+    act: async page => {
+      // On a phone team settings are read-only text (D4).
+      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
+      const expert = page.getByRole('button', { name: 'Make default: Expert', exact: true })
+      await expert.click()
+      await expect(expert).toHaveAttribute('aria-pressed', 'true')
+      await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
+      await pointerAway(page)
+    },
+  },
+  {
+    // A mode's one menu: its model, then how hard it thinks as five bars.
+    name: 'pop-settings-mode-menu', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
+    act: async page => {
+      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
+      await page.getByRole('button', { name: /^Model and thinking for Smart/ }).click()
+      await expect(page.getByRole('menu', { name: 'Model and thinking for Smart' })).toBeVisible()
+      await pointerAway(page)
+    },
+  },
+  {
+    // The end of the image models, with "Make default" on the row the keyboard is in.
+    name: 'act-settings-models-images', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
+    act: async page => {
+      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
+      await page.locator('[data-settings-content]').evaluate(el => { el.scrollTop = el.scrollHeight })
+      const button = page.getByRole('button', { name: 'Make default: Muse Image 2.0', exact: true })
+      await page.getByRole('combobox', { name: /^Default image model/ }).focus()
+      await page.keyboard.press('Tab')
+      await expect(button).toBeFocused()
+      await expect(button).toHaveCSS('opacity', '1')
     },
   },
   {

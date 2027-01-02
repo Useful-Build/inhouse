@@ -15,7 +15,7 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { auditCsvHeader, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, imagesADay, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, MODEL_KEYS, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
 import { MODEL_FACTS, MODES, modeCard, savedMode } from '../../../shared/modes'
 import { dataExportFileName } from '../../../shared/contract/data-access'
 import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
@@ -29,6 +29,8 @@ declare const __APP_VERSION__: string
 declare const __RELEASE_SHA__: string
 
 const MODEL_NAMES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].name]))
+/** Muse leads on the page only: the list's own order is also the one a default that's off falls back in, and Muse is never first there. */
+const IMAGE_ROWS = [...IMAGE_MODEL_FACTS.filter(m => m.key === 'muse'), ...IMAGE_MODEL_FACTS.filter(m => m.key !== 'muse')]
 const MODEL_USES = Object.fromEntries(MODEL_KEYS.map(k => [k, MODEL_FACTS[k].use]))
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo' | 'logo'
@@ -53,8 +55,8 @@ export interface Row {
   also?: string
   /** The title's first words, set stronger than the rest: who made a change. */
   who?: string
-  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, what a picture costs with an image model, and the choice of model of a task mode. */
-  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string; model?: Row }
+  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, what a picture costs with an image model, and a task mode's choice of model and what it's for in a word or two. */
+  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string; model?: Row; use?: string }
   /** A small tag beside the title ("Invited", "You", "Default"). */
   tag?: string
   /** What the setting is when nothing was saved, as the row shows it ("the default" in a stale-save notice). */
@@ -121,8 +123,9 @@ export type Block = 'themes' | 'models' | 'images' | 'web' | 'where'
 export interface Section {
   label: string
   rows: Row[]
-  /** A line under the section's title, and a tool's logo before it. */
+  /** A line under the section's title, with its one word in ink, and a tool's logo before it. */
   text?: string
+  strong?: string
   logo?: string
   /** A line under the section's card, and a link at its end. */
   foot?: string
@@ -388,12 +391,13 @@ export function settingsPage(tab: string, env: Env): Page {
   const modes = thinkingModes(data, saved)
   const modesOn = modes.filter(m => m.on)
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved)) ?? modesOn[0]
+  const modesText = !defaultMode ? undefined : `New tasks start on ${defaultMode.label}.${modesOn.length > 1 ? ' Anyone can pick another in the message box.' : ''}`
   const modeRows = modes.map((m): Row => {
     const mode = MODES.find(x => x.id === m.id), model = MODEL_KEYS.find(k => MODEL_FACTS[k].name === m.model)
     return {
       ...R(m.label, mode && model ? modeCard(mode, model) : m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
       mode: {
-        id: m.id, isDefault: m.id === defaultMode?.id, switchKey: modeOnKey(m.id), on: m.on,
+        id: m.id, isDefault: m.id === defaultMode?.id, switchKey: modeOnKey(m.id), on: m.on, use: mode?.use,
         model: R(m.label, '', 'select', model ?? m.model, { key: modeModelKey(m.id), options: [...MODEL_KEYS], labels: MODEL_NAMES, notes: MODEL_USES }),
       },
     }
@@ -403,11 +407,11 @@ export function settingsPage(tab: string, env: Env): Page {
   const chosen = imageChoices(saved)
   const defaultImage = IMAGE_MODEL_FACTS.find(m => m.key === chosen.default)
   const imageNames = Object.fromEntries(IMAGE_MODEL_FACTS.map(m => [m.key, m.name]))
-  const imageRows = IMAGE_MODEL_FACTS.map((m): Row => {
+  const imageRows = IMAGE_ROWS.map((m): Row => {
     const quality = m.qualities?.find(q => q.value === saved[imageQualityKey(m.key)]) ?? m.qualities?.[0]
     return {
       ...R(m.name, m.use, 'mode', quality?.value ?? '', { also: m.maker, keywords: 'image picture photo model price quality' }),
-      ...(m.qualities && quality ? { key: imageQualityKey(m.key), options: m.qualities.map(q => q.value), labels: Object.fromEntries(m.qualities.map(q => [q.value, q.label])), defaultValue: m.qualities[0]!.value } : {}),
+      ...(m.qualities && quality ? { key: imageQualityKey(m.key), options: m.qualities.map(q => q.value), labels: Object.fromEntries(m.qualities.map(q => [q.value, q.label])), notes: Object.fromEntries(m.qualities.map(q => [q.value, q.price])), defaultValue: m.qualities[0]!.value } : {}),
       mode: { id: m.key, isDefault: m.key === chosen.default, switchKey: imageOnKey(m.key), on: chosen.on.includes(m.key), price: quality?.price ?? m.price },
     }
   })
@@ -528,17 +532,17 @@ export function settingsPage(tab: string, env: Env): Page {
       sections: [{ label: '', rows: team.map(memberRow) }],
     }),
     'team-modes': () => ({ title: 'Models', sections: [
-      { label: 'Task Models', text: 'New tasks start on the default. Anyone can pick another one in the message box.', needs: ['models'], block: 'models', rows: [
-        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', '', modesOn.map(savedMode), { value: defaultMode ? savedMode(defaultMode) : '', labels: Object.fromEntries(modesOn.map(m => [savedMode(m), m.label])) }),
+      { label: 'Task Models', text: modesText, strong: defaultMode?.label, needs: ['models'], block: 'models', rows: [
+        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', '', modesOn.map(savedMode), { value: defaultMode ? savedMode(defaultMode) : '', labels: Object.fromEntries(modes.map(m => [savedMode(m), m.label])) }),
       ] },
       {
-        label: IMAGE_MODELS_TITLE, text: "Inhouse uses the default, or another one that's on when the job needs it.", block: 'images',
+        label: IMAGE_MODELS_TITLE, text: 'Inhouse switches to another when the job needs it. Prices are for one image.', block: 'images',
         action: R('Make images', '', 'toggle', '', { key: 't:images', def: true, keywords: 'image images pictures photos generate' }),
         ...(making === 'on' || making === 'off' ? {} : { warn: { title: "Inhouse can't make images right now.", text: IMAGE_TROUBLE[making] } }),
         rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { value: chosen.default ?? '', labels: imageNames })] : [],
       },
       { label: '', tight: true, rows: imagesOn ? [
-        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', IMAGES_A_DAY[0], IMAGES_A_DAY, { keywords: 'limit pictures' }),
+        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', DEFAULT_IMAGES_A_DAY, IMAGES_A_DAY, { value: imagesADay(saved['im:day']), keywords: 'limit pictures' }),
         R('Background removal', `Cuts a product out of its photo. Always uses ${CUTOUT_FACTS.name}.`, 'value', `${CUTOUT_FACTS.price} per image`, { keywords: 'cut out transparent' }),
       ] : [] },
     ] }),
