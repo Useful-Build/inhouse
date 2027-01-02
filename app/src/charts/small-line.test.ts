@@ -40,8 +40,14 @@ test('a solid line to the last day read, then a dashed one to an open dot on the
   expect(q('[data-chart-line]').hasAttribute('stroke-dasharray')).toBe(false)
   expect(q('[data-chart-ahead]').getAttribute('stroke-dasharray')).toBe('5 4')
   expect(ahead[0]).toEqual(read[8])
-  expect(ahead[1]![1]).toBe(HEIGHT - 20)
+  expect(ahead[1]![1]).toBe(HEIGHT - 22)
   expect(num(q('[data-chart-end]'), 'cx')).toBeCloseTo(ahead[1]![0])
+  // A date's digits are 9px tall: clear of the dot above it, and of what stands under the chart.
+  const end = q('[data-chart-end]'), dot = num(end, 'cy') + num(end, 'r') + num(end, 'stroke-width') / 2
+  for (const date of host.querySelectorAll('[data-chart-x]')) {
+    expect(num(date, 'y') - 9).toBeGreaterThan(dot)
+    expect(HEIGHT - num(date, 'y')).toBeGreaterThanOrEqual(7)
+  }
   // Four days to go are as wide as four days gone.
   expect(ahead[1]![0] - ahead[0]![0]).toBeCloseTo(read[8]![0] - read[4]![0])
   const note = q('[data-chart-label]')

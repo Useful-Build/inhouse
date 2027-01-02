@@ -18,8 +18,8 @@ export interface SmallForm {
   note: string
 }
 
-/** Room round the line: a dot at the top, the dates under it with air below them (`dates`), and half the last one beside it. */
-const ROOM = { top: 9, right: 32, bottom: 20, left: 6, dates: 8 }
+/** Room round the line: a dot at the top, the dates under it, clear of its open dot and with air below them (`dates`), and half the last one beside it. */
+const ROOM = { top: 9, right: 32, bottom: 22, left: 6, dates: 7 }
 /** The note starts this far right of its dot, this far above the line, and no higher than its own letters allow. */
 const NOTE = { gap: 9, rise: 6, top: 10 }
 /** The days that were read take at least this share of the width, however far off the end is. */
