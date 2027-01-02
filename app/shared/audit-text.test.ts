@@ -49,7 +49,7 @@ describe('setting names and values under the registry as it is now (fix round 1)
     }
     for (const [key, value, detail] of [
       ['im:default', 'gpt', 'Default image model: GPT Image 2.6 Flare'], ['im:flux:on', 'off', 'FLUX 3.1: off'],
-      ['im:gpt:quality', 'medium', 'Quality for GPT Image 2.6 Flare: Medium'], ['im:sunburst:quality', 'xhigh', 'Quality for GPT Image 2.6 Sunburst: Extra high'], ['im:nano:quality', '2K', 'Quality for Nano Banana 3: 2K'], ['im:day', '50', 'Images a day: 50'],
+      ['im:gpt:quality', 'medium', 'Quality for GPT Image 2.6 Flare: Medium'], ['im:sunburst:quality', 'xhigh', 'Quality for GPT Image 2.6 Sunburst: Extra high'], ['im:nano:quality', '2K', 'Quality for Nano Banana 3: 2K'], ['im:day', '50', 'Images a day: 50'], ['im:day', '1,000', 'Images a day: 1,000'],
     ] as const) expect(auditText({ action: 'setting.changed', scope: 'brand', key, value }, names).detail).toBe(detail)
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'x:gone', value: null }, names).detail).toBe('x:gone: reset')
   })

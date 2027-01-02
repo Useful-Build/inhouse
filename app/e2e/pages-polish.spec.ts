@@ -13,11 +13,12 @@ for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     await fx.seed({ once: false })
     await page.goto('/?demo#/settings/team-modes')
-    // One caption shows, at the head of the table's own column.
+    // One caption shows, in the open menu, at the head of its five bars.
+    await page.getByRole('button', { name: /^Model and thinking for / }).first().click()
     const visible = page.getByText('Thinking', { exact: true }).filter({ visible: true })
     await expect(visible).toHaveCount(1)
     const cap = (await visible.boundingBox())!
-    const picker = (await page.getByRole('combobox', { name: /^Thinking for / }).first().boundingBox())!
+    const picker = (await page.getByRole('group', { name: 'Thinking', exact: true }).getByRole('menuitemradio').first().boundingBox())!
     expect(cap.x < picker.x + picker.width && picker.x < cap.x + cap.width).toBe(true)
     expect(cap.y + cap.height).toBeLessThanOrEqual(picker.y)
   })

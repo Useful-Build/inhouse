@@ -2,7 +2,7 @@
 // server read the choices with the same function, so what's shown is what's enforced (the demo's pictures are drawn ahead, so they always say Muse). Names and prices are facts to read,
 // apart from the server's own list (server/model/image-models.ts, whose test compares the two), so the screen carries none
 // of the request code.
-import { GPT_IMAGE_KEYS, IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, IMAGES_A_DAY, type GptImageKey, type ImageModelKey } from './contract/settings-table.ts'
+import { GPT_IMAGE_KEYS, IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, imagesADay, type GptImageKey, type ImageModelKey } from './contract/settings-table.ts'
 
 export interface ImageModelFact {
   key: ImageModelKey
@@ -20,17 +20,17 @@ export interface ImageModelFact {
 const GPT_26_QUALITIES = [{ value: 'low', label: 'Low', price: 'about $0.02' }, { value: 'medium', label: 'Medium', price: 'about $0.04' }, { value: 'high', label: 'High', price: 'about $0.05' }, { value: 'xhigh', label: 'Extra high', price: 'about $0.09' }, { value: 'max', label: 'Max', price: 'about $0.21' }] as const
 
 export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
-  { key: 'flux', id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', maker: 'Black Forest Labs', use: 'Everyday product scenes, and edits that keep your product as it is.', price: 'from $0.015' },
+  { key: 'flux', id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', maker: 'Black Forest Labs', use: 'Edits that keep your product as it is.', price: 'from $0.015' },
   {
-    key: 'gpt', id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', maker: 'OpenAI', use: 'Everyday text, or a see-through background.', price: 'about $0.02',
+    key: 'gpt', id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', maker: 'OpenAI', use: 'Everyday text and see-through backgrounds.', price: 'about $0.02',
     qualities: GPT_26_QUALITIES,
   },
   {
-    key: 'sunburst', id: 'openai/gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', maker: 'OpenAI', use: 'The best quality: heavy text and hero pictures. Slower.', price: 'about $0.02',
+    key: 'sunburst', id: 'openai/gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', maker: 'OpenAI', use: 'Heavy text and hero pictures. Slower.', price: 'about $0.02',
     qualities: GPT_26_QUALITIES,
   },
   {
-    key: 'sunburst25', id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', maker: 'OpenAI', use: 'Close to 2.6 Sunburst, and cheaper at Low and Medium.', price: 'about $0.006',
+    key: 'sunburst25', id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', maker: 'OpenAI', use: 'Close to 2.6 Sunburst, for less.', price: 'about $0.006',
     qualities: [{ value: 'low', label: 'Low', price: 'about $0.006' }, { value: 'medium', label: 'Medium', price: 'about $0.013' }, ...GPT_26_QUALITIES.slice(2)],
   },
   {
@@ -38,7 +38,7 @@ export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
     qualities: [{ value: '1K', label: '1K', price: 'about $0.04' }, { value: '2K', label: '2K', price: 'about $0.06' }, { value: '4K', label: '4K', price: 'about $0.12' }],
   },
   { key: 'muse', id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', maker: 'Meta', use: 'Everyday product scenes and photos.', price: '$0.01' },
-  { key: 'vector', id: 'recraft/recraft-v4.1-vector', name: 'Recraft V4.1 Vector', maker: 'Recraft', use: 'Logos, icons and simple marks, as SVG files that stay sharp at any size.', price: '$0.08' },
+  { key: 'vector', id: 'recraft/recraft-v4.1-vector', name: 'Recraft V4.1 Vector', maker: 'Recraft', use: 'Logos and icons that stay sharp at any size.', price: '$0.08' },
 ]
 /** The default of a brand that chose none. */
 const FIRST_DEFAULT: ImageModelKey = 'flux'
@@ -72,7 +72,7 @@ export function imageChoices(saved: Readonly<Record<string, unknown>>): ImageCho
     on, default: on.includes(picked) ? picked : on[0],
     quality: Object.fromEntries(GPT_IMAGE_KEYS.map(k => [k, oneOf(IMAGE_QUALITIES, saved[imageQualityKey(k)])])) as ImageChoices['quality'],
     resolution: oneOf(IMAGE_RESOLUTIONS, saved[imageQualityKey('nano')]),
-    perDay: Number(oneOf(IMAGES_A_DAY, saved['im:day'])),
+    perDay: Number(imagesADay(saved['im:day']).replace(',', '')),
   }
 }
 /** A brand that never touched them. */

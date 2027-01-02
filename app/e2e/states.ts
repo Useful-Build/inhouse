@@ -9,6 +9,10 @@ import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
 import { draftRows, openDraft } from './support/approvals.js'
 import { MANY_ROUTINES } from './support/many-routines.js'
+import { pointerAway } from './support/pointer.js'
+import { MODELS_STATES } from './states-models.js'
+
+export { pointerAway }
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -371,36 +375,7 @@ export const STATES: UiState[] = [
       await page.clock.resume()
     },
   },
-  {
-    // Models: every model but Smart turned off (an off switch in both themes), and Smart's locked switch with its reason
-    // in a tooltip, reached by keyboard and fully shown.
-    name: 'act-settings-models', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
-    act: async page => {
-      // On a phone team settings are read-only text (D4): the shot is the page as it opens.
-      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      for (const name of ['Expert', 'Fast']) {
-        const other = page.getByRole('switch', { name, exact: true })
-        await other.click()
-        await expect(other).not.toBeChecked()
-      }
-      await pointerAway(page)
-      await page.getByRole('combobox', { name: /^Thinking for Smart/ }).focus()
-      await page.keyboard.press('Tab')
-      await expect(page.getByRole('switch', { name: 'Smart', exact: true })).toBeFocused()
-      await expect(page.getByRole('tooltip').filter({ hasText: 'One model has to stay on' }).first()).toBeVisible()
-    },
-  },
-  {
-    // Turning the default model off: the question asks which one takes over, over the page with every model on.
-    name: 'pop-settings-default-model', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
-    act: async page => {
-      // On a phone team settings are read-only text (D4).
-      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      await page.getByRole('switch', { name: 'Smart', exact: true }).click()
-      await expect(page.getByRole('dialog', { name: 'Turn off Smart?' }).getByRole('radio', { name: 'Fast', exact: true })).toBeChecked()
-      await pointerAway(page)
-    },
-  },
+  ...MODELS_STATES,
   {
     // A delete question: the destructive button, from a routine's "···" menu.
     name: 'act-routine-delete', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
@@ -730,14 +705,6 @@ export const STATES: UiState[] = [
   page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),
 ]
 
-/**
- * Parks the pointer where it hovers nothing: the window's top right corner, over the page's top edge. Not 0,0: on
- * desktop that corner is inside the sidebar, whose rows wake (turn from quiet to ink) while the pointer is in it, so
- * every shot would show the woken sidebar instead of the resting one. A page's own pointer starts at 0,0 too.
- */
-export async function pointerAway(page: Page) {
-  await page.mouse.move(page.viewportSize()!.width - 1, 0)
-}
 /** The page back at its top: on one a little taller than the window, Playwright scrolls when it tries a click again, so its place would depend on timing. */
 const toTop = (page: Page) => page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
 

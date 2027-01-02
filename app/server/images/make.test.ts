@@ -431,12 +431,13 @@ describe('the limits (failure 2)', () => {
     Array.from({ length: count }, () => ({ id: newFileId(), chatId, turnId: turn, path: `outputs/s${++n}.jpg`, name: `s${n}.jpg`, r2Key: `files/x/${n}`, nowMs: atMs })),
     { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
 
+  const AT_200 = { choices: { ...NO_IMAGE_CHOICES, perDay: 200 } }
   it('200 a day in Berlin: the 200th is made, a 201st is refused before anything is paid, and yesterday does not count', async () => {
     // 23:00 UTC on the 28th is midnight on the 29th in Berlin.
     expect(dayFrom(NOW)).toBe(Date.UTC(2026, 11, 28, 23))
     await seed(50, dayFrom(NOW) - 1)
     await seed(198, dayFrom(NOW))
-    const w = world(muse)
+    const w = world(muse, AT_200)
     expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'day_limit', perDay: 200, left: 2 })
     expect(w.rpc.calls).toEqual([])
     expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d)).made).toHaveLength(2)
@@ -451,15 +452,16 @@ describe('the limits (failure 2)', () => {
     expect(madeOf(await makeImages(run(), ask(), world(muse, { choices: { ...NO_IMAGE_CHOICES, perDay: 100 } }).d)).made).toHaveLength(1)
   })
   it('two calls at once share what is left: one of them is refused', async () => {
-    await seed(195, NOW)
+    await seed(495, NOW)
+    // The limit of a brand that set none.
     const w = world(muse)
     const both = await Promise.all([makeImages(run(), ask({ count: 4 }), w.d), makeImages(run(), ask({ count: 4 }), w.d)])
-    expect(both.filter(r => 'refused' in r)).toEqual([{ refused: 'day_limit', perDay: 200, left: 1 }])
+    expect(both.filter(r => 'refused' in r)).toEqual([{ refused: 'day_limit', perDay: 500, left: 1 }])
   })
   it('a picture that failed gives its place back', async () => {
     await seed(199, NOW)
-    expect(madeOf(await makeImages(run(), ask(), world(refusedPrompt).d)).failed).toEqual(['policy'])
-    expect(madeOf(await makeImages(run(), ask(), world(muse).d)).made).toHaveLength(1)
+    expect(madeOf(await makeImages(run(), ask(), world(refusedPrompt, AT_200).d)).failed).toEqual(['policy'])
+    expect(madeOf(await makeImages(run(), ask(), world(muse, AT_200).d)).made).toHaveLength(1)
   })
   it("an answer's 50 files hold here too, and each picture is held at 4 MiB until its size is known", async () => {
     await seed(45, NOW, TURN)
@@ -662,7 +664,7 @@ describe('cutting out', () => {
   it('counts toward the same 200 a day', async () => {
     await files.reserveImages(Array.from({ length: 199 }, (_, i) => ({ id: newFileId(), chatId, turnId: 't_old', path: `outputs/d${i}.jpg`, name: `d${i}.jpg`, r2Key: `files/y/${chatId}/${i}`, nowMs: NOW })), { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
     for (const x of ['a', 'b']) await lent(`outputs/${x}.png`, await picture())
-    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], world(flux).d)).toEqual({ refused: 'day_limit', perDay: 200, left: 1 })
+    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], world(flux, { choices: { ...NO_IMAGE_CHOICES, perDay: 200 } }).d)).toEqual({ refused: 'day_limit', perDay: 200, left: 1 })
   })
   it('a picture over 12 MB is named before anything is made', async () => {
     const id = await lent('outputs/huge.png', await picture())

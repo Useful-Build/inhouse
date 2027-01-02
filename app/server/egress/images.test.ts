@@ -128,14 +128,14 @@ describe("the Admin's switch", () => {
     }
   })
   it('what an Admin chooses reaches the next call as it is stored; a Member changes none of it, and only what a key can hold is taken', async () => {
-    const chosen = { 'im:default': 'nano', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:sunburst:quality': 'max', 'im:sunburst25:quality': 'xhigh', 'im:nano:quality': '4K', 'im:day': '50' }
+    const chosen = { 'im:default': 'nano', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:sunburst:quality': 'max', 'im:sunburst25:quality': 'xhigh', 'im:nano:quality': '4K', 'im:day': '1,000' }
     for (const [key, value] of Object.entries(chosen)) {
       expect((await sets('member', value, key)).status, key).toBe(403)
       expect((await sets('admin', 'something else', key)).status, key).toBe(400)
     }
     expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
     for (const [key, value] of Object.entries(chosen)) expect((await sets('admin', value, key)).status, key).toBe(200)
-    expect(await imageSettings(db)).toEqual({ on: ['gpt', 'sunburst', 'sunburst25', 'nano', 'muse'], default: 'nano', quality: { gpt: 'high', sunburst: 'max', sunburst25: 'xhigh' }, resolution: '4K', perDay: 50 })
+    expect(await imageSettings(db)).toEqual({ on: ['gpt', 'sunburst', 'sunburst25', 'nano', 'muse'], default: 'nano', quality: { gpt: 'high', sunburst: 'max', sunburst25: 'xhigh' }, resolution: '4K', perDay: 1000 })
     // The default turned off, by someone else at the same moment: the first that's on makes the pictures.
     expect((await sets('admin', 'off', 'im:nano:on')).status).toBe(200)
     expect(await imageSettings(db)).toMatchObject({ on: ['gpt', 'sunburst', 'sunburst25', 'muse'], default: 'gpt' })
@@ -157,6 +157,17 @@ describe("the Admin's switch", () => {
   })
   it("a quality saved before there were more still reads the same, and is that model's alone", () => {
     for (const saved of ['low', 'medium', 'high'] as const) expect(imageChoices({ 'im:gpt:quality': saved }).quality).toEqual({ gpt: saved, sunburst: 'low', sunburst25: 'low' })
+  })
+  it('the images a day: 200, 500 or 1,000 as saved, 500 for a brand that set none, and any other value is refused on the way in', async () => {
+    for (const [saved, perDay] of [['200', 200], ['500', 500], ['1,000', 1000]] as const) {
+      expect((await sets('admin', saved, 'im:day')).status, saved).toBe(200)
+      expect((await imageSettings(db))!.perDay, saved).toBe(perDay)
+    }
+    for (const bad of ['50', '100', '1000', '5,000', 500]) expect((await sets('admin', bad, 'im:day')).status, String(bad)).toBe(400)
+    expect((await imageSettings(db))!.perDay, 'a refused value changes nothing').toBe(1000)
+    expect((await sets('admin', null, 'im:day')).status).toBe(200)
+    expect((await imageSettings(db))!.perDay, 'after a reset').toBe(500)
+    for (const gone of ['50', '100', undefined]) expect(imageChoices({ 'im:day': gone }).perDay, `${gone}, from before`).toBe(500)
   })
   it('a stored value this version does not know counts as none', () => {
     expect(imageChoices({ 'im:default': 'gone', 'im:gpt:quality': 'ultra', 'im:nano:quality': 4, 'im:day': '999', 'im:muse:on': true })).toEqual(NO_IMAGE_CHOICES)

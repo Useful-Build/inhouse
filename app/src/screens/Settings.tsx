@@ -19,7 +19,7 @@ import { Dictation } from './settings/Dictation'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { InviteDialog } from './settings/InviteDialog'
 import { LogoRow } from './settings/LogoRow'
-import { ModelTable } from './settings/Models'
+import { ImageModels, ModeCards } from './settings/Models'
 import { Permissions } from './settings/Permissions'
 import { CARD, RowButton, RowSwitch, SavedMark, SettingRow, type Ask } from './settings/SettingRow'
 import { SettingsMenu, searchSettings } from './settings/SettingsMenu'
@@ -48,6 +48,13 @@ function download(file: string, text: string, type: string) {
 
 /** The change history's first page again (new lines join the top). */
 const readAudit = () => agent.refresh('audit')
+
+/** A section's line, with its one strong word (the default's name) in ink. */
+function sectionText({ text = '', strong }: Section): ReactNode {
+  const at = strong ? text.indexOf(strong) : -1
+  if (!strong || at < 0) return text
+  return <>{text.slice(0, at)}<strong className="font-semibold text-foreground">{strong}</strong>{text.slice(at + strong.length)}</>
+}
 
 /** How long a setting a search opened stays lit. */
 const LIT_MS = 1400
@@ -201,8 +208,8 @@ export function Settings() {
     if (!phone && allowedBlock(sec)) {
       switch (sec.block) {
         case 'themes': return <Themes theme={theme} setTheme={setTheme} />
-        case 'models': return <ModelTable of="task" rows={sec.rows} onAsk={setAsk} />
-        case 'images': return <Fold open={sec.rows.length > 0}><ModelTable of="image" rows={sec.rows} onAsk={setAsk} /></Fold>
+        case 'models': return <ModeCards rows={sec.rows} />
+        case 'images': return <Fold open={sec.rows.length > 0}><ImageModels rows={sec.rows} onAsk={setAsk} /></Fold>
         case 'web': return <WebAccess row={sec.rows[0]!} saved={sec.websites ?? ''} />
         case 'where': return <WhereItLives rows={sec.rows} />
         case undefined:
@@ -257,7 +264,7 @@ export function Settings() {
                   <div className="mb-2.75 flex items-end gap-4 px-0.5">
                     <div className="min-w-0 flex-1">
                       <SectionHeader title={sec.label} icon={sec.logo && <LogoTile k={sec.logo} size="xs" />} />
-                      {sec.text && <p className="mt-0.5 mb-0 text-sm text-pretty text-muted-foreground">{sec.text}</p>}
+                      {sec.text && <p className="mt-0.5 mb-0 text-sm text-pretty text-muted-foreground">{sectionText(sec)}</p>}
                     </div>
                     {sec.action && !phone && allowed(sec.action) && (
                       <div data-setting={sec.action.title} className="flex flex-none items-center gap-2.5 rounded-md text-sm text-foreground-3">

@@ -28,6 +28,8 @@ export interface Mode {
   sub: string
   /** The same with more room: its card in Settings, Models. */
   card: string
+  /** What it's for in a word or two, where a mode takes over from the default. */
+  use: string
   /** What the model it ships on costs beside the others: true of that model only (`modeSub`, `modeCard`). */
   cost?: string
   model: ModelKey
@@ -40,9 +42,9 @@ export interface Mode {
  * default is still saved under that name: a version from before the new one reads it too.
  */
 export const MODES: readonly Mode[] = [
-  { id: 'fable', label: 'Expert', savedAs: 'Max', sub: 'Hard problems.', card: 'Hard problems and long jobs.', cost: 'Costs the most.', model: 'opus', effort: 'xhigh' },
-  { id: 'opus', label: 'Smart', sub: 'Best for everyday work.', card: 'Best for everyday work.', model: 'opus', effort: 'medium' },
-  { id: 'sonnet', label: 'Fast', sub: 'Quick questions.', card: 'Quick, simple questions.', cost: 'Costs the least.', model: 'sonnet', effort: 'medium' },
+  { id: 'fable', label: 'Expert', savedAs: 'Max', sub: 'Hard problems.', card: 'Hard problems and long jobs.', use: 'Hard problems', cost: 'Costs the most.', model: 'opus', effort: 'xhigh' },
+  { id: 'opus', label: 'Smart', sub: 'Best for everyday work.', card: 'Best for everyday work.', use: 'Everyday work', model: 'opus', effort: 'medium' },
+  { id: 'sonnet', label: 'Fast', sub: 'Quick questions.', card: 'Quick, simple questions.', use: 'Quick questions', cost: 'Costs the least.', model: 'sonnet', effort: 'medium' },
 ]
 
 /** What the brand's default (`g:mode`) is saved as for a mode, and the mode a saved one means: its name today or the one it was saved under. */

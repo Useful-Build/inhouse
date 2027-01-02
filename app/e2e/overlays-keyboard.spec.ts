@@ -189,7 +189,7 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   await attach(page, 'settings-dropdown')
   await escapeTo(page, list, select)
 
-  // Models: with only Smart left on, its switch is locked. Tab from its thinking picker reaches the switch, the reason
+  // Models: with only Smart left on, its switch is locked. Shift+Tab from its menu reaches the switch, the reason
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
   for (const name of ['Expert', 'Fast']) {
@@ -200,7 +200,7 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   const locked = page.getByRole('switch', { name: 'Smart', exact: true })
   // The reason is its description too, for someone who never sees the tooltip.
   await expect(locked).toHaveAccessibleDescription('One model has to stay on')
-  await press(page.getByRole('combobox', { name: /^Thinking for Smart/ }), 'Tab')
+  await press(page.getByRole('button', { name: /^Model and thinking for Smart/ }), 'Shift+Tab')
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')

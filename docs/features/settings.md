@@ -12,7 +12,7 @@ Settings: menu
             how the person keeps their sidebar isn't changed, and leaving Settings brings it
             back; the Settings menu stays where it is on every page: its list and the page each
             scroll on their own with the app's slim scrollbar, and nothing around them scrolls; nothing scrolls sideways from
-            1440 to 1024px, nor at 864px with the sidebar expanded, where the Models tables put price and level under the name
+            1440 to 1024px, nor at 864px with the sidebar expanded, where Models' cards stand one under another and an image model's price goes under its name
             and a row whose control doesn't fit beside its words puts it under them; the menu
             is the same in the product and the demo, and the command palette lists the same pages. A Member's link to a
             workspace page opens About this workspace, and an Admin's link to that opens General. Old ids keep working:
@@ -41,31 +41,33 @@ Settings: dropdowns and fields
 
 Settings: Image Models
   Path:     Settings -> Models -> Image Models
-  Selector: the switch "Make images" on the section's title; the table of models (`data-model`: a round choice "Make <name>
-            the default", name, maker, what it's for, price per image, "Quality for <name>" on the three GPT Image models (Low, Medium, High, Extra high or Max) and Nano Banana (its size),
-            a switch); the dropdown "Images a day" (200, 100 or 50) and the row "Background removal"
+  Selector: the switch "Make images" on the section's title; the list: "Default" with the dropdown "Default image model",
+            then a row per model (`data-model`: name, what it's for, "Default" on the default's, "Make default: <name>"
+            on a row that's on, shown under the pointer and with keyboard focus, the price of one image (dimmed while it's off), "Quality for <name>: <quality> <price>"
+            on the three GPT Image models (Low, Medium, High, Extra high or Max) and Nano Banana (its size), a switch);
+            the dropdown "Images a day" (200, 500 or 1,000) and the row "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
-            turned it off. A brand makes at most 200 pictures a day (Berlin time), or the lower limit an Admin
-            picks, cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
+            turned it off. A brand makes up to 500 pictures a day (Berlin time) unless an Admin picks 200 or 1,000
+            (any other value is refused, and one saved before, 50 or 100, reads as 500), cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
             today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
             `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
             whose call names no model (FLUX 3.1 until an Admin picks another), each model's quality is its own and is what a call that names none gets, and a model that's off is refused
             with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
             word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
             one on can't go off. Recraft V4.1 Vector (logos and icons as SVG files, $0.08) alone is off until an Admin turns it on. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
-            test holds equal to what the server uses; switched off, the table and the two rows go. Searching Settings for "image", "images" or "picture" finds
-            it. A warning over the table says when it's on but not set up for this workspace
+            test holds equal to what the server uses; switched off, the list and the two rows go. Searching Settings for "image", "images" or "picture" finds
+            it. A warning over the list says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
             credits, a login it didn't accept, not allowed), the warning gives that reason, in open tabs
             too, until a picture works (route 9's `imageRefusal`); one bad prompt, a short outage or a refusal that
             can be one model's alone (unless it's the default model's) says nothing here. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
-            server/images/make.test.ts (the day's limit, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
+            server/images/make.test.ts (the day's limit, 500 when none was set, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
             src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`,
             `imagesToday`), server/egress/images.test.ts (each choice as stored), server/mcp/server/index.test.ts (the list),
             server/do/brand-agent/prompt-copy.test.ts (a chat already open reads the new list),
-            src/screens/settings/settings-page.test.ts, e2e/settings-side-by-side.spec.ts (the table)
+            src/screens/settings/settings-page.test.ts, e2e/settings-side-by-side.spec.ts (the list)
   Gaps:     no eval has run with another default or a model off, so how well the agent follows them isn't measured;
             the demo's pictures are drawn ahead, so they say Muse Image 2.0 whatever is chosen;
             a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
@@ -186,8 +188,10 @@ Settings: Web access
 
 Settings: Task Models
   Path:     Settings -> Models -> Task Models
-  Selector: a row per mode (its name, what it's for), the round default mark, "Model for <mode>" (each model with a line
-            on what it's good for) and "Thinking for <mode>", the on switch; a mode that is off shows its model as text
+  Selector: a card per mode (`data-model`), Fast, Smart, Expert, as the message box orders them: the logo's house in a pose
+            of its own, its switch, name and line, the one menu "Model and thinking for <mode>" (each model with a line on
+            what it's good for, then Thinking as five bars from Quicker to Deeper) and "Make default: <mode>", pressed on the
+            default's, which reads "Default"; the ring `[data-default-ring]`; the line "New tasks start on <default>."
   Expected: Expert runs Opus 5.6 at Extra high, Smart (default) Opus 5.6 at Medium, Fast Sonnet 5.6 at Medium, until an
             Admin picks another model (Fable 5.2 is there to pick; no mode ships on it) or effort.
             A saved effort outlives a change of model: a brand that saved High for Expert runs Opus 5.6 at High. The model
@@ -202,8 +206,11 @@ Settings: Task Models
             question's or an approval's answer, a check-back, a background job's next step) finishes on the model and
             effort it started with, at that model's price and ceiling. An Opus or Fable turn's `researcher`
             helper still runs on Sonnet 5.6, whatever Fast runs on; switching Fast off turns that off too. Background calls
-            (a new task's name, the engine's own small jobs) run on Sonnet 5.6 whatever is on or off. The round mark makes one the default for new tasks; switching one off
-            hides it from the message box, and switching the default off asks which one takes over; effort persists; in
+            (a new task's name, the engine's own small jobs) run on Sonnet 5.6 whatever is on or off. Make default makes one the default for new tasks, and the
+            ring slides to its card (at once with reduced motion); a default another Admin moved first is told by its shown
+            name ("It's now Expert"); switching one off hides it from the message box, greys its house and leaves "Off. Nobody
+            can pick it." on its card, and switching the default off asks which one takes over, each with its use, before
+            "Turn it off"; the last one on can't go off; effort persists; in
             the product an Admin gets every switch, model and effort picker (route 12: an
             Admin writes every technical setting, `me.can.editTechnical`), a Member reads them and the server refuses a
             Member's write (403); a model switched off applies from the next turn: a turn already running keeps the
@@ -215,7 +222,8 @@ Settings: Task Models
             server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model-start.test.ts,
             server/model/catalog.test.ts, server/api/models.test.ts, server/api/resolve-turn.test.ts,
             server/do/brand-agent/asks-model.test.ts, server/do/brand-agent/{p6-seams,check-back,model-check}.test.ts,
-            server/do/brand-agent/jobs/engine.test.ts, src/state/derive.modes.test.ts
+            server/do/brand-agent/jobs/engine.test.ts, src/state/derive.modes.test.ts,
+            src/screens/settings/settings-page.test.ts (the cards, the menu, the question, the notice)
   Gaps:     none known
 
 Settings: Members
