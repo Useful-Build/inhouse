@@ -27,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { ToolTile } from './ToolTile'
 import { ModelItems } from './ModelItems'
+import { ModePicker } from './ModePicker'
 import { OWN_MARK } from './menu-mark'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
@@ -195,13 +196,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // Radix focuses a menu's trigger after it unmounts: keep an empty open box busy until focus lands.
   const [closingPop, setClosingPop] = useState(false)
   useEffect(() => { if (closingPop) { const id = window.setTimeout(() => setClosingPop(false), 0); return () => window.clearTimeout(id) } }, [closingPop])
-  // A failed answer asked for the model menu (on a phone it lives in "+"). Only the chat's composer answers.
-  const seenAsk = useRef(modelMenuAsk)
-  useEffect(() => {
-    if (modelMenuAsk === seenAsk.current) return
-    seenAsk.current = modelMenuAsk
-    if (variant !== 'today') setPop(slim ? 'attach' : 'model')
-  }, [modelMenuAsk, slim, variant])
   // Limit notes belong to the chat they were shown in.
   const [rejectedIn, setRejectedIn] = useState<{ key: string; list: { name: string; reason: string }[] }>({ key: chatKey, list: [] })
   const rejected = rejectedIn.key === chatKey ? rejectedIn.list : []
@@ -252,14 +246,26 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const [modelWidth, setModelWidth] = useState(0)
   const everyMode = thinkingModes(data, ctx.agent.settings)
   const modes = everyMode.filter(m => m.on)
-  // A model the person picked that an Admin has since switched off stays in the list, greyed, until they pick another.
+  // On a phone, a model the person picked that an Admin has since switched off stays in the list, greyed, until they pick another.
   const offPick = everyMode.find(m => !m.on && m.id === modelSel)
   const listed = offPick ? [offPick, ...modes] : modes
   const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
+  // The mode menu goes without closing itself when a window narrows to the phone's box, or an Admin leaves one mode on: it's closed here.
+  if (pop === 'model' && (slim || modes.length < 2)) setPop(null)
   const wasOpen = useRef(false), pressed = usePressed(flexOn)
   const open = fx !== undefined && composerOpen({ held: fx.open === true || said.held || said.row !== null, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pressed || pop !== null || closingPop || dictating })
   useLayoutEffect(() => { wasOpen.current = open }, [open])
+  // A failed answer asked for the model menu (on a phone it lives in "+"). Only the chat's composer answers. With one mode
+  // left there's nothing to pick: the next question runs on it, so the caret goes to the field.
+  const seenAsk = useRef(modelMenuAsk)
+  useEffect(() => {
+    if (modelMenuAsk === seenAsk.current) return
+    seenAsk.current = modelMenuAsk
+    if (variant === 'today') return
+    if (!slim && modes.length < 2) inputRef.current?.focus()
+    else setPop(slim ? 'attach' : 'model')
+  }, [modelMenuAsk, slim, variant, modes.length])
   // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
     const box = groupRef.current
@@ -692,20 +698,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
         <div className={flexOn ? 'hidden' : 'min-w-0 flex-1'} />
         {Dictation && <Dictation.Foot text={said.foot} />}
         <div className={flexOn ? 'contents' : 'relative flex flex-none items-center'}>
-        {!slim && modes.length > 0 && <DropdownMenu modal={false} open={pop === 'model'} onOpenChange={onOpen('model')}>
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label={`Model: ${modelLabel}`} data-composer-model
-              className={cn('flex flex-none items-center rounded-full text-sm whitespace-nowrap hover:bg-accent', flexOn
-                ? cn('absolute h-8.5 gap-0.75 pr-2 pl-2.5 text-foreground-3 composer-morph', FLEX_MODEL_AT[at])
-                : 'h-8 gap-1 pr-2 pl-3 text-foreground-2', pop === 'model' && 'bg-accent')}>
-              {modelLabel}{flexOn ? <Icon name="expand_more" size={13} /> : <Icon name="expand_more" size={17} className="text-muted-foreground" />}
-            </button>
-          </DropdownMenuTrigger>
-          <MenuContent {...menuProps} align="end" alignOffset={-46} className={cn(MENU, phone ? 'w-menu-mode-phone' : 'w-menu-mode')}>
-            <ModelItems modes={listed} sel={sel} onPick={id => patch({ modelSel: id })} />
-            <div className="mt-1 border-t border-divider px-2.5 pt-2 pb-1.5 text-xs text-muted-foreground">Admins choose which models the team can use, in Settings.</div>
-          </MenuContent>
-        </DropdownMenu>}
+        {!slim && modes.length > 0 && <ModePicker modes={modes} sel={sel} onPick={id => patch({ modelSel: id })} open={pop === 'model'} onOpenChange={onOpen('model')}
+          place={flexOn ? FLEX_MODEL_AT[at] : undefined} menu={menuProps} />}
         {Dictation && <Dictation.Timer view={said} />}
         </div>
         {!slim && (

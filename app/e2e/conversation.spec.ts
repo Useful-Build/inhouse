@@ -95,7 +95,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   // Ask again on another model and scroll up while the answer streams: the view keeps its place and Jump to latest shows.
   const before = await stepsButtons(page).count()
   await page.getByRole('button', { name: 'Model: Smart' }).click()
-  await page.getByRole('menuitemradio', { name: /Fast/ }).click()
+  await page.getByRole('radio', { name: 'Fast', exact: true }).click()
   await composer(page).fill(REFUNDS_Q)
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()

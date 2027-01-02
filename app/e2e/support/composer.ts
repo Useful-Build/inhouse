@@ -11,7 +11,8 @@ export async function pickFast(page: Page): Promise<void> {
   await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
   if (await modelMenu.isVisible()) await modelMenu.click()
   else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
+  // A computer's switch has its modes as radios; the phone's "+" menu lists them as menu items.
+  await page.getByRole('radio', { name: 'Fast', exact: true }).or(page.getByRole('menuitemradio', { name: /^Fast/ })).click()
   await page.keyboard.press('Escape')
 }
 
