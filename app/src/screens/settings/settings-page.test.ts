@@ -220,12 +220,13 @@ test('an image model: the default moves by its button, a quality shows its price
   await press('Make default: FLUX 3.1')
   expect(saved()).toMatchObject({ 'im:default': 'flux' })
   expect(price('nano')).toBe('$0.04')
-  // The quality's button says its price too, and a model that's off shows none until it's on.
+  // The quality's button says its price too. A model that's off shows its own dimmed: an Admin needs it before turning it on.
   const quality = () => host.querySelector('[data-model=nano] [role=combobox]')!.getAttribute('aria-label')
   expect(quality()).toBe('Quality for Nano Banana 3: 1K $0.04')
-  expect(host.querySelector('[data-model=vector] [data-price]')).toBeNull()
+  const dimmed = () => host.querySelector('[data-model=vector] [data-price]')!.classList.contains('text-foreground-3')
+  expect([price('vector'), dimmed()]).toEqual(['$0.08', true])
   await flip('Recraft V4.1 Vector')
-  expect(price('vector')).toBe('$0.08')
+  expect([price('vector'), dimmed()]).toEqual(['$0.08', false])
   await flip('Recraft V4.1 Vector')
   await act(async () => { await agent.setSetting('im:nano:quality', '4K') })
   expect(price('nano')).toBe('$0.12')

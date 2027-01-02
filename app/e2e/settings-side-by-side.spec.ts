@@ -227,11 +227,9 @@ test('The image models keep their default, quality, switches and daily limit, an
   const isDefault = (name: string) => expect(main(page).getByRole('combobox', { name: `Default image model: ${name}`, exact: true })).toBeVisible()
   const makeDefault = (name: string) => main(page).getByRole('button', { name: `Make default: ${name}`, exact: true })
   await isDefault('FLUX 3.1')
-  // The one that starts off: no choice of default, and its price only once it's on.
+  // The one that starts off: no choice of default, and its price in the row.
   await expect(main(page).getByRole('switch', { name: 'Recraft V4.1 Vector', exact: true })).not.toBeChecked()
   await expect(makeDefault('Recraft V4.1 Vector')).toHaveCount(0)
-  await expect(image('Recraft V4.1 Vector')).not.toContainText('$')
-  await main(page).getByRole('switch', { name: 'Recraft V4.1 Vector', exact: true }).click()
   await expect(image('Recraft V4.1 Vector')).toContainText('$0.08')
   // The button shows on the row under the pointer, and under the keyboard.
   await expect(makeDefault('GPT Image 2.6 Flare')).toHaveCSS('opacity', '0')

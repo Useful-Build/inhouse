@@ -125,21 +125,19 @@ export function ImageModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: 
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
             {/* With too little room the price goes under the words, and the switch stays beside them. */}
-            {m.mode.on && (
-              <div className="order-last flex basis-full items-center justify-end gap-3.5 @xl:order-none @xl:basis-auto">
-                {!m.mode.isDefault && (
-                  <Button variant="ghost" size="sm" aria-label={`Make default: ${m.title}`} className="opacity-0 transition group-hover/image:opacity-100 hover:bg-fill-hover focus-visible:opacity-100"
-                    onClick={e => {
-                      pick(m)
-                      // This button goes once the row is the default: the keyboard stays in the row, on its switch.
-                      e.currentTarget.closest('[data-model]')?.querySelector<HTMLElement>('[role=switch]')?.focus()
-                    }}>Make default</Button>
-                )}
-                {m.key
-                  ? <QualitySelect row={m} price={shownPrice(m)} onAsk={onAsk} />
-                  : <span data-price className="pr-7.5 text-sm whitespace-nowrap text-foreground-2 tabular-nums">{shownPrice(m)}</span>}
-              </div>
-            )}
+            <div className="order-last flex basis-full items-center justify-end gap-3.5 @xl:order-none @xl:basis-auto">
+              {m.mode.on && !m.mode.isDefault && (
+                <Button variant="ghost" size="sm" aria-label={`Make default: ${m.title}`} className="opacity-0 transition group-hover/image:opacity-100 hover:bg-fill-hover focus-visible:opacity-100"
+                  onClick={e => {
+                    pick(m)
+                    // This button goes once the row is the default: the keyboard stays in the row, on its switch.
+                    e.currentTarget.closest('[data-model]')?.querySelector<HTMLElement>('[role=switch]')?.focus()
+                  }}>Make default</Button>
+              )}
+              {m.key && m.mode.on
+                ? <QualitySelect row={m} price={shownPrice(m)} onAsk={onAsk} />
+                : <span data-price className={cn('pr-7.5 text-sm whitespace-nowrap tabular-nums', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{shownPrice(m)}</span>}
+            </div>
             {switchOf(m)}
           </div>
         ))}
