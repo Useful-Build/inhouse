@@ -1,10 +1,14 @@
-// House: "Results" against the brand's own records (docs/features/today.md). Read-only. Every number of the month's
-// sentence opens a list that adds up to it, and no line claims money saved.
+// House: "Results" against the brand's own records (docs/features/today.md). Read-only. Every figure of the month that
+// opens a list adds up to it, and no line claims money saved. The line above the figures is words only, never a button.
 const pg = await qa.open("__TARGET__/#/results");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
 const sentence = pg.locator("[data-results-sentence]");
 const proof = pg.getByRole("dialog");
+// A figure with records is a button named by its label, then its number and a note. One with none isn't a button.
+const figures = main.getByRole("button", { name: /^(Problems found|Changes approved|Went through|Fixes held)/ });
+// A long list shows its first fifteen rows: the rest wait behind this button.
+const more = proof.getByRole("button", { name: /^Show (all [\d,]+|\d+ more)/ });
 const rows = proof.locator("[data-results-row]");
 const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const leading = (t) => Number(/\d[\d,]*/.exec(t)?.[0].replace(/,/g, "") ?? NaN);
@@ -15,8 +19,8 @@ const leading = (t) => Number(/\d[\d,]*/.exec(t)?.[0].replace(/,/g, "") ?? NaN);
  * sentence counts them. Behind "went through", a row counts only what went through.
  */
 async function total(name) {
-  const done = /went through/.test(name);
-  if (!done && !/\bchanges?$/.test(name)) return rows.count();
+  const done = name.startsWith("Went through");
+  if (!done && !name.startsWith("Changes approved")) return rows.count();
   return (await rows.allInnerTexts()).reduce((sum, row) => {
     const line = row.split("\n").find((l) => /^Approved .* by /.test(l)) ?? "";
     const parts = [...line.matchAll(/(\d[\d,]*) (went through|didn't happen|to check|on the way)/g)]
@@ -26,14 +30,20 @@ async function total(name) {
   }, 0);
 }
 
-/** Opens every number of the sentence on screen, at most four: the list behind each adds up to it. */
+/** Every figure with a number above 0 is a button, and the list behind each button adds up to it. */
 async function prove() {
-  const numbers = sentence.getByRole("button");
-  const n = Math.min(await numbers.count(), 4);
+  for (const cell of await main.locator("[data-results-figure]").all()) {
+    const text = (await says(cell)).replace("chevron_right", "");
+    if (/^(Problems found|Changes approved|Went through|Fixes held)\s*[1-9]/.test(text))
+      await qa.check(`"${text}" opens a list`, async () => (await cell.getByRole("button").count()) === 1);
+  }
+  const n = await figures.count();
   for (let i = 0; i < n; i++) {
-    const name = await says(numbers.nth(i));
-    await qa.click(numbers.nth(i), name);
+    const name = await says(figures.nth(i));
+    await qa.click(figures.nth(i), name);
     await qa.waitFor(rows.first(), "The records behind it", { timeout: 8000 });
+    // Capped, so a button that never goes away can't hang the flow: rows still hidden then fail the count below.
+    for (let k = 0; k < 30 && (await more.count()); k++) await more.click();
     await qa.check(`"${name}" lists ${leading(name)}`, async () => (await total(name)) === leading(name));
     await qa.hold(600);
     await pg.keyboard.press("Escape");
@@ -47,7 +57,7 @@ await qa.step("This month, counted from the records", async () => {
   await qa.click(main.getByRole("radio", { name: "Month", exact: true }), "Month");
   await qa.waitFor(sentence, "The month in one sentence", { timeout: 10000 });
   qa.note(`month: ${await says(sentence)}`);
-  await qa.check("Something was found or done this month", async () => (await sentence.getByRole("button").count()) > 0);
+  await qa.check("Something was found or done this month", async () => (await figures.count()) > 0);
   await prove();
 });
 

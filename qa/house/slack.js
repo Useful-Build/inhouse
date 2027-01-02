@@ -53,17 +53,32 @@ async function say(root, words, { tag }) {
   await qa.waitFor(box, "Slack's composer", { timeout: 20000 });
   if (clean(await box.innerText()) !== "") throw new Error(`the composer already holds a draft, so nothing was typed: ${clean(await box.innerText())}`);
   await box.click();
-  if (tag) {
-    await box.pressSequentially("@Inhouse", { delay: 60 });
-    const app = pg.getByRole("option", { name: /^Inhouse/ }).filter({ hasText: "APP" }).first();
-    await qa.waitFor(app, "Inhouse in Slack's list", { timeout: 8000 });
-    await app.click();
-    // Typing before the caret has settled behind the mention leaves the first letter at the end of the message.
-    await qa.hold(800);
-    await pg.keyboard.press("End");
+  try {
+    if (tag) {
+      await box.pressSequentially("@Inhouse", { delay: 60 });
+      const app = pg.getByRole("option", { name: /^Inhouse/ }).filter({ hasText: "APP" }).first();
+      await qa.waitFor(app, "Inhouse in Slack's list", { timeout: 8000 });
+      await app.click();
+      await qa.waitFor(app, "Slack's list closes", { state: "hidden", timeout: 5000 });
+      // Typing before the caret has settled behind the mention loses the first letter, and Slack shows no sign of when
+      // it has: pause, type a space of its own, pause again.
+      await qa.hold(1500);
+      await pg.keyboard.type(" ");
+      await qa.hold(1500);
+      await pg.keyboard.press("End");
+    }
+    await box.pressSequentially(` ${words}`, { delay: 8 });
+    if (!clean(await box.innerText()).includes(words.slice(0, 60))) throw new Error(`the composer holds something else, so nothing was sent: ${clean(await box.innerText())}`);
+  } catch (e) {
+    // The composer was empty before, so what's in it is ours: left as a draft, it would stop every later stage.
+    try {
+      await box.press("Meta+A");
+      await box.press("Backspace");
+    } catch (cleanup) {
+      qa.note(`the draft couldn't be cleared: ${cleanup}`);
+    }
+    throw e;
   }
-  await box.pressSequentially(` ${words}`, { delay: 8 });
-  if (!clean(await box.innerText()).includes(words.slice(0, 60))) throw new Error(`the composer holds something else, so nothing was sent: ${clean(await box.innerText())}`);
   const send = root.getByRole("button", { name: "Send now" });
   await qa.click(channel ? send.first() : send.last(), "Send");
   return until("Slack shows the message as sent", 10000, async () => (await messagesIn(root)).findLast((m) => m.text.includes(words.slice(0, 60))));
