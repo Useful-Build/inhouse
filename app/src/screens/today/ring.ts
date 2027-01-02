@@ -1,13 +1,15 @@
 // The ring's maths (Today on a computer): the cards stand on a cylinder, the front one facing the person, the others at
 // their shortest way round from it, so the cards before the front one are on the left. Numbers from the approved board.
+// The cylinder's radius, and how much wider apart a narrow window sets the cards, are index.css's (--ring-radius and
+// --ring-spread on `[data-today-ring]`): the page's width decides them there, with nothing to measure.
 // Then the figures over them: what each card leads with, and the money they put at stake together.
 import type { Money, Problem } from '../../agent/types'
 import { fmtMoney, hasAmount, type Display } from '../../lib/format'
 
 /** Degrees between two cards round the ring. */
 export const STEP = 40
-/** The cylinder's radius, px. */
-export const RADIUS = 590
+/** The most cards a side card's extra turn in a narrow window is counted over (`spreadOf`). */
+const SPREAD_OVER = 4
 /** Degrees the ring turns per px dragged. */
 export const DRAG_DEG_PER_PX = 0.18
 /** px the pointer moves before a press becomes a drag (less is a click). */
@@ -35,6 +37,14 @@ export function offsetOf(i: number, front: number, n: number): number {
 export function nearestAngle(target: number, last: number | undefined): number {
   return last === undefined ? target : target + 360 * Math.round((last - target) / 360)
 }
+
+/**
+ * How many times a card `x` places from the front (a part of one mid-drag) takes the narrow window's extra turn
+ * (--ring-spread). A smaller ring needs its cards wider apart, or they'd cut through each other: the front card and the two
+ * either side of it take it in full. The cards behind them, which nobody sees, give it back, so a full day's ring never
+ * brings its last card round to the front.
+ */
+export const spreadOf = (x: number): number => Math.sign(x) * Math.max(0, Math.min(Math.abs(x), SPREAD_OVER - Math.abs(x))) || 0
 
 /** How much darker Handled today's side cards are: those cards are behind the person already. */
 export const HANDLED_VEIL = 0.12

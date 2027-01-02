@@ -121,7 +121,7 @@ for (const theme of ['dark'] as const) {
     // Newest first, each with how it was handled.
     await expect(card.locator('[data-handled]')).toHaveCount(6)
     expect(await card.locator('[data-handled]').evaluateAll(els => els.map(e => e.getAttribute('data-reason')))).toEqual(['dismissed', 'snoozed', 'done', 'snoozed', 'done', 'done'])
-    await expect(card.locator('[data-reason=snoozed]')).toContainText(['Back tomorrow', 'Back tomorrow'])
+    await expect(card.locator('[data-reason=snoozed]')).toContainText(['Back Tomorrow', 'Back Tomorrow'])
     await expect(card.locator('[data-handled]').first()).toContainText(/Refunds doubled on one product\s*9:42\sAM/)
     await expect(page.locator('[data-ring-hint]')).toHaveCount(0)
     // The header keeps the cards' side: nothing left at stake, and the tool the check couldn't read.
