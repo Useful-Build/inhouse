@@ -37,7 +37,7 @@ test('with stock on its way, the line ends when the units on hand are gone, not 
   expect(some.lines[0]!.runOut).toBe('2026-12-08')
   expect(stockChartOf({ stockDays: days(15, 12, 9, 6), reorder: some }, TODAY, say)).toEqual({
     days: ['2026-11-13', '2026-11-14', '2026-11-15', TODAY, '2026-11-18'], left: [15, 12, 9, 6, 0],
-    note: '6 on hand today', label: 'Stock on hand fell from 15 to 6 since Nov 13 and reaches zero on Nov 18, not counting 60 on the way.',
+    note: '6 on hand today, 60 on the way', label: 'Stock on hand fell from 15 to 6 since Nov 13 and reaches zero on Nov 18, not counting 60 on the way.',
   })
 })
 
@@ -47,9 +47,16 @@ test('none on hand with stock on its way: the line is at zero today, and nothing
   const at = (today: string) => stockChartOf({ stockDays: days(9, 6, 3, 0), reorder: none }, today, say)
   expect(at(TODAY)).toEqual({
     days: ['2026-11-13', '2026-11-14', '2026-11-15', TODAY, TODAY], left: [9, 6, 3, 0, 0],
-    note: '0 on hand today', label: 'Stock on hand fell from 9 to 0 since Nov 13, not counting 60 on the way.',
+    note: '0 on hand today, 60 on the way', label: 'Stock on hand fell from 9 to 0 since Nov 13, not counting 60 on the way.',
   })
-  expect(at('2026-11-17')!.label).toBe('Stock on hand fell from 9 to 0 since Nov 13, as read on Nov 16, not counting 60 on the way.')
+  expect(at('2026-11-17')).toMatchObject({ note: '0 on hand on Nov 16, 60 on the way', label: 'Stock on hand fell from 9 to 0 since Nov 13, as read on Nov 16, not counting 60 on the way.' })
+})
+
+test('days that stop short of the card\'s own, go past it or are still to come have no chart', () => {
+  const run = days(21, 18, 15, 12)!
+  expect(chart(run.slice(0, 3))).toBeNull()
+  expect(chart([...run, { date: '2026-11-17', left: 9 }])).toBeNull()
+  expect(chart(run, '2026-11-15')).toBeNull()
 })
 
 test('no days, one day, days out of order or past the run-out day, and a card with no sum have no chart', () => {

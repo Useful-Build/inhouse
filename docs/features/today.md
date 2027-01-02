@@ -427,12 +427,14 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             The card draws its lead product's stock between the facts and the big number: a solid line over the days before the
             card's own (14 at most), then dashed to an open dot on the day it runs out, with "12 left today" on the line and the
             dates under it ("12 left on Nov 16" on a card read a later day). Nothing on it can be pressed, and a screen reader
-            hears it as a sentence. The `stock-reads` task records each counted product's units by shop and brand-local day as it
+            hears it as a sentence. The `stock-reads` task records each counted product's units by store and brand-local day as it
             reads them (`stock_day_levels`, migration 0967, kept 16 days): the day keeps its newest read, and the line's last
-            point is the number the card counts. With fewer than 3 days recorded before the card's own, days that don't read, or
-            no shop named by the hub, the card is as it was without a line, with no frame and no words about it. With stock on its
-            way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today",
-            and tells a screen reader how many on the way it doesn't count; the title's day still counts them. The line never
+            point is the number the card counts. A store connected to read only has its line
+            too: its days are kept by its connection, so it starts again when the store is reconnected, or gets its write app. With
+            fewer than 3 days recorded before the card's own, or days that don't read, the card is as it was without a line, with no frame and no words about it. With stock on its
+            way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today, 60 on the way",
+            and tells a screen reader the same; the title's day still counts those on the way. However far off the end is, the days read
+            keep a third of the line's width. The line never
             costs the card a word: a card with one sits tighter above it (`card-chart` in src/index.css), and where the detail
             would still lose a line, as under a two-line title with three lines of detail, the card has no line and its usual spacing
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock

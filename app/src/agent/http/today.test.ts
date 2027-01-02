@@ -47,7 +47,7 @@ describe('reading Today', () => {
   test('the low stock card\'s days of stock are read, and ones that don\'t read leave the card without them', () => {
     const read = (stockDays: unknown) => TodayAnswerReadSchema.parse({ items: [{ ...card('a'), stockDays }], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }).items[0]!
     expect(read([{ date: '2026-11-15', left: 4, later: 1 }]).stockDays).toEqual([{ date: '2026-11-15', left: 4 }])
-    for (const broken of ['none', [{ date: 'Monday', left: 4 }], [{ date: '2026-11-15', left: -4 }], [null]]) {
+    for (const broken of ['none', [{ date: 'Monday', left: 4 }], [{ date: '2026-11-15', left: -4 }], [null], Array.from({ length: 16 }, (_, i) => ({ date: `2026-11-${i + 10}`, left: 4 }))]) {
       const { stockDays, ...rest } = read(broken)
       expect([stockDays, rest]).toEqual([undefined, card('a')])
     }

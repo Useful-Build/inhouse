@@ -1,7 +1,8 @@
 // The stock of each day behind the low stock card's line: recorded by the `stock-reads` task, served on Today's card. Ways it
 // can fail, written first:
 //  1. a second check of a day adds a row, or an older read replaces a newer one, so the line jumps;
-//  2. one shop's card draws another shop's stock, or a store with no name mixes with the next one's;
+//  2. one shop's card draws another shop's stock; a store connected to read only, which the hub names no shop for, has no
+//     line, or one mixed with the next such store's;
 //  3. a card with too few days, or of another kind, carries days; the last day isn't the number the card says;
 //  4. a product Shopify doesn't count is recorded;
 //  5. a read late in the evening is kept under the UTC day, not the brand's;
@@ -28,8 +29,8 @@ const NOW = Date.parse('2026-11-16T12:30:00Z')
 const TODAY = '2026-11-16'
 const HOUR = 3_600_000, DAY = 24 * HOUR
 
-const connect = (shop: string | null) => db.prepare(
-  "INSERT OR REPLACE INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, shop, req_id) VALUES ('shopify:store', 'shopify', 'connected', 1, 1, ?, 'r')").bind(shop).run()
+const connect = (shop: string | null, connectedAt = 1) => db.prepare(
+  "INSERT OR REPLACE INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, shop, req_id) VALUES ('shopify:store', 'shopify', 'connected', 1, ?, ?, 'r')").bind(connectedAt, shop).run()
 
 /** The task of a check claimed at `at`, at a store that sold variants 1 and 2 (2 not counted by Shopify) and has `available` of each. */
 async function check(at: number, available: number): Promise<void> {
@@ -77,14 +78,18 @@ describe('what a check records', () => {
     expect(await rows()).toEqual([row('store-a', '2026-11-15', 20, before), row('store-a', TODAY, 18, after)])
   })
 
-  it('by shop, and none for a store the hub names no shop for', async () => {
+  it('by shop, a store the hub names no shop for by its connection, and none with no store', async () => {
     await connect('store-a')
     await check(NOW, 15)
     await connect('store-b')
     await check(NOW + HOUR, 700)
     await connect(null)
     await check(NOW + 2 * HOUR, 3)
-    expect(await rows()).toEqual([row('store-a', TODAY, 15, NOW), row('store-b', TODAY, 700, NOW + HOUR)])
+    await connect(null, 2)
+    await check(NOW + 3 * HOUR, 4)
+    await db.prepare('DELETE FROM connector_accounts').run()
+    await check(NOW + 4 * HOUR, 9)
+    expect(await rows()).toEqual([row('connected:1', TODAY, 3, NOW + 2 * HOUR), row('connected:2', TODAY, 4, NOW + 3 * HOUR), row('store-a', TODAY, 15, NOW), row('store-b', TODAY, 700, NOW + HOUR)])
   })
 })
 
@@ -96,6 +101,14 @@ describe('what the card is given', () => {
     await connect('store-c')
     expect(await stockDaysFor(db, reorder)).toBeUndefined()
     await connect(null)
+    expect(await stockDaysFor(db, reorder)).toBeUndefined()
+  })
+
+  it('a store connected to read only has its line from its own checks, and the next such store starts its own', async () => {
+    await connect(null)
+    for (const [back, left] of [[3, 21], [2, 18], [1, 15]] as const) await check(NOW - back * DAY, left)
+    expect((await stockDaysFor(db, reorder))?.map(d => d.left)).toEqual([21, 18, 15, 12])
+    await connect(null, 2)
     expect(await stockDaysFor(db, reorder)).toBeUndefined()
   })
 

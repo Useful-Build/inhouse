@@ -40,7 +40,7 @@ test('a solid line to the last day read, then a dashed one to an open dot on the
   expect(q('[data-chart-line]').hasAttribute('stroke-dasharray')).toBe(false)
   expect(q('[data-chart-ahead]').getAttribute('stroke-dasharray')).toBe('5 4')
   expect(ahead[0]).toEqual(read[8])
-  expect(ahead[1]![1]).toBe(HEIGHT - 17)
+  expect(ahead[1]![1]).toBe(HEIGHT - 20)
   expect(num(q('[data-chart-end]'), 'cx')).toBeCloseTo(ahead[1]![0])
   // Four days to go are as wide as four days gone.
   expect(ahead[1]![0] - ahead[0]![0]).toBeCloseTo(read[8]![0] - read[4]![0])
@@ -69,7 +69,31 @@ test('gone the same day: the note stays on the card and clear of the line, and t
   expect(dates()).toEqual(['Nov 8', 'Nov 16'])
 })
 
-test('the first date and the dot\'s own never touch: the dot\'s gives way', () => {
+test('a long note stays on the card, clear of the line and inside its room, whatever the stock did', () => {
+  const note = '6 on hand today, 60 on the way'
+  for (const left of [[64, 58, 51, 47, 40, 33, 29, 24, 6, 0], [6, 6, 6, 6, 6, 6, 6, 6, 6, 0], [1, 9, 2, 64, 64, 3, 64, 2, 6, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]) {
+    for (const end of ['2026-11-16', '2026-11-18', '2027-01-20']) {
+      draw([...WEEK.slice(0, 9), end], left, note)
+      const text = q('[data-chart-label]'), x = num(text, 'x'), y = num(text, 'y')
+      const line = pointsOf('[data-chart-line]')
+      expect(x + note.length * 6.6, end).toBeLessThanOrEqual(WIDTH)
+      // Its capitals are 9px tall.
+      expect(y - 9, `${left} to ${end}`).toBeGreaterThanOrEqual(0)
+      for (const [, at] of line.filter((_, i) => i === line.length - 1 || line[i + 1]![0] >= x)) expect(y, `${left} to ${end}`).toBeLessThanOrEqual(at - 5)
+    }
+  }
+})
+
+test('an end far off leaves the days read a third of the width, each as wide as the next', () => {
+  draw(['2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', '2027-01-20'], [21, 18, 15, 12, 0])
+  const read = pointsOf('[data-chart-line]').map(p => p[0])
+  expect(read[3]! - read[0]!).toBeCloseTo((WIDTH - 38) / 3)
+  expect(read[1]! - read[0]!).toBeCloseTo(read[3]! - read[2]!)
+  expect(num(q('[data-chart-end]'), 'cx')).toBeCloseTo(WIDTH - 32)
+  expect(dates()).toEqual(['Nov 13', 'Nov 16', 'Jan 20'])
+})
+
+test('the first date and the dot\'s own never touch, however far off the end is', () => {
   for (let ahead = 1; ahead <= 40; ahead++) {
     const end = new Date(Date.UTC(2026, 10, 16 + ahead)).toISOString().slice(0, 10)
     draw(['2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', end], [21, 18, 15, 12, 0])
@@ -77,7 +101,6 @@ test('the first date and the dot\'s own never touch: the dot\'s gives way', () =
     const half = (next!.textContent!.length * 6.6) / 2
     expect(num(next!, 'x') - half, `${ahead} days ahead`).toBeGreaterThan(num(first!, 'x') + first!.textContent!.length * 6.6)
   }
-  expect(dates()).toEqual(['Nov 13', 'Dec 26'])
 })
 
 test('a gap has no small form: it throws, never a line through a day nobody knows', () => {

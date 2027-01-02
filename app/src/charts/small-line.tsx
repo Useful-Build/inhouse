@@ -18,10 +18,12 @@ export interface SmallForm {
   note: string
 }
 
-/** Room round the line: the dates under it, half the last one beside it, and the note above a dot at the top. */
-const ROOM = { top: 9, right: 32, bottom: 17, left: 6 }
-/** The note starts this far right of its dot, this far above the line, and no higher than its own cap height allows. */
-const NOTE = { gap: 9, rise: 6, top: 6 }
+/** Room round the line: a dot at the top, the dates under it with air below them (`dates`), and half the last one beside it. */
+const ROOM = { top: 9, right: 32, bottom: 20, left: 6, dates: 8 }
+/** The note starts this far right of its dot, this far above the line, and no higher than its own letters allow. */
+const NOTE = { gap: 9, rise: 6, top: 10 }
+/** The days that were read take at least this share of the width, however far off the end is. */
+const READ_SHARE = 1 / 3
 
 export function SmallLine({ model, small }: { model: ChartModel; small: SmallForm }) {
   checkModel(model)
@@ -40,16 +42,19 @@ function Line({ model, small, width, height }: { model: ChartModel; small: Small
   const last = values.length - 1
   const at = last - 1
   const base = height - ROOM.bottom
-  const x = scaleLinear().domain([times[0]!, times[last]!]).range([ROOM.left, width - ROOM.right])
-  const y = scaleLinear().domain([0, Math.max(1, ...values)]).range([base, ROOM.top])
+  // One scale for every day, unless that squeezes the days read into a sliver: then the dashed part runs on a shorter one.
+  const end = width - ROOM.right
+  const even = scaleLinear().domain([times[0]!, times[last]!]).range([ROOM.left, end])
+  const x = scaleLinear().domain([times[0]!, times[at]!, times[last]!]).range([ROOM.left, Math.max(even(times[at]!), ROOM.left + (end - ROOM.left) * READ_SHARE), end])
+  // Right of its dot, or as far right as it fits: then over every part of the line it covers, which sits lower to make room.
+  const noteX = Math.min(x(times[at]!) + NOTE.gap, width - Math.ceil(small.note.length * CHAR_W))
+  const highest = Math.max(...values.filter((_, i) => i === at || (i < at && x(times[i + 1]!) >= noteX)))
+  const yFrom = (top: number) => scaleLinear().domain([0, Math.max(1, ...values)]).range([base, top])
+  const y = yFrom(yFrom(ROOM.top)(highest) < NOTE.top + NOTE.rise ? NOTE.top + NOTE.rise : ROOM.top)
   const points = values.map((v, i): [number, number] => [x(times[i]!), y(v)])
   const read = points.slice(0, last)
   const [px, py] = points[at]!
   const [endX, endY] = points[last]!
-  // Right of its dot, or as far right as it fits: then over every part of the line it covers.
-  const noteX = Math.min(px + NOTE.gap, width - Math.ceil(small.note.length * CHAR_W))
-  const covered = read.filter((_, i) => i < at && read[i + 1]![0] >= noteX).map(p => p[1])
-  const noteY = Math.max(NOTE.top, Math.min(py, ...covered) - NOTE.rise)
   // The dot's own date gives way when the three don't fit: its note says which day it is. The first date starts at its day,
   // so its middle is half its words further on.
   const dates = [0, at, last]
@@ -62,8 +67,8 @@ function Line({ model, small, width, height }: { model: ChartModel; small: Small
       <path d={line()(points.slice(at)) ?? ''} fill="none" className="stroke-muted-foreground" strokeWidth={1.5} strokeDasharray="5 4" data-chart-ahead />
       <circle cx={endX} cy={endY} r={4} className="fill-card stroke-muted-foreground" strokeWidth={1.5} data-chart-end />
       <circle cx={px} cy={py} r={4.5} fill={series!.color} className="stroke-card" strokeWidth={2} data-chart-dot />
-      <text x={noteX} y={noteY} className="fill-foreground text-xs font-semibold tabular-nums" data-chart-label>{small.note}</text>
-      {shown.map(i => <text key={i} x={points[i]![0]} y={height - 4} textAnchor={i === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-xs" data-chart-x>{words[i]}</text>)}
+      <text x={noteX} y={y(highest) - NOTE.rise} className="fill-foreground text-xs font-semibold tabular-nums" data-chart-label>{small.note}</text>
+      {shown.map(i => <text key={i} x={points[i]![0]} y={height - ROOM.dates} textAnchor={i === 0 ? 'start' : 'middle'} className="fill-muted-foreground text-xs" data-chart-x>{words[i]}</text>)}
     </svg>
   )
 }

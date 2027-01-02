@@ -19,7 +19,7 @@ import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { hashId } from '../routines/keys.ts'
 import { brandZone } from '../today/result.ts'
-import { recordDayLevel, shopNow } from './day-levels.ts'
+import { recordDayLevel, storeKey } from './day-levels.ts'
 import { checkDay, soldDays, soldUnits } from './plan.ts'
 
 export const STOCK_TASK = 'stock-reads'
@@ -161,7 +161,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     const ordered = await db.prepare('SELECT l.variant_id FROM purchase_order_lines l JOIN purchase_orders o ON o.number = l.order_number WHERE o.closed_at_ms IS NULL').all<{ variant_id: string }>()
     const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id), ...also])
     const fresh = await freshLevels()
-    const shop = await shopNow(db)
+    const shop = await storeKey(db)
     let todo = [...wanted].filter(v => !fresh.has(v)).sort()
     let size: number = LEVELS_PAGES[0]
     // Variants at more locations than their page read: read once the rest are, in smaller pages that hold more of each.

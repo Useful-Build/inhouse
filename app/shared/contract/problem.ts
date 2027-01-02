@@ -1,6 +1,7 @@
 // A problem the agent found, and the fix it drafted.
 import { z } from 'zod'
 import { InstantSchema, MoneySchema, PairSchema } from './common.ts'
+import { SOLD_DAYS } from '../reorder.ts'
 import { LocalDateSchema, ReorderSchema } from './reorder.ts'
 
 /**
@@ -99,7 +100,7 @@ export const ProblemSchema = z.object({
    * The days of stock the low stock card draws, oldest first: its first product's, the last one the units its sum counts.
    * Missing: too few days recorded (shared/stock-days.ts), so the card has no chart.
    */
-  stockDays: z.array(StockDaySchema).optional(),
+  stockDays: z.array(StockDaySchema).max(SOLD_DAYS + 1).optional(),
   draft: DraftSchema,
   /** When the agent made this problem's draft (Activity, Approvals): what Approvals sorts by. */
   draftedAt: InstantSchema,
