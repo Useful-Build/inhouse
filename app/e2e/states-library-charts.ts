@@ -1,10 +1,7 @@
 // The Library's charts, as the regression suite captures and scans them: part of `STATES` (states.ts).
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
 import type { UiState } from './states.js'
-
-/** As `pointerAway` (states.ts), which this file can't import: that one imports this. */
-const pointerAway = (page: Page) => page.mouse.move(page.viewportSize()!.width - 1, 0)
+import { pointerAway } from './support/pointer.js'
 
 export const LIBRARY_CHARTS: UiState[] = [
   {
