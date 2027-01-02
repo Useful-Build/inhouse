@@ -16,6 +16,8 @@ export const SIDEBAR_STATES: UiState[] = [
       await row.hover()
       await row.getByRole('button', { name: 'Task actions' }).click()
       await page.getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: 'Pin', exact: true }).click()
+      // The toast times out by itself, so a shot could catch it or not.
+      await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
       await bar.getByRole('button', { name: /^Pinned/ }).click()
       const recent = bar.getByRole('button', { name: /^Recent Tasks/ })
       await recent.click()
