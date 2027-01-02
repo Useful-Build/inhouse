@@ -430,8 +430,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hears it as a sentence. The `stock-reads` task records each counted product's units by store and brand-local day as it
             reads them (`stock_day_levels`, migration 0967, kept 16 days): the day keeps its newest read, and the line's last
             point is the number the card counts. A store connected to read only has its line
-            too: its days are kept by its connection date, which a token renewal doesn't change, so it starts again after a disconnect
-            and a new connection, or when the store gets its write app. With
+            too: its days are kept by its connection date, which a token renewal doesn't change; it starts again when the store gets
+            its write app. With
             fewer than 3 days recorded before the card's own, or days that don't read, the card is as it was without a line, with no frame and no words about it. With stock on its
             way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today, 60 on the way",
             and tells a screen reader the same; the title's day still counts those on the way. However far off the end is, the days read
