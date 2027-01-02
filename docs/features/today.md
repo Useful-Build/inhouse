@@ -372,7 +372,7 @@ Today: the store's figures (product, Today build 2 PR 3)
 Today: what to reorder (the low stock card, supply facts and the agent's supply tools)
   Path:     Today -> the low stock card -> "How I found this", "Prepare the order" or "Add delivery days"; a chat -> "what
             should I reorder?", "Kestrel takes 14 days to deliver" (`supply_get`, `supply_save`)
-  Selector: the ring's card; `[data-reorder-sum]` on its back; `[data-fact-value]`; the dock's main button
+  Selector: the ring's card; `[data-card-chart]` on its front; `[data-reorder-sum]` on its back; `[data-fact-value]`; the dock's main button
   Expected: the card is worked out in code, never by the model (a low stock item in its result is dropped). When a store
             check's turn is submitted, the `stock-reads` task starts beside it: it reads the units each variant sold on the
             closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
@@ -424,10 +424,27 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             updates the rule counts and works today's card out again. If no order is due, the card leaves Today and
             the original finding stays in the history. The demo's Busy morning shows the card with every fact
+            The card draws its lead product's stock between the facts and the big number: a solid line over the days before the
+            card's own (14 at most), then dashed to an open dot on the day it runs out, with "12 left today" on the line and the
+            dates under it ("12 left on Nov 16" on a card read a later day). Nothing on it can be pressed, and a screen reader
+            hears it as a sentence. The `stock-reads` task records each counted product's units by store and brand-local day as it
+            reads them (`stock_day_levels`, migration 0967, kept 16 days): the day keeps its newest read, and the line's last
+            point is the number the card counts. A store connected to read only has its line
+            too: its days are kept by its connection date, which a token renewal doesn't change, so it starts again after a disconnect
+            and a new connection, or when the store gets its write app. With
+            fewer than 3 days recorded before the card's own, or days that don't read, the card is as it was without a line, with no frame and no words about it. With stock on its
+            way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today, 60 on the way",
+            and tells a screen reader the same; the title's day still counts those on the way. However far off the end is, the days read
+            keep a third of the line's width. The line never
+            costs the card a word, and its code loads after the card, which holds the line's room from the start (without one if the code won't load): a card with one sits tighter above it (`card-chart` in src/index.css), and where the detail
+            would still lose a line, as under a two-line title with three lines of detail, the card has no line and its usual spacing
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
+            server/stock/day-levels.test.ts (the days recorded, by store, and how long they stay), shared/stock-days.test.ts,
+            src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts, src/screens/today/stock-card-loading.test.ts and src/screens/today/stock-card.test.ts (the card's line, before and after its code loads, and the
+            card without one), e2e/today-ring.spec.ts and the `act-today-stock` state (e2e/visual.spec.ts, e2e/a11y.spec.ts),
             server/mcp/tools/supply/supply.test.ts, the days a variant could sell (server/stock/task.test.ts),
             server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),
             e2e/ship/worth-it.spec.ts (the reel: S1),
@@ -439,7 +456,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A day no check read, one from before these records began
             and one spent as a draft still count, so a pace over them may read low: it is marked, not corrected. It isn't marked for a sell-out of a
             day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
-            product only. The Normal scenario's low stock card keeps its older words
+            product only. The Normal scenario's low stock card keeps its older words. The stock line starts with the first check after the
+            release that added it and draws straight over a day no check read
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"

@@ -2,7 +2,7 @@
 // (plan.ts). It starts when a store check is submitted, so it runs beside the check's turn, and stores as it goes:
 //   1. sales: the closed days of D-14..D-1 with no row in this zone, from the earliest of them, oldest order first;
 //   2. levels: the stock of every variant those days sold or an open purchase order waits for, read fresh for each check,
-//      and today noted for each one seen sold out;
+//      today noted for each one seen sold out, and today's level kept for the card's chart (day-levels.ts);
 //   3. once a day, the older of those days again, newest first: an order cancelled since its day was stored no longer
 //      counts. At most AGAIN_PAGES pages a run, since the check's own turn reads the same store meanwhile. The rows stay
 //      until new ones replace them, which never happens before every product the new ones name has its stock read.
@@ -19,6 +19,7 @@ import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { hashId } from '../routines/keys.ts'
 import { brandZone } from '../today/result.ts'
+import { recordDayLevel, storeKey } from './day-levels.ts'
 import { checkDay, soldDays, soldUnits } from './plan.ts'
 
 export const STOCK_TASK = 'stock-reads'
@@ -160,6 +161,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     const ordered = await db.prepare('SELECT l.variant_id FROM purchase_order_lines l JOIN purchase_orders o ON o.number = l.order_number WHERE o.closed_at_ms IS NULL').all<{ variant_id: string }>()
     const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id), ...also])
     const fresh = await freshLevels()
+    const shop = await storeKey(db)
     let todo = [...wanted].filter(v => !fresh.has(v)).sort()
     let size: number = LEVELS_PAGES[0]
     // Variants at more locations than their page read: read once the rest are, in smaller pages that hold more of each.
@@ -176,6 +178,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
         }
         const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
         rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now, v.createdMs ?? null))
+        if (v.tracked && shop !== null) rows.push(recordDayLevel(db, { shop, variantId: v.id, date: checkDay(state.tz, now), available: v.available, readAtMs: now }))
         // Kept a day at a time, since a later day can't tell. One that sells at zero stock is never kept from selling.
         if (v.tracked && v.oversell === false && v.available <= 0) rows.push(db.prepare("INSERT OR IGNORE INTO stock_out_days (day_key, variant_id, local_date, read_at_ms) VALUES (?1 || ' ' || ?2, ?1, ?2, ?3)").bind(v.id, checkDay(state.tz, now), now))
       }

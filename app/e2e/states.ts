@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test'
 import type { DemoSwitches, SavedDemo } from './support/fx.js'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
+import { turnTo } from './support/today-ring.js'
 import { draftRows, openDraft } from './support/approvals.js'
 import { MANY_ROUTINES } from './support/many-routines.js'
 import { pointerAway } from './support/pointer.js'
@@ -173,6 +174,9 @@ export const STATES: UiState[] = [
   // The ring of cards as the approved board draws it: six cards, and the morning whose Stripe read failed.
   page_('act-today-busy', 'Busy morning', '#/today', '6 things need you today.', true),
   page_('act-today-partly', 'Partly checked', '#/today', "wasn't read at", true),
+  // The low stock card in front: its stock to today, then dashed to the day it's gone.
+  { ...page_('act-today-stock', 'Busy morning', '#/today', '6 things need you today.', true),
+    act: async page => { await turnTo(page, 'Canvas Day Pack runs out Nov 20'); await pointerAway(page); await expect(page.locator('[data-front] [data-card-chart] svg')).toBeVisible(); await atRest(page) } },
   {
     // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
     name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,

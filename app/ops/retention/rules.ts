@@ -6,9 +6,10 @@ import type { TableEntry } from '../tables/types.ts'
  * The decided periods, in days. `chats` and `steps` are the Data and access settings `d:chats` and `d:steps` (their
  * defaults: Wasim, B9, 2026-11-21, "12 months"); the rest are fixed: soft-deleted chats and Library trash 30 days after
  * the deletion or mark (B9), forgotten memories 30 days after their last update (B9; C1 Q15), a Library upload left
- * `pending` after 1 day (p4-w5.md section 2), the egress record after 30 days (P8a: the Watch soak reads a day at a time).
+ * `pending` after 1 day (p4-w5.md section 2), the egress record after 30 days (P8a: the Watch soak reads a day at a time),
+ * and the stock of a day after 16: the low stock card draws the 14 days before its own, and yesterday's card can still show.
  */
-export const DEFAULT_DAYS = { chats: 365, steps: 365, trash: 30, pendingUpload: 1, forgottenMemory: 30, egress: 30, egressTaint: 7 } as const
+export const DEFAULT_DAYS = { chats: 365, steps: 365, trash: 30, pendingUpload: 1, forgottenMemory: 30, egress: 30, egressTaint: 7, stockDays: 16 } as const
 export type PeriodName = keyof typeof DEFAULT_DAYS
 
 /** One way a row goes by its own age: `column` (epoch ms; `table.column` for another table's) past `period`, when `when` holds. */
@@ -83,6 +84,8 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   stock_sales_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'local_date' },
   stock_levels: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'variant_id' },
   stock_out_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'day_key' },
+  // 0967: a day's level ages from its newest read.
+  stock_day_levels: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'day_key' },
   // 0912: a run's picks age from when the run's end stored them.
   today_picks: { kind: 'd1', ageColumn: 'created_at_ms', idColumn: 'slot_key' },
   // P4 W4 (the steps group). `activity_no_update` forbids UPDATE only, so DELETE works.
@@ -159,6 +162,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   stock_sales_days: 'steps',
   stock_levels: 'steps',
   stock_out_days: 'steps',
+  stock_day_levels: 'stockDays',
   notify_sends: 'steps',
   activity_lines: 'steps',
   notices: 'steps',

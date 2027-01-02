@@ -1023,6 +1023,9 @@
   --color-ring-well: var(--app-ring-well);
   --color-today-wall: var(--app-cove-wall);
 }
+/* Anything on a ring card whose chart is showing: the card's top sits tighter, so the chart has room and the words keep theirs
+ * (card-lines.ts hides the chart when they can't). */
+@custom-variant card-chart (&:where([data-ring-front-face]:has([data-card-chart]:not([hidden])) *));
 /* The stage the ring turns on: one perspective for every card, seen a little from above. */
 @utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
 /* The ring, turned by --ring-turn, and each card's place on it: its angle and its share of a narrow page's extra one

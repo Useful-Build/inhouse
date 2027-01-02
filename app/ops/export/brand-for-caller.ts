@@ -201,6 +201,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   stock_sales_days: { kind: 'whole', why: 'supply_get: brand data' },
   stock_levels: { kind: 'whole', why: 'supply_get: brand data' },
   stock_out_days: { kind: 'whole', why: 'supply_get: brand data' },
+  stock_day_levels: { kind: 'whole', why: 'route 57\'s low stock card: brand data' },
   purchase_orders: { kind: 'whole', why: 'supply_get: brand data' },
   purchase_order_lines: { kind: 'whole', why: 'supply_get: brand data' },
   // Route 80: everyone reads requests.
