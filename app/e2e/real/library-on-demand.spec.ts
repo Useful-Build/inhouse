@@ -12,6 +12,7 @@ import type { Page, Request } from '@playwright/test'
 import { writeSql } from '../api/db.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
+import { libraryTitle } from '../support/library.js'
 import { expect, test } from '../support/test-build/index.js'
 
 const LIBRARY_CODE = /\/assets\/Library-[^/]*\.js(\?.*)?$/
@@ -80,12 +81,12 @@ for (const from of ['Today', 'its own address'] as const) {
       release()
       await mounted
     } finally { release() }
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
+    await expect(libraryTitle(page)).toBeVisible()
     await readToTheEnd(reads)
     expect(fromTheTop(reads), 'one read of the whole list').toBe(1)
 
     await nav(page, 'Today').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toHaveCount(0)
+    await expect(libraryTitle(page)).toHaveCount(0)
     const again = page.waitForResponse(r => isDeletedList(r.url()))
     await nav(page, 'Library').click()
     await again

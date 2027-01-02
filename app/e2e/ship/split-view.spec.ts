@@ -30,6 +30,7 @@ import { actor, call } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
+import { libraryTitle } from '../support/library.js'
 import { settleAnimations } from '../support/settle-animations.js'
 import { expect, test } from '../support/test-build/index.js'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
@@ -414,7 +415,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   const earlier = `Stock check ${uid()}`
   chats.push(await createChat(request, dana, undefined, earlier))
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
+  await expect(libraryTitle(page)).toBeVisible()
   const recent = page.getByRole('group', { name: 'Recent tasks' })
   await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
   await listening(page)
@@ -433,7 +434,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   await shot(page, 'S9-chat-joined-the-sidebar')
 
   // An Admin adds a file to the Library: it joins the list Dana has open (a beat on it empty of that file first).
-  await page.getByRole('heading', { level: 1, name: 'Library' }).hover()
+  await libraryTitle(page).hover()
   const name = `Supplier prices ${uid()}.csv`
   const toldFile = await toldSoFar(page)
   await upload(request, admin, name, Buffer.from('Product,Price\nTrail Shell Jacket,$92\nSummit Fleece,$48\n'), 'text/csv')

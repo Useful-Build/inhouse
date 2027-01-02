@@ -51,7 +51,7 @@ function Face({ file: f, tile, near, gone }: { file: LibraryFile; tile: RefObjec
 
 function Check({ on }: { on: boolean }) {
   return (
-    <span aria-hidden="true" className={cn('absolute top-2.5 right-3 z-10 box-border flex size-5.5 items-center justify-center rounded-full text-primary-foreground shadow-xs', on ? 'border-2 border-card bg-primary' : 'border-hairline border-border-strong bg-card')}>
+    <span aria-hidden="true" className={cn('absolute top-2.5 right-3 z-10 box-border flex size-5.5 items-center justify-center rounded-full text-primary-foreground shadow-xs', on ? 'bg-primary' : 'border-hairline border-border-strong bg-card')}>
       {on && <Icon name="check" size={15} weight={500} />}
     </span>
   )
@@ -91,8 +91,8 @@ export function GalleryCard({ file: f, selecting, gone = false, on, onClick, men
               <Face file={f} tile={tile} near={near} gone={gone} />
               {selecting && <Check on={on} />}
             </div>
-            <span className={cn('mt-2.25 block', beside)}><span ref={nameEl} className="block truncate text-sm leading-card font-strong">{f.name}</span></span>
-            <span className={cn('mt-0.5 block', beside)}><span ref={lineEl} className="block truncate text-sm leading-card text-muted-foreground">{when}, <span>{from}</span></span></span>
+            <span className={cn('mt-2.25 block', beside)}><span ref={nameEl} className="block truncate text-sm leading-4.5 font-strong">{f.name}</span></span>
+            <span className={cn('mt-0.5 block', beside)}><span ref={lineEl} className="block truncate text-sm leading-4.5 text-muted-foreground">{when}, <span>{from}</span></span></span>
           </Body>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-72">

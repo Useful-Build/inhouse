@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { libraryTitle } from '../support/library.js'
 import { trackUploads } from '../support/uploads.js'
 
 const keepUpload = trackUploads(test)
@@ -14,7 +15,7 @@ const PDF = readFileSync(new URL('../../public-demo/library/weekly-summary.pdf',
 test('a saved PDF\'s Library card shows its first page under the app CSP', async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
+  await expect(libraryTitle(page)).toBeVisible()
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
     w.appViolations = []

@@ -198,6 +198,25 @@ describe('a selection', () => {
     expect(links).toHaveBeenCalledTimes(2)
     expect(bar()).toBeNull()
   })
+
+  test.each([['computer', false], ['phone', true]])('on a %s, a second press on Download while the first is still asked about saves no file twice', async (_, phone) => {
+    const links = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.spyOn(agent, 'fileDownloadUrl').mockImplementation(id => `/api/library/${id}/download`)
+    const answers: (() => void)[] = []
+    vi.spyOn(agent, 'checkLibraryFile').mockImplementation(() => new Promise<void>(done => { answers.push(done) }))
+    const press = () => click([...bar()!.querySelectorAll('button')].find(b => b.textContent?.endsWith('Download')))
+    await act(async () => { useUi.getState().patch({ phone }) })
+    await pickTwo()
+    await press()
+    await press()
+    await act(async () => { answers.forEach(done => done()) })
+    expect(links).toHaveBeenCalledTimes(2)
+    // The next selection can be downloaded.
+    await pickTwo()
+    await press()
+    await act(async () => { answers.at(-1)!() })
+    expect(links).toHaveBeenCalledTimes(4)
+  })
 })
 
 describe('the search', () => {

@@ -79,7 +79,9 @@ export function csvHead(text: string, cut: boolean, keep: number, columns: numbe
 /** A table card's sizes, in hundredths of its sheet's width: the text, a cell's padding on each side, and the table itself (the sheet less its own padding). */
 export const TABLE_TEXT = 3.3
 export const TABLE_PAD = 1.3
-const TABLE_WIDTH = 93.4
+const TABLE_WIDTH = 90.8
+/** How much of their width, in hundredths of the table's, the columns may lose together before a later one is left out. */
+const SQUEEZE_MAX = 15
 /** The widest a column asks to be for its words: a header longer than this is cut, so two columns of words always show. */
 const COLUMN_MAX = 48
 
@@ -100,15 +102,18 @@ const floorFor = (cell: string): number => (isNumberCell(cell) || isDateOrDay(ce
 
 /**
  * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers,
- * numbers, dates and day or month names whole. The room left goes to the columns whose words need more, then to all of them evenly.
+ * numbers, dates and day or month names whole, and their other words nearly so (a column of order ids cut to the same few
+ * letters says nothing). The room left goes to the columns whose words need more, then to all of them evenly.
  * The first column always shows, so only a number wider than the whole sheet is cut.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {
   const need: number[] = []
   let left = 100
+  let asked = 0
   for (const [c, h] of head.entries()) {
     const w = Math.max(columnFor(h), ...rows.map(r => floorFor(r[c] ?? '')))
-    if (c > 0 && w > left) break
+    asked += Math.max(w, ...rows.map(r => columnFor(r[c] ?? '')))
+    if (c > 0 && (w > left || asked > 100 + SQUEEZE_MAX)) break
     need.push(Math.min(w, left))
     left -= need[c]!
   }

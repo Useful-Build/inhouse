@@ -6,14 +6,16 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fx.js'
 import { main } from './support/settings.js'
 
-const menu = (page: Page) => page.locator('[data-slot="dropdown-menu-content"]')
+// The composer's mode picker opens as a pop-up, the others as menus.
+const LIST = ':is([data-slot="dropdown-menu-content"], [data-slot="popover-content"])'
+const menu = (page: Page) => page.locator(LIST)
 
 /** A long fade, so the second press always lands inside it. */
-const slowFade = (page: Page) => page.evaluate(() => {
+const slowFade = (page: Page) => page.evaluate(list => {
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync('[data-slot="dropdown-menu-content"][data-state="closed"] { animation-duration: 20s !important }')
+  sheet.replaceSync(`${list}[data-state="closed"] { animation-duration: 20s !important }`)
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
-})
+}, LIST)
 
 const MENUS: readonly { name: string; hash: string; button: (page: Page) => Locator }[] = [
   { name: 'a connector card', hash: '#/tools', button: page => main(page).getByRole('button', { name: /^More for / }).first() },

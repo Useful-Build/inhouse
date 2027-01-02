@@ -49,7 +49,7 @@ Library: gallery cards
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows, columns sized to their
             headers, numbers, dates (ISO, `12/21/2026`, `21.12.2026` or by month name) and weekday or month names, and only as many as fit with those whole; other words such
-            as order ids and product names may be cut) with
+            as order ids and product names may be cut, but a column that would leave the words over 15% short of room is left out), its first four rows over
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:
@@ -106,7 +106,7 @@ Library: viewer
             or Uploaded by at regular weight, then a From block under its own hairline: a small muted label and, when
             the file has a link, one card (the place's icon, the source title on up to two lines, then Open the task,
             Open Routines or Open the approval with a chevron) that opens the source, or plain text with no icon when
-            the file has no link; Download sits at the foot of the rail behind a hairline, full width, and a phone
+            the file has no link; Download sits at the foot of the rail, full width, and a phone
             keeps the older details list and arrow link; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
             `preload="metadata"`), and a recording under its waveform, each from the file itself (the download route
             answers byte ranges, so it starts and seeks without the whole file; one with no bytes to play keeps its

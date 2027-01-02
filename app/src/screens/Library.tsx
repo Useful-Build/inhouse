@@ -82,6 +82,8 @@ export function Library() {
   const [came, setCame] = useState<{ from: HTMLElement | null; step: -1 | 0 | 1 }>({ from: null, step: 0 })
   const openFile = (id: string) => { setCame({ from: openerOf(id), step: 0 }); pushFile(id) }
   const [confirm, setConfirm] = useState(false)
+  // A selection's download is being asked about; a second press then would save every file twice.
+  const [asking, setAsking] = useState(false)
   // The deleted files are read when the page opens (for the place's count) and again each time the place is chosen.
   const [deletedRead, setDeletedRead] = useState<'loading' | 'ready' | AgentErrorCode>('loading')
   const readDeleted = () => { agent.loadDeletedFiles().then(() => setDeletedRead('ready'), (e: unknown) => setDeletedRead(e instanceof AgentError ? e.code : 'unknown')) }
@@ -234,7 +236,7 @@ export function Library() {
   }
 
   const restorePicked = () => { void restore(pickedFiles).then(ok => { if (ok) endSelect() }) }
-  const downloadPicked = () => { void download(pickedFiles).then(ok => { if (ok) endSelect() }) }
+  const downloadPicked = () => { setAsking(true); void download(pickedFiles).then(ok => { if (ok) endSelect() }).finally(() => setAsking(false)) }
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
   // search box or its icon (the list is gone when the last file or search match was deleted), else the page.
@@ -422,7 +424,7 @@ export function Library() {
           {inDeleted ? (
             mayChange && <Button variant="inverse" disabled={!pickedIds.length || overBatch} onClick={restorePicked} className={TAP_ROW}><Icon name="undo" size={17} />Restore</Button>
           ) : <>
-            <Button variant="inverse" disabled={!pickedIds.length} onClick={downloadPicked} className={TAP_ROW}><Icon name="download" size={17} />Download</Button>
+            <Button variant="inverse" disabled={!pickedIds.length || asking} onClick={downloadPicked} className={TAP_ROW}><Icon name="download" size={17} />Download</Button>
             {mayChange && <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length || overBatch} onClick={() => setConfirm(true)} className={TAP_ROW}><Icon name="delete" size={17} />Delete</Button>}
           </>}
         </SelectionBar>
@@ -432,7 +434,7 @@ export function Library() {
           {inDeleted ? (
             mayChange && <Button variant="bar" size="lg" disabled={!pickedIds.length || overBatch} onClick={restorePicked}>Restore</Button>
           ) : <>
-            <Button variant="bar" size="lg" disabled={!pickedIds.length} onClick={downloadPicked}>Download</Button>
+            <Button variant="bar" size="lg" disabled={!pickedIds.length || asking} onClick={downloadPicked}>Download</Button>
             {mayChange && <Button variant="bar" size="lg" disabled={!pickedIds.length || overBatch} onClick={() => setConfirm(true)}>Delete</Button>}
           </>}
           <Button variant="bar" size="lg" onClick={endSelect}>Cancel</Button>
