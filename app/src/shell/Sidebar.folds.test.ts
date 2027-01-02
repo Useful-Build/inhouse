@@ -136,6 +136,20 @@ describe('folding', () => {
     expect(recentRows()).toBeGreaterThan(0)
   })
 
+  test('deleting the only task over an unread list moves focus past the disabled heading to New Task', async () => {
+    const data = agent.read()
+    vi.spyOn(agent, 'read').mockReturnValue({ ...data, chat: { ...data.chat, chats: [] }, resources: { ...data.resources, chat: { status: 'error', error: 'offline' } } })
+    // The demo never made this task, so its own delete would refuse it: the row goes as a taken delete would take it.
+    vi.spyOn(agent, 'deleteChats').mockImplementation(async () => { useUi.setState({ started: [] }) })
+    const iso = new Date(5000).toISOString()
+    act(() => useUi.setState({ started: [{ id: 'chat-new-mine-0123456789ab', title: 'Started here', at: { iso, ms: 5000 } }] }))
+    await mount()
+    expect(ids('recent')).toEqual(['chat-new-mine-0123456789ab'])
+    await choose(host.querySelector('[data-chat-row]')!, 'Delete')
+    expect(ids('recent')).toEqual([])
+    expect(document.activeElement).toBe(host.querySelector('[data-new-chat]'))
+  })
+
   test('a folded group is still folded when the sidebar is built again', async () => {
     await mount()
     await press('Recent Tasks')

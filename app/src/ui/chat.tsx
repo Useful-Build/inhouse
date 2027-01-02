@@ -280,7 +280,7 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
     const at = rows.indexOf(box.current as HTMLElement)
     const near = [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0)).reverse()].map(r => r.dataset.chatRow ?? '')
     const ids = kind === 'pin' ? [chat.id, ...near] : near
-    const heading = (group: 'pinned' | 'recent') => scope?.querySelector<HTMLElement>(`[aria-controls="side-${group}-rows"]`)
+    const heading = (group: 'pinned' | 'recent') => scope?.querySelector<HTMLElement>(`[aria-controls="side-${group}-rows"]:enabled`)
     return () => {
       if (!scope?.isConnected) return
       const now = [...scope.querySelectorAll<HTMLElement>('[data-chat-row]')]
