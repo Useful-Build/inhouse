@@ -58,7 +58,8 @@ await qa.step("Tools matches the composer", async () => {
 });
 
 await qa.step("Unfinished entries have their action, and Remove in their menu", async () => {
-  // Only an unfinished connect has Remove on its card (NotConnectedRow.tsx); one that has worked is removed on its page.
+  // Under Needs you, only an unfinished connect has Remove in its card's menu (NotConnectedRow.tsx). A working
+  // connection's card has it in its menu too (McpRow.tsx); it isn't checked here.
   // Ledgerline's sign-in was refused, so its card reads Try again rather than Sign in.
   const actions = await main.locator("[data-needs][data-not-connected]").getByRole("button", { name: /^(Sign in|Add API key|Finish|Try again), / }).all();
   await qa.check("The demo shows an unfinished entry", async () => actions.length > 0);

@@ -882,8 +882,9 @@ asked for that field; turns sent after it don't. The connector hub can't roll ba
 a table its registry doesn't know (`unregistered_table`) before it writes anything. From 1.1.0 back to 1.0.0 that table
 is `stock_day_levels` (migration `0967`). The app keeps working. The signs are a `backup_failed` log line each night, and
 `backup_fresh` red on `/api/health` once the newest backup is over 26 hours old. Roll forward as soon as you can, and
-check `backup_fresh` after the next 01:30 UTC. Until then no new backup is made, so the newest you can restore is the
-last one from before the rollback. Don't drop the table to get backups back.
+check `backup_fresh` after the next 01:30 UTC. Until then no new backup is made, and while you're rolled back only
+a backup from before the release you left (1.1.0) can be restored. Once you've rolled forward, the later ones can be
+too. Don't drop the table to get backups back.
 
 **The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
 (`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. On a
