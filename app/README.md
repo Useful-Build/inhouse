@@ -105,7 +105,7 @@ Everything the screens know comes through one interface, `AgentClient` in `src/a
 - **Screens.** What each page, menu and shortcut does, and the test that proves it, is in the [feature map](../FEATURE_MAP.md): the [shell](../docs/features/shell-and-states.md) (sidebar, palette, toasts, bell), [chats](../docs/features/chats.md), the [Library](../docs/features/library.md) and the rest. It isn't repeated here.
 - **Models.** Expert, Smart (the default) and Fast, from `models.json`. Settings, Models sets each one's model, effort and on switch (`tm:<id>:model`, `tm:<id>:effort`, `tm:<id>:on`; an id is the mode's, so `fable` is Expert, which runs Opus 5.6 unless an Admin picks another); `activeMode()` in `derive.ts` picks the model a message is sent with.
 - **Scrolling.** The sidebar and the top bar never scroll with the page. On desktop, Settings and the Library fill the space they have and scroll inside (Settings beside the sidebar's icon rail, its menu and its page each on their own); everything else scrolls in `main`. On a phone every page scrolls in `main`.
-- **Settings.** Every dropdown is the `Select` in `src/ui/fields.tsx` (on the Radix Select) and every text field is editable. Values live in `AgentState.settings`, saved with the rest of the agent's state.
+- **Settings.** Every dropdown is the `Select` in `src/ui/select-field.tsx` (on the Radix Select), except a task mode's menu on Models, which sets the model and the thinking together (`src/screens/settings/ModeMenu.tsx`). Every text field is editable. Values live in `AgentState.settings`, saved with the rest of the agent's state.
 
 ## Layout
 
