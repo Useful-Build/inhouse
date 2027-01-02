@@ -14,8 +14,8 @@ test('The Charts tab shows each chart on its tile, and the list calls it a Chart
   await expect(tiles(page)).toHaveCount(2)
   const revenue = tiles(page).filter({ hasText: 'Revenue by day' })
   await expect(revenue.locator('[data-chart-bar]')).toHaveCount(14)
-  await expect(revenue.getByRole('button', { name: /Revenue by day/ }).first()).toHaveAccessibleName(/Every day beat last week\. Bar chart: This week, Last week/)
-  await expect(tiles(page).filter({ hasText: 'Ridge 30L Pack stock' }).locator('[data-chart-line]')).toHaveCount(1)
+  await expect(revenue.getByRole('button', { name: /Revenue by day/ }).first()).toHaveAccessibleName(/Every day beat last week\. Bar chart: Last week, This week/)
+  await expect(tiles(page).filter({ hasText: 'Canvas Day Pack stock' }).locator('[data-chart-area]')).toHaveCount(1)
   // The chart fills its sheet and its foot is the tile's: the bars stand on it, and none starts under the title.
   await expect.poll(() => revenue.locator('[data-tile]').evaluate(tile => {
     const t = tile.getBoundingClientRect()
@@ -33,7 +33,7 @@ test('A chart opens as its card beside its facts: the table, the numbers and the
   await expect(viewer.getByRole('figure', { name: 'Every day beat last week' }).locator('[data-chart="bar"] svg')).toBeVisible()
   await viewer.getByRole('button', { name: 'Copy the numbers' }).click()
   await expect(page.getByText('Numbers copied')).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('day,This week,Last week\nSat,7900,7600')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('day,Last week,This week\nSat,7600,7900')
   const [download] = await Promise.all([page.waitForEvent('download'), viewer.getByRole('button', { name: 'Save as PNG' }).click()])
   expect(download.suggestedFilename()).toBe('Every day beat last week.png')
   await viewer.getByRole('radio', { name: 'Table' }).click()

@@ -270,7 +270,7 @@ describe('the search', () => {
 test('a chart is under Charts alone, and its row says Chart', async () => {
   const count = (name: string) => Number(document.querySelector(`[role="radiogroup"][aria-label="File type"]`)!.textContent!.match(new RegExp(`${name} (\\d+)`))![1])
   const charts = agent.listFiles().filter(f => f.chart)
-  expect(charts.map(f => f.name)).toEqual(expect.arrayContaining(['Revenue by day', 'Ridge 30L Pack stock']))
+  expect(charts.map(f => f.name)).toEqual(expect.arrayContaining(['Revenue by day', 'Canvas Day Pack stock']))
   expect(count('Charts')).toBe(charts.length)
   expect(['Charts', 'Images', 'Documents', 'Code', 'Audio and video', 'Other'].map(count).reduce((a, b) => a + b)).toBe(count('All'))
   await click([...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(r => r.textContent?.startsWith('Charts')))

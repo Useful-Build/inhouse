@@ -173,7 +173,8 @@ Library: charts
             `act-routine-report-chart-file` (light and dark, a11y)
   Gaps:     a chart in a person's task isn't saved as a file (its card has Save PNG and Copy CSV); a source line that is a web
             address is plain text in the window; a chart whose save fails isn't tried again and nobody is told but the log (the
-            report still draws it)
+            report still draws it); a file the agent itself names "<name>.chart.md" counts in the run's line, but not in the report's
+            "Saved n files" chip, which goes by the name
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it

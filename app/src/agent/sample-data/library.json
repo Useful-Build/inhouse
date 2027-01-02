@@ -168,20 +168,20 @@
   },
   {
    "id": "r-stock-chart",
-   "name": "Ridge 30L Pack stock",
+   "name": "Canvas Day Pack stock",
    "type": "MD",
    "kind": "documents",
    "chart": true,
    "place": "routines",
-   "from": "Routine: Monday reorder list",
+   "from": "Routine: Morning check",
    "by": "Inhouse agent",
    "madeByAgent": true,
-   "size": "283 B",
+   "size": "275 B",
    "at": "0d 07:00",
    "link": {
     "to": "routines"
    },
-   "text": "```chart\ntype: line\ntitle: Ridge 30L Pack runs out Nov 25\nsubtitle: Units in stock by day\nunit: units\nsource: Shopify, Nov 8 to 16\nday,In stock\n2026-11-08,341\n2026-11-09,322\n2026-11-10,300\n2026-11-11,283\n2026-11-12,260\n2026-11-13,241\n2026-11-14,219\n2026-11-15,201\n2026-11-16,180\n```\n"
+   "text": "```chart\ntype: area\ntitle: Canvas Day Pack runs out Nov 20\nsubtitle: Units in stock by day\nunit: units\nsource: Shopify, Nov 8 to 16\nday,In stock\n2026-11-08,38\n2026-11-09,35\n2026-11-10,31\n2026-11-11,29\n2026-11-12,25\n2026-11-13,21\n2026-11-14,18\n2026-11-15,15\n2026-11-16,12\n```\n"
   },
   {
    "id": "a-returns-csv",
@@ -632,12 +632,12 @@
    "from": "Routine: Weekly numbers report",
    "by": "Inhouse agent",
    "madeByAgent": true,
-   "size": "277 B",
+   "size": "293 B",
    "at": "-3d 16:00",
    "link": {
     "to": "routines"
    },
-   "text": "```chart\ntype: bar\ntitle: Every day beat last week\nsubtitle: Revenue by day, Nov 7 to 13\nunit: USD\nsource: Shopify, Nov 7 to 13\ncolors: Last week=grey\nday,This week,Last week\nSat,7900,7600\nSun,8250,7940\nMon,8640,8150\nTue,8710,8230\nWed,9020,8480\nThu,9480,8800\nFri,9840,9010\n```\n"
+   "text": "```chart\ntype: bar\ntitle: Every day beat last week\nsubtitle: Revenue by day, Nov 7 to 13\nunit: USD\nsource: Shopify, Nov 7 to 13\ncolors: Last week=grey, This week=blue\nday,Last week,This week\nSat,7600,7900\nSun,7940,8250\nMon,8150,8640\nTue,8230,8710\nWed,8480,9020\nThu,8800,9480\nFri,9010,9840\n```\n"
   },
   {
    "id": "r-returns",
