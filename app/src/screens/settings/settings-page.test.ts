@@ -164,6 +164,8 @@ test("a mode's menu saves its model and how hard it thinks, and stays open for b
   await open('team-modes')
   const trigger = () => card('Smart').querySelector<HTMLElement>('[aria-haspopup=menu]')!
   expect(trigger().ariaLabel).toBe('Model and thinking for Smart: Opus 5.6 Medium')
+  // What's shown reads as its name does, the space included.
+  expect(trigger().textContent).toContain('Opus 5.6 Medium')
   await act(async () => { trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
   const items = (group: string) => [...document.body.querySelectorAll<HTMLElement>(`[role=menu] [role=group][aria-label="${group}"] [role=menuitemradio]`)]
   expect(items('Model').map(i => [i.textContent, i.ariaChecked ?? i.getAttribute('aria-checked')])).toEqual([[expect.stringContaining('Fable 5.2'), 'false'], [expect.stringContaining('Opus 5.6'), 'true'], [expect.stringContaining('Sonnet 5.6'), 'false']])

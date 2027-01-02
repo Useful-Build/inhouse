@@ -23,7 +23,7 @@ export function ModeMenu({ level, model }: { level: Row; model: Row }) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="lg" aria-label={`${label}: ${nameOf(model.value)} ${level.value}`} className="w-full justify-start px-3 text-sm font-normal data-[state=open]:bg-accent">
-          <span className="whitespace-nowrap">{nameOf(model.value)}</span>
+          <span className="whitespace-nowrap">{nameOf(model.value)}</span>{' '}
           <span className="ellipsis min-w-0 text-muted-foreground">{level.value}</span>
           <Icon name="expand_more" size={16} className="ml-auto flex-none text-muted-foreground" />
         </Button>
