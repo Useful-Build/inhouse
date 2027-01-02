@@ -18,6 +18,7 @@ import { quietCall, quietCalls, type AnswerCall } from './made-images'
 import type { TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
 import type { CallImages } from '../../../shared/contract/images'
 import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
+import { IMAGE_TOOL_NAMES } from '../../../shared/step-label'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { CHECK_BACK_SOURCE, JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
 import { NOTICE_TEXT, STOPPED_NOTE, eachFileOnce, emptyView, upsert } from './notes'
@@ -45,7 +46,7 @@ export interface TurnInfo {
   endedUnder?: string | null
 }
 /** One live step emitted while a turn is running. */
-export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean }
+export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean; /** The helper that made it. */ helper?: string; /** Its call was answered (`step.ended`), or its helper ended. */ ended?: boolean }
 /**
  * A turn's frames that tell its helpers' story, each at its frame's time: every helper's start, step and end, then the
  * turn's own end. Kept as they came; the helper rows are worked out from them outside Today's first load (helpers.ts).
@@ -197,6 +198,13 @@ export function helpersBack(frames: readonly HelperFrame[] | undefined): boolean
 const framed = (v: ChatView, turnId: string, ev: HelperFrame['ev'], ms: number): ChatView['helperFrames'] =>
   ({ ...v.helperFrames, [turnId]: [...(v.helperFrames[turnId] ?? []), { ev, ms }] })
 
+/** The turn's steps that `which` picks with `marks` on them, in both lists. */
+const marked = (v: ChatView, turnId: string, which: (s: LiveStep) => boolean, marks: Partial<LiveStep>): Pick<ChatView, 'liveSteps' | 'turnSteps'> => {
+  const mark = <S extends LiveStep>(s: S): S => (which(s) ? { ...s, ...marks } : s)
+  const had = v.turnSteps[turnId]
+  return { liveSteps: v.liveSteps.map(mark), turnSteps: had === undefined ? v.turnSteps : { ...v.turnSteps, [turnId]: had.map(mark) } }
+}
+
 /** The view with the event's turn over: out of the queue, no longer live or starting, the helpers still working ended with it. */
 const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'turn.cancelled' }>, ms: number, patch: Partial<TurnInfo>): ChatView => ({
   ...v, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, patch),
@@ -286,7 +294,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     }
     case 'step': {
       if (v.live !== ev.turnId) return v
-      const nextStep: LiveStep = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}), ...(ev.app !== undefined ? { app: ev.app } : {}) }
+      const nextStep: LiveStep = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}), ...(ev.app !== undefined ? { app: ev.app } : {}), ...(ev.helper !== undefined ? { helper: ev.helper } : {}) }
       const idx = v.liveSteps.findIndex(s => s.id === ev.stepId)
       const liveSteps = idx < 0 ? [...v.liveSteps, nextStep] : v.liveSteps.map((s, i) => (i === idx ? nextStep : s))
       const had = v.turnSteps[ev.turnId] ?? []
@@ -298,17 +306,18 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, helperFrames }
     }
     case 'step.failed':
-    case 'step.ran': {
+    case 'step.ran':
+    case 'step.ended': {
       // Not only the live turn's: a resumed call's result marks the parked turn's step.
-      const mark = <S extends LiveStep>(s: S): S => (s.id === ev.stepId ? { ...s, ...(ev.type === 'step.failed' ? { failed: true } : { ran: true }) } : s)
-      const had = v.turnSteps[ev.turnId]
-      const turnSteps = had === undefined ? v.turnSteps : { ...v.turnSteps, [ev.turnId]: had.map(mark) }
+      const marks = { 'step.failed': { failed: true }, 'step.ran': { ran: true }, 'step.ended': { ended: true } }[ev.type]
       const helperFrames = ev.type === 'step.failed' && Object.hasOwn(v.helperFrames, ev.turnId) ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames
-      return { ...v, liveSteps: v.liveSteps.map(mark), turnSteps, helperFrames }
+      return { ...v, ...marked(v, ev.turnId, s => s.id === ev.stepId, marks), helperFrames }
     }
+    case 'helper.ended':
+      // Its steps end with it: one cut off mid-call never hears of its own end.
+      return v.live === ev.turnId ? { ...v, ...marked(v, ev.turnId, s => s.helper === ev.helperId, { ended: true }), helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'helper.started':
     case 'helper.progress':
-    case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
       return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }), ...(ev.pixels === undefined ? {} : { pixels: ev.pixels }), ...(ev.pick === undefined ? {} : { pick: ev.pick }) }] }
@@ -441,9 +450,20 @@ export function filesOfTurns(v: ChatView | undefined, stored: readonly TurnFile[
   })
 }
 
-/** These turns' image calls: the live events' where this view saw the turn, else its stored summary's; the live turn's still waits for what isn't there. */
+export const isImageStep = (s: LiveStep): boolean => s.tool !== undefined && IMAGE_TOOL_NAMES.has(s.tool)
+
+/**
+ * Whether every image call of the turn was answered, so a picture that isn't there has lost its word and won't come. Not
+ * while the turn has more calls than steps: a call's places can come before its step.
+ */
+function imagesAnswered(v: ChatView, turnId: string): boolean {
+  const steps = (v.turnSteps[turnId] ?? []).filter(isImageStep)
+  return steps.length > 0 && steps.every(s => s.ended) && (v.images[turnId] ?? []).length <= steps.length
+}
+
+/** These turns' image calls: the live events' where this view saw the turn, else its stored summary's; the live turn's still waits for what isn't there, until its calls were answered. */
 export function imageCallsOf(v: ChatView | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): AnswerCall[] {
-  return [...turnIds].flatMap(id => (v?.images[id] ?? summaries.get(id)?.images ?? []).map(c => ({ ...c, live: v?.live === id })))
+  return [...turnIds].flatMap(id => (v?.images[id] ?? summaries.get(id)?.images ?? []).map(c => ({ ...c, live: v?.live === id && !imagesAnswered(v, id) })))
 }
 
 /**

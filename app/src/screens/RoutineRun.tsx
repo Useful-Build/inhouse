@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SheetTitle } from '@/ui/sheet'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
+import { fileFacts, fileIcon } from '@/lib/file-meta'
 import { useChanged } from '../state/store-hooks'
 import { useCtx, useUi } from '../state/store'
 import { panelKindOf } from '../state/side-panel'
@@ -25,9 +25,9 @@ import type { Whose } from './chat/ask-card'
 import { KICKER_TONE } from './chat/ask-look'
 import { CardLogo } from './chat/card-logo'
 import { ComposerAsksContext } from './chat/composer-asks'
-import { INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, downloadSaved } from './chat/FileChip'
+import { downloadSaved } from './chat/FileChip'
 import { arranged } from './chat/made-images'
-import { OutputImage, OutputMedia } from './chat/OutputMedia'
+import { OutputMedia, OutputWindow, opensLarge } from './chat/OutputMedia'
 import { reportParts, reportQuote, withNewestPage } from './routine-run'
 import { runChips, runMeta } from './routine-lines'
 import type { RunRow } from './routine-lines'
@@ -75,28 +75,29 @@ function useRunChat(routineId: string, chatId: string, attempt: number, onMissin
   return { page, older, more }
 }
 
-/** Whether a saved file opens into the preview column: only a kind the chat's side panel shows; pictures enlarge inline. */
-const previewable = (f: Pick<TurnFile, 'contentType' | 'previewPages'>): boolean => panelKindOf(f) !== null
+/** A file's quiet line here: "Excel sheet, 3 sheets, 24 KB". */
+const factsOf = (f: TurnFile) => fileFacts(f.name, f.contentType, f.bytes, f.parts).join(', ')
 
-function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; tap?: string; onOpen?: () => void }) {
+/**
+ * A saved file's row with its one button. Open shows a document in the preview column (`onPreview`, none on a phone) and a
+ * picture or a video in the viewer; both have Download. A file neither shows has Download here instead.
+ */
+function RunFile({ file, open, tap, onPreview }: { file: TurnFile; open: boolean; tap?: string; onPreview?: () => void }) {
   const [busy, setBusy] = useState(false)
+  const [large, setLarge] = useState(false)
   const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
+  const isDocument = onPreview && panelKindOf(file) !== null
   return (
-    <li data-run-file className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card', open ? 'border-primary' : 'border-border')}>
-      {(INLINE_IMAGE_TYPES.has(file.contentType) || INLINE_VIDEO_TYPES.has(file.contentType)) && <OutputImage fileId={file.fileId} name={file.name} contentType={file.contentType} />}
-      <div className="flex items-center gap-2.5 px-3.5 pt-3">
-        <span aria-hidden="true" className={cn('flex size-9 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>
-          <Icon name={fileIcon(file.name)} size={18} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
-        </span>
-      </div>
-      <div className="flex gap-1.5 px-3.5 pt-2.5 pb-3">
-        {onOpen && <Button variant="outline" size="sm" className={tap} aria-pressed={open} aria-label={`Open ${file.name}`} onClick={onOpen}>Open</Button>}
-        <Button variant="outline" size="sm" className={tap} disabled={busy} aria-busy={busy || undefined} aria-label={`Download ${file.name}`} onClick={() => { void download() }}>Download</Button>
-      </div>
+    <li data-run-file className="flex items-center gap-3.5 border-b border-divider py-2.25 last:border-b-0">
+      <Icon name={fileIcon(file.name)} size={20} className="flex-none text-foreground-3" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-base font-strong">{file.name}</span>
+        <span className="truncate text-note text-muted-foreground">{factsOf(file)}</span>
+      </span>
+      {isDocument ? <Button variant="outline" size="sm" className={tap} aria-pressed={open} aria-label={`Open ${file.name}`} onClick={onPreview}>Open</Button>
+        : opensLarge(file) ? <Button variant="outline" size="sm" className={tap} aria-haspopup="dialog" aria-label={`Open ${file.name}`} onClick={() => setLarge(true)}>Open</Button>
+          : <Button variant="outline" size="sm" className={tap} disabled={busy} aria-busy={busy || undefined} aria-label={`Download ${file.name}`} onClick={() => { void download() }}>Download</Button>}
+      {large && <OutputWindow file={file} onClose={() => setLarge(false)} />}
     </li>
   )
 }
@@ -130,8 +131,8 @@ function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: s
   if (cards.length === 0) return null
   return (
     <section aria-labelledby={id} className="mt-7">
-      <div className="flex items-baseline gap-3 px-0.5">
-        <h3 id={id} className="flex-1 text-xs font-semibold text-muted-foreground uppercase">{title}</h3>
+      <div className="flex items-baseline gap-3">
+        <h3 id={id} className="flex-1 text-sm font-medium text-muted-foreground">{title}</h3>
         <span className="text-sm text-muted-foreground">{note}</span>
       </div>
       <ul className="m-0 mt-3 list-none p-0">
@@ -153,7 +154,7 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
       <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
+          <span className="truncate text-xs text-muted-foreground">{factsOf(file)}</span>
         </span>
         <Button variant="outline" size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }}>Download</Button>
         <IconButton icon="close" label="Close preview" tip={false} onClick={onClose} />
@@ -213,7 +214,8 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
         </div>
       )}
 
-      <div className="mt-5 border-t border-divider pt-5">
+      {/* The report takes the placeholder's place as a new box: as one box, the chips that come with it would push it down. */}
+      <div key={page === undefined ? 'loading' : 'read'} className="mt-5 border-t border-divider pt-5">
         {page === 'failed' ? (
           <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-foreground-3">
             {"Couldn't load this run."}
@@ -250,32 +252,36 @@ export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview
 
             {files.length + drafts.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
-                <div className="flex items-baseline gap-3 px-0.5">
-                  <h3 id="run-files" className="flex-1 text-xs font-semibold text-muted-foreground uppercase">Saved files</h3>
-                  {onPreview && files.some(previewable) && <span className="text-sm text-muted-foreground">Open one to preview it</span>}
+                <div className="flex items-baseline gap-3">
+                  <h3 id="run-files" className="flex-1 text-sm font-medium text-muted-foreground">Saved Files</h3>
+                  {/* The Library leaves drafts out (`pick` 0), so files that are all drafts aren't in it. */}
+                  {files.some(f => f.pick !== 0) && <span className="text-sm text-muted-foreground">In Library</span>}
                 </div>
-                <ul className="m-0 mt-2.5 grid list-none grid-cols-1 gap-2.5 p-0">
-                  {files.map(f => (
-                    <RunFile key={f.fileId} file={f} tap={tap} open={preview?.fileId === f.fileId}
-                      onOpen={onPreview && previewable(f) ? () => onPreview(preview?.fileId === f.fileId ? null : f) : undefined} />
-                  ))}
-                </ul>
+                {files.length > 0 && (
+                  <ul className="m-0 mt-2 list-none rounded-2xl bg-card px-4 py-1 shadow-card">
+                    {files.map(f => (
+                      <RunFile key={f.fileId} file={f} tap={tap} open={preview?.fileId === f.fileId}
+                        onPreview={onPreview && (() => onPreview(preview?.fileId === f.fileId ? null : f))} />
+                    ))}
+                  </ul>
+                )}
                 {drafts.length > 0 && <div className="mt-3"><OutputMedia files={saved} downloads draftsOnly /></div>}
               </section>
             )}
             <DeletedFiles files={saved} className={files.length + drafts.length > 0 ? 'mt-2.5' : 'mt-7'} />
 
-            <RunCards id="run-approvals" title="Drafted approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
+            <RunCards id="run-approvals" title="Drafted Approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
             <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />
           </>
         )}
       </div>
 
+      {/* Steps and the note are held until the report's height is known, or they would jump as it lands. */}
       <div className="mt-6 flex flex-wrap gap-2">
         {quote && <Button size="lg" className={tap} onClick={() => onAsk(quote)}><Icon name="chat_bubble" size={17} />Ask about this</Button>}
-        {onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
+        {page !== undefined && onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
       </div>
-      <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>
+      {page !== undefined && <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>}
     </>
   )
 }

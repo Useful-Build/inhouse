@@ -82,6 +82,17 @@ describe('pictures made for a file of the same answer', () => {
     expect(drawn(view(...made, done(A), saved(A, page)), A)).toEqual(filed)
     expect(drawn(view(...made, done(A), saved(A, page), closed), A)).toEqual(filed)
   })
+  it("a picture whose word was lost is waited for until its call is answered, not until the answer ends", () => {
+    const step = (n: number, type: 'step' | 'step.ended'): ChatEvent => (type === 'step' ? { type, turnId: A, stepId: `${A}.s${n}`, label: 'Working on your images', tool: 'mcp__inhouse__make_image' } : { type, turnId: A, stepId: `${A}.s${n}` })
+    const one = [open, ...begun(A), step(0, 'step'), places(A, 'a', 2, false), saved(A, file('a', 1))]
+    expect(drawn(view(...one), A).places).toEqual(['a.1 f_a1', 'a.2 waiting'])
+    expect(drawn(view(...one, step(0, 'step.ended')), A).places).toEqual(['a.1 f_a1'])
+    // A second call keeps its places while it runs, also when they come before its step.
+    expect(drawn(view(...one, step(0, 'step.ended'), places(A, 'b', 1, false)), A).places).toContain('b.1 waiting')
+    expect(drawn(view(...one, step(0, 'step.ended'), places(A, 'b', 1, false), step(1, 'step')), A).places).toContain('b.1 waiting')
+    // A picture that comes after all is drawn.
+    expect(drawn(view(...one, step(0, 'step.ended'), saved(A, file('a', 2))), A).places).toEqual(['a.1 f_a1', 'a.2 f_a2'])
+  })
   it('are drawn after all when the run ends with no file to hold them, and in a chat read from its history', () => {
     const all = { files: ['f_m1', 'f_m2'], places: ['m.1 f_m1', 'm.2 f_m2'] }
     expect(drawn(view(open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), saved(A, file('m', 2)), done(A), closed), A)).toEqual(all)

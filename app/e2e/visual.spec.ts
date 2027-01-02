@@ -91,7 +91,7 @@ for (const theme of THEMES) {
   for (const s of STATES) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
-      if (!s.act) await growToContent(page)
+      if (!s.act || s.whole) await growToContent(page)
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }
@@ -181,10 +181,10 @@ for (const theme of THEMES) {
   })
 }
 
-// Today at a laptop window and on a wide screen: the fitted ring and the full-width header hold at both sizes.
+// Today in a narrow window, at a laptop's and on a wide screen: the fitted ring and the full-width header hold at every size.
 // Desktop only (decision 0031); the phone projects leave these to visual-desktop.
 for (const theme of THEMES) {
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+  for (const viewport of [{ width: 1100, height: 900 }, { width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
     test(`${theme} · act-today-busy at ${viewport.width}x${viewport.height}`, async ({ page }, info) => {
       test.skip(info.project.name === 'visual-phone', 'Today on a computer is desktop only (decision 0031).')
       await page.setViewportSize(viewport)

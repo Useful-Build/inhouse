@@ -36,7 +36,7 @@ test('A draft with no text: Edit opens the panel on a note field, and approving 
   await expect(card.getByRole('button', { name: 'Approve and restock' })).toBeVisible()
   await card.getByRole('button', { name: 'Edit', exact: true }).click()
   const panel = page.getByRole('dialog')
-  const note = panel.getByRole('textbox', { name: 'Your note' })
+  const note = panel.getByRole('textbox', { name: 'Your Note' })
   await expect(note).toBeVisible()
   await expect(panel).toContainText('Ridge 30L · Olive')
   await note.fill('Olive units first, the rest after the count.')
