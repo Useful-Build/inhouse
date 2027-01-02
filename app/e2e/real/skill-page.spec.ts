@@ -50,9 +50,18 @@ const ownWords = (page: Page) => page.getByRole('main').evaluate((main, article)
   return words
 }, ARTICLE)
 
+/** The list with these skills as a person's own: only theirs show their instructions. */
+const asTeamSkills = (page: Page, names: string[], references?: unknown[]) => page.route(url => url.pathname === '/api/skills', async route => {
+  const res = await route.fetch()
+  const list = await res.json() as { n: string; mine?: boolean; references?: unknown[] }[]
+  for (const s of list) if (names.includes(s.n)) Object.assign(s, { mine: true }, references ? { references } : {})
+  await route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify(list) })
+})
+
 test("Opening a skill: the instructions appear once and stay, the page reads route 84 once and not the list, and the side rail never moves", async ({ page, context }) => {
   await signInAs(context, 'admin')
   await page.addInitScript(WATCH)
+  await asTeamSkills(page, ['pdf', 'word'])
   const reads = { list: 0, page: 0 }
   page.on('request', r => {
     const path = new URL(r.url()).pathname
@@ -96,13 +105,13 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
 test("A skill's page says only the skill's own words and the page's fixed labels", async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/skills/pdf')
-  await expect(page.locator(ARTICLE)).toContainText('reportlab')
   await expect(page.getByRole('button', { name: EXAMPLES[0] })).toBeVisible()
+  await expect(page.locator(ARTICLE)).toHaveCount(0)
   await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath('skill-page-built-in.png') })
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
-    'Skills', 'PDF reports', PDF_LINE, 'Use', 'Try asking', ...EXAMPLES, 'Instructions',
+    'Skills', 'PDF reports', PDF_LINE, 'Use', 'Try asking', ...EXAMPLES,
     'About', 'Made by', 'Inhouse', 'Who can change it', 'Changed', /^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$|^Today$/,
   ]
   const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
@@ -117,12 +126,7 @@ test("a skill's references wait for its instructions, and an opened reference st
   await signInAs(context, 'admin')
   const refs = [{ path: 'references/seasonal-demand.md', title: 'Seasonal demand', body: '# Seasonal demand\n\nSales climb from March.' }]
   const long = '# PDF files\n\n' + Array.from({ length: 80 }, (_, i) => `## Part ${i + 1}\n\nA long paragraph of instructions so the card grows well past the loading placeholder and the viewport.`).join('\n\n')
-  await page.route(url => url.pathname === '/api/skills', async route => {
-    const res = await route.fetch()
-    const list = await res.json() as { n: string; references?: unknown[] }[]
-    list.find(s => s.n === 'pdf')!.references = refs
-    await route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify(list) })
-  })
+  await asTeamSkills(page, ['pdf'], refs)
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   await page.route(url => url.pathname === '/api/skills/pdf', async route => {

@@ -59,7 +59,7 @@ test('Approvals: Don\'t send and Undo, order, then edit and approve, each approv
   await expect((await openDraft(page, D.payout)).locator('[data-card-answer]')).toHaveText(['Approve and post', "Don't send"])
   await press(page, D.returns, 'Edit')
   const panel = page.getByRole('dialog')
-  const text = panel.getByRole('textbox', { name: 'Your note' })
+  const text = panel.getByRole('textbox', { name: 'Your Note' })
   await expect(text).toBeVisible()
   await text.fill('Edited in the e2e run.')
   await shot(page, 'approvals-editing')

@@ -18,13 +18,14 @@ test('1440: no card on Today or Approvals cuts any text', async ({ page }) => {
   await shot(page, 'approvals-1440')
 })
 
-// Two cards share a row, so every card is half the column.
+// Two cards share a row, so every card is half the column, and a question is the whole of it.
 test('1440: the cards on Approvals are two to a row, one width whatever their kind', async ({ page }) => {
   await start(page, '#/approvals')
-  // One of each kind: a question, an action, like requests and a draft.
-  for (const card of ['[data-question]', '[data-action-card]', '[data-like-group]', '[data-draft-card]']) {
+  // One of each kind: an action, like requests and a draft.
+  for (const card of ['[data-action-card]', '[data-like-group]', '[data-draft-card]']) {
     await expect.poll(async () => Math.round((await page.locator(card).first().boundingBox())!.width), card).toBe(554)
   }
+  await expect.poll(async () => Math.round((await page.locator('[data-question]').first().boundingBox())!.width)).toBe(2 * 554 + 16)
 })
 
 test('A draft with no text: Edit opens the panel on a note field, and approving it there is done at once with no Undo', async ({ page }) => {
@@ -35,7 +36,7 @@ test('A draft with no text: Edit opens the panel on a note field, and approving 
   await expect(card.getByRole('button', { name: 'Approve and restock' })).toBeVisible()
   await card.getByRole('button', { name: 'Edit', exact: true }).click()
   const panel = page.getByRole('dialog')
-  const note = panel.getByRole('textbox', { name: 'Your note' })
+  const note = panel.getByRole('textbox', { name: 'Your Note' })
   await expect(note).toBeVisible()
   await expect(panel).toContainText('Ridge 30L · Olive')
   await note.fill('Olive units first, the rest after the count.')

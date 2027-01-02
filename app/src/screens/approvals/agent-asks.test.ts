@@ -46,7 +46,7 @@ vi.mock('../../state/store', () => {
   }
   return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] }, meta: { currentUser: { id: 'm_Admin', name: 'Invented Admin' } } }), useAgentState: () => ({ settings: {} }),
     useUi: (pick: (s: typeof ui) => unknown) => pick(ui),
-    useCtx: () => ({ data: { people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } } }),
+    useCtx: () => ({ data: { people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] }, chat: { chats: [{ id: 'c_EEEEEEEEEEEEEEEEEEEEEE', title: 'Reorder the boxes' }] } }, agent: { chatTitles: {} } }),
   }
 })
 
@@ -97,7 +97,7 @@ const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.
 /** A live notice naming `list`: every page listening for it is told, as the client tells them. */
 const stale = (list: string) => { for (const e of [...fake.changed]) if (e.lists.includes(list)) e.l() }
 const show = async (el: Parameters<typeof root.render>[0]) => { await act(async () => root.render(el)); await flush() }
-const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
+const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? (b.matches('[data-question-option]') ? b.querySelector('.flex-1')!.textContent : null) ?? [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = (within: ParentNode = host) => [...within.querySelectorAll('button')].map(label)
 /** The requests, by section: what each is called. */
 const rows = (section?: string) => [...host.querySelectorAll(`${section ? `[data-section="${section}"]` : ''}[data-request]`)].map(r => r.getAttribute('aria-label'))
@@ -232,6 +232,7 @@ describe('Approvals: questions and actions', () => {
     fake.answerQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
     expect(buttons(cardOf())).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
+    expect(cardOf().querySelector('[data-question-task]')?.textContent).toBe('Reorder the boxes')
     await press('Open the task: Which box size?', host)
     expect(fake.opened).toEqual(['c_EEEEEEEEEEEEEEEEEEEEEE'])
     await press('Large', host)
@@ -252,7 +253,7 @@ describe('Approvals: questions and actions', () => {
     fake.answerQuestion.mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValueOnce(question({ state: 'answered', answer: 'Small', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
     await press('Small', host)
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your answer is saved, but the task couldn't be reached.")
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your answer may not have reached the task.')
     await press('Try again', host)
     expect(fake.answerQuestion.mock.calls).toEqual([['q_CCCCCCCCCCCCCCCCCCCCCC', 'Small'], ['q_CCCCCCCCCCCCCCCCCCCCCC', 'Small']])
     expect(host.textContent).toContain('You answered: Small')

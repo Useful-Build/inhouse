@@ -93,6 +93,8 @@ export const QuestionSchema = z.object({
   connectWho: z.literal('me').optional(),
   /** Set on a Library delete card only: the files it asks to delete. Its options are Delete and Keep. */
   libraryDelete: LibraryDeleteCardSchema.optional(),
+  /** It takes one of its options only, so no card offers own words: the server would refuse them. */
+  optionsOnly: z.literal(true).optional(),
 })
 export type Question = z.infer<typeof QuestionSchema>
 

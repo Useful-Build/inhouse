@@ -16,7 +16,7 @@
 import type { ToolSpend } from '../../../../shared/spend.ts'
 import { classes, type McpManifest } from './types'
 
-const credits = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other' }]))
+const credits = (spend: Omit<ToolSpend, 'makes'>, ...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other', ...spend }]))
 
 export const LINEAR_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.linear.app/mcp',
@@ -79,9 +79,14 @@ export const LINEAR_MANIFEST: McpManifest = {
   }),
   // Linear bills AI credits for each automation run and each review of a pull request
   // (https://linear.app/docs/ai-credits, read 2026-12-31). Making, changing or turning on an automation asks too: one yes
-  // covers every run it then starts by itself.
-  spends: credits('CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'),
+  // covers every run it then starts by itself, and its card says it may spend, as the call itself runs nothing.
+  spends: {
+    ...credits({ maybe: true }, 'CreateAutomation', 'UpdateAutomation', 'EditAutomation'),
+    ...credits({}, 'RunAutomation', 'RerunPullRequestReview'),
+  },
   // One call changes many: up to 100 issues, 50 memberships, 100 resources of a team's home or 20 pinned documents; a label
   // merge moves every item that has the label. Every other delete names one thing, so it is `destructive` alone, as on the other servers.
   bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', 'DeleteTeamResource', 'PinDocument', 'MergeIssueLabels', 'MergeProjectLabels', 'MergeInitiativeLabels'],
+  // One of its resources can be a folder, which takes what it holds with it: a count of the list would say too few.
+  uncounted: ['DeleteTeamResource'],
 }

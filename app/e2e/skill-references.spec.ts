@@ -1,4 +1,4 @@
-// A skill's reference files, in the demo (desktop; the phone is skill-references-phone.spec.ts). The sample Reorder check has
+// A skill's reference files, in the demo (desktop; the phone is skill-references-phone.spec.ts). The sample Reorder check, a person's skill, has
 // three, listed under Pages beside the instructions. Ways it could fail, written first:
 //  1. the page starts on a reference, or a reference's text is in the page while another one shows (the markdown is built
 //     only for the one that's open);
@@ -96,7 +96,7 @@ test('the keyboard alone opens a page, goes to the next one and back to the inst
 })
 
 test('a skill with no reference files has no Pages list', async ({ fx, page }) => {
-  await start(page, fx, '#/skills/morning-check')
+  await start(page, fx, '#/skills/stuck-order-nudge')
   await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
   await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toHaveCount(0)
   await expect(pages(page)).toHaveCount(0)

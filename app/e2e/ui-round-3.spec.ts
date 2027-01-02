@@ -98,11 +98,11 @@ test("Activity: a line that needs you opens a side sheet whose Review the draft 
 })
 
 test("A skill's page: Try in a task starts a task holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
-  await start(page, fx, '#/skills/reorder-check')
-  await expect(page.getByRole('heading', { level: 1, name: 'Reorder check' })).toBeVisible()
+  await start(page, fx, '#/skills/morning-check')
+  await expect(page.getByRole('heading', { level: 1, name: 'Morning check' })).toBeVisible()
   // Plugins, which holds Skills, stays the selected sidebar row on a skill's page.
   await expect(side(page).getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
+  await expect(page.getByRole('article')).toHaveCount(0)
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
   await expect(rail.getByRole('heading', { name: 'Versions' })).toHaveCount(0)
@@ -111,7 +111,7 @@ test("A skill's page: Try in a task starts a task holding the skill; one of ours
 
   await page.getByRole('button', { name: 'Use in a task', exact: true }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
-  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Reorder check" skill: ')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Morning check" skill: ')
 })
 
 test("Ideas for you: a press on a card's body, away from its \"+\", starts the task", async ({ fx, page }) => {
@@ -137,7 +137,7 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
 
   await page.goto('/?demo#/skills')
   const main = page.getByRole('main')
-  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('Made by your team 4')
+  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('Made by your team 5')
   await main.getByRole('button', { name: 'Stuck order nudge', exact: true }).click()
   await expect(page).toHaveURL(/#\/skills\/stuck-order-nudge$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Stuck order nudge' })).toBeVisible()

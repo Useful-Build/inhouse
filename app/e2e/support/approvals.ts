@@ -1,4 +1,5 @@
-// The Approvals page as a spec drives it: every request in full, two to a row, each answered where it is.
+// The Approvals page as a spec drives it: every card one height, two to a row, questions across the page. Most are answered where
+// they are; one that moves money, reaches customers or can't be undone and has more to show is approved in its panel.
 import { expect, type Locator, type Page } from '@playwright/test'
 
 /** Every request on the page, in order. */
@@ -15,6 +16,22 @@ export async function openRequest(page: Page, card: Locator) {
   await expect(card).toBeVisible()
   await card.scrollIntoViewIfNeeded()
   await ready(page)
+}
+
+/** A card's Show all panel, or a batch's full list. */
+export const cardPanel = (page: Page) => page.locator('[data-card-sheet], [data-batch-sheet]')
+
+/** Approves a risky card that has more to show than fits: the press on the card opens its panel, the one there approves. */
+export async function approveInPanel(page: Page, card: Locator, name: string | RegExp) {
+  await card.getByRole('button', { name, exact: true }).click()
+  await cardPanel(page).locator('[data-sheet-footer]').getByRole('button', { name, exact: true }).click()
+  await expect(cardPanel(page)).toHaveCount(0)
+}
+
+/** Approves a card that can't be taken back: in its panel when some of it is behind Show all, else where it is. */
+export async function approveRisky(page: Page, card: Locator, name: string | RegExp) {
+  if (await card.locator('[data-show-all]').count() > 0) await approveInPanel(page, card, name)
+  else await card.getByRole('button', { name, exact: true }).click()
 }
 
 /** The draft that fixes `finding`, ready for an answer. */
