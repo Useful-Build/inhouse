@@ -48,6 +48,9 @@ async function ask(page: Page, question: string, theme: 'light' | 'dark' = 'ligh
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme, demo: { ambient: 'Always' } })
   await page.goto('/?demo#/chats/new')
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(question)
+  // The app's own mono font is fetched when text first needs it, which can be a diagram's source showing as code. It is
+  // loaded before the watch starts, so it never reads as a request a diagram caused.
+  await page.evaluate(() => document.fonts.load('12px "Geist Mono"'))
   watch?.(page)
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })

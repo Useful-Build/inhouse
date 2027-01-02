@@ -11,7 +11,7 @@ const ORIGIN = 'http://localhost:5193'
 const SCRIPT = `${ORIGIN}/diagram-frame.js`
 const WRAPPER = `${ORIGIN}/diagram-wrapper`
 const sent = (url: string, type = 'script'): Asked => ({ url, type, blocked: false })
-const own = [sent(`${ORIGIN}/assets/markdown-a1.js`), sent(`${ORIGIN}/assets/index-b2.css`, 'stylesheet'), sent(`${ORIGIN}/assets/geist-c3.woff2`, 'font'), sent(`${ORIGIN}/fonts/geist-mono-variable.woff2`, 'font'), sent(WRAPPER, 'document'), sent(SCRIPT)]
+const own = [sent(`${ORIGIN}/assets/markdown-a1.js`), sent(`${ORIGIN}/assets/index-b2.css`, 'stylesheet'), sent(`${ORIGIN}/assets/geist-c3.woff2`, 'font'), sent(WRAPPER, 'document'), sent(SCRIPT)]
 
 describe('the requests a diagram caused', () => {
   it("are none when only the app's own code and the frame's one wrapper page and script were asked for", () => {
@@ -26,11 +26,6 @@ describe('the requests a diagram caused', () => {
     ["the frame's script's path on another site", sent('https://evil.example/diagram-frame.js')],
     ['an image under /assets/', sent(`${ORIGIN}/assets/logo.png`, 'image')],
     ['a script under /assets/ on another site', sent('https://evil.example/assets/markdown-a1.js')],
-    ['a font under /fonts/ with data in its query', sent(`${ORIGIN}/fonts/geist-mono-variable.woff2?d=figure`, 'font')],
-    ['a font under /fonts/ with an empty query', sent(`${ORIGIN}/fonts/geist-mono-variable.woff2?`, 'font')],
-    ['an image under /fonts/', sent(`${ORIGIN}/fonts/geist-mono-variable.woff2`, 'image')],
-    ['a fetch under /fonts/', sent(`${ORIGIN}/fonts/geist-mono-variable.woff2`, 'fetch')],
-    ['a font under /fonts/ on another site', sent('https://evil.example/fonts/geist-mono-variable.woff2', 'font')],
     ['any other address', sent(`${ORIGIN}/fetch-probe/label-img`, 'image')],
     ['the wrapper page loaded a second time', sent(WRAPPER, 'document')],
     ['the wrapper page with data in its query', sent(`${WRAPPER}?d=figure`, 'document')],
