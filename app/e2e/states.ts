@@ -8,6 +8,7 @@ import type { DemoSwitches, SavedDemo } from './support/fx.js'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
 import { draftRows, openDraft } from './support/approvals.js'
+import { LIBRARY_CHARTS } from './states-library-charts.js'
 import { MANY_ROUTINES } from './support/many-routines.js'
 
 export const THEMES = ['light', 'dark'] as const
@@ -514,26 +515,7 @@ export const STATES: UiState[] = [
       await pointerAway(page)
     },
   },
-  {
-    // The Charts tab: each tile is its chart.
-    name: 'act-library-charts', scenario: 'Normal', hash: '#/library', ready: 'Show all 38', a11y: true,
-    act: async page => {
-      await page.getByRole('radiogroup', { name: 'File type' }).getByRole('radio', { name: /^Charts/ }).click()
-      await expect(page.locator('main [data-tile] [data-chart] svg')).toHaveCount(2)
-      await pointerAway(page)
-    },
-  },
-  {
-    // A chart file opened: the card a task draws beside its facts, with its own two buttons.
-    name: 'act-library-chart-viewer', scenario: 'Normal', hash: '#/library/r-revenue-chart', ready: 'Every day beat last week', a11y: true,
-    before: page => page.emulateMedia({ reducedMotion: 'reduce' }),
-    act: async page => {
-      const viewer = page.getByRole('dialog', { name: 'File: Revenue by day' })
-      await expect(viewer.locator('[data-md-chart] [data-chart] svg')).toBeVisible()
-      await expect(viewer.getByRole('button', { name: 'Save as PNG' })).toBeVisible()
-      await pointerAway(page)
-    },
-  },
+  ...LIBRARY_CHARTS,
   {
     // Select mode in All chats: two chats picked (the selected row fill), the selection bar.
     name: 'act-chats-select', scenario: 'Normal', hash: '#/chats/all', ready: 'Kestrel delivery times', a11y: true,
