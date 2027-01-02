@@ -1,13 +1,15 @@
 // Approvals' read of what waits: the questions the agent asked this person and the actions waiting on them, in their hold
 // or needing a check. Read when the page opens. A live notice that Approvals changed reads both again: new ones join the end,
 // each waiting for its own answer (never a group already drawn), and one that changed or left the list is read as it is now.
+// A read that fails then is tried again until it lands, slower each time, so no card waits on for an answer it already had.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, AgentErrorCode, Question } from '../../agent/types'
 import { AgentError } from '../../agent/types'
+import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { useCtx } from '../../state/store'
 import { publishAsks, useBrandPerson } from '../../shell/asks-count'
-import { OPEN_STATES, whoseCard } from '../chat/ask-card'
+import { OPEN_STATES, settleDelayMs, whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 import { openActions, openQuestions } from './open-questions'
 import { oncePerRecord } from './rows'
@@ -71,23 +73,34 @@ export function useAgentAsks(): AgentAsksRead {
     known.current = lists.status === 'ready' ? lists.actions : NONE
     asked.current = lists.status === 'ready' ? lists.questions : NONE
   }, [lists])
-  const readNew = useCallback(() => {
-    const warn = (e: unknown) => console.warn('Inhouse: could not read the actions again.', e)
-    openActions().then(fresh => {
+  // How many times in a row a read after a live notice failed: 0 once one lands whole.
+  const [failures, setFailures] = useState(0)
+  const landed = useCallback((ok: boolean) => setFailures(n => (ok ? 0 : n + 1)), [])
+  const readNew = useCallback((): Promise<boolean> => {
+    // One that isn't there any more stays as it was read: another read says the same.
+    const warn = (e: unknown) => { console.warn('Inhouse: could not read the actions again.', e); return e instanceof AgentError && e.code === NOT_FOUND }
+    return openActions().then(async fresh => {
       for (const f of fresh) update(f)
       change(l => ({ actions: [...l.actions, ...fresh.filter(f => !l.actions.some(a => a.id === f.id)).map(f => ({ ...f, like: undefined }))] }))
       // Answered or settled elsewhere: only its own read says how.
-      for (const a of known.current) if (OPEN_STATES.includes(a.state) && !fresh.some(f => f.id === a.id)) agent.action(a.id).then(update, warn)
+      const left = known.current.filter(a => OPEN_STATES.includes(a.state) && !fresh.some(f => f.id === a.id))
+      return (await Promise.all(left.map(a => agent.action(a.id).then(next => { update(next); return true }, warn)))).every(Boolean)
     }, warn)
   }, [change, update])
   const refresh = useCallback(() => {
-    readNew()
-    openQuestions().then(fresh => {
+    const actions = readNew()
+    const questions = openQuestions().then(fresh => {
       close(asked.current.filter(q => !fresh.some(f => f.id === q.id)).map(q => q.id))
       change(l => ({ questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] }))
-    },
-      (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
-  }, [readNew, change, close])
+      return true
+    }, (e: unknown) => { console.warn('Inhouse: could not read the questions again.', e); return false })
+    void Promise.all([actions, questions]).then(ok => landed(ok.every(Boolean)))
+  }, [readNew, change, close, landed])
+  useEffect(() => {
+    if (failures === 0) return
+    const t = setTimeout(refresh, settleDelayMs(failures - 1))
+    return () => clearTimeout(t)
+  }, [failures, refresh])
   const isReady = lists.status === 'ready'
   useEffect(() => {
     if (isReady && missed.current) { missed.current = false; refresh() }
@@ -102,8 +115,8 @@ export function useAgentAsks(): AgentAsksRead {
     update(next)
     if (!next.batch || before?.state !== 'waiting' || next.state === 'waiting' || settled.current.has(next.id)) return
     settled.current.add(next.id)
-    readNew()
-  }, [update, readNew])
+    void readNew().then(ok => { if (!ok) landed(false) })
+  }, [update, readNew, landed])
   const split = useCallback((ids: readonly string[]) => change(l => ({ actions: l.actions.map(a => (ids.includes(a.id) ? { ...a, like: undefined } : a)) })), [change])
   const dropQuestion = useCallback((id: string) => change(l => ({ questions: l.questions.filter(q => q.id !== id) })), [change])
 
