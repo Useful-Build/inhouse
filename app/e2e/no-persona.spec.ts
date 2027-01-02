@@ -320,7 +320,8 @@ async function composerMenus(page: Page, phone: boolean, noStack = false) {
   for (const name of phone ? [/^Attach/] : noStack ? [/^Attach/, /^Model/] : [/^Attach/, /^Tools read/, /^Model/]) {
     await into()
     await box.getByRole('button', { name }).click()
-    const menu = page.getByRole('menu')
+    // The mode picker is a small switch in a pop-up, not a list.
+    const menu = name.source === '^Model' ? page.getByRole('dialog', { name: 'Model', exact: true }) : page.getByRole('menu')
     await expect(menu).toHaveCount(1)
     if (phone) {
       await expect(menu.getByText('Tools read in this task')).toBeVisible()

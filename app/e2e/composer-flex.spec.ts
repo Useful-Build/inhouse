@@ -36,6 +36,7 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const ringStage = (page: Page) => page.locator('[data-ring-stage]')
 const restNote = (page: Page) => box(page).locator('[data-composer-rest-note]')
 const modelPicker = (page: Page) => box(page).getByRole('button', { name: /^Model/ })
+const modeMenu = (page: Page) => page.getByRole('dialog', { name: 'Model', exact: true })
 
 
 async function uploadFiles(page: Page, names: string[]) {
@@ -299,23 +300,26 @@ test('At rest, the model picker by pointer and by keyboard keeps the pill collap
   await open(page, fx, 'dark')
   await atRest(page)
   await watchQuiet(page)
-  // Pointer: opening the menu and picking another model closes it back onto the trigger, still at rest.
+  // Pointer: a picked mode shows on the button while the menu stays open; Escape closes it back onto the trigger, still at rest.
   await expect(modelPicker(page)).toHaveAccessibleName('Model: Smart')
   await modelPicker(page).click()
-  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(modeMenu(page)).toBeVisible()
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-  await page.getByRole('menuitemradio', { name: /Fast/ }).click()
+  await modeMenu(page).getByRole('radio', { name: 'Fast', exact: true }).click()
   await expect(modelPicker(page)).toHaveAccessibleName('Model: Fast')
+  await page.keyboard.press('Escape')
+  await expect(modeMenu(page)).toHaveCount(0)
+  await expect(modelPicker(page)).toBeFocused()
   await expectQuietRest(page)
 
-  // Keyboard: focus on the trigger, Enter, an arrow, Enter picks another model and leaves the pill at rest.
+  // Keyboard: focus on the trigger, Enter opens it, an arrow picks another mode, Enter closes it and leaves the pill at rest.
   await modelPicker(page).focus()
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(modeMenu(page)).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(modeMenu(page)).toHaveCount(0)
   await expect(modelPicker(page)).not.toHaveAccessibleName('Model: Fast')
   await expect(modelPicker(page)).toHaveAccessibleName(/^Model: /)
   await expectQuietRest(page)

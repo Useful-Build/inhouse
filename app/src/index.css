@@ -166,7 +166,7 @@
   --app-menu-tools: 300px;
   /* One height for every pop-up list (the tools menu, notifications): six and a half 36px rows, so a longer list shows it scrolls. */
   --app-list-cap: 234px;
-  --app-menu-mode: 380px;
+  --app-menu-mode: 256px;  /* the mode picker with its three words: 240px of switch and 8px round it */
   --app-menu-mode-phone: 320px;
   --app-menu-account: min(270px, calc(100vw - 36px));
   --app-popover-notifications: min(380px, calc(100vw - 36px));
@@ -894,16 +894,43 @@
   --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
   --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
   --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
+  /* The mode picker (ModePicker.tsx): a plain pill on a track. The glass is what the pill turns to while it moves, and only
+   * mode-pill.ts reads it, for its drawing. */
+  --app-mode-track: #f0f0f2;
+  --app-mode-pill: #ffffff;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(16, 20, 36, .05), 0 1px 2px rgba(16, 20, 36, .08), 0 2px 6px rgba(16, 20, 36, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .16);
+  --app-glass-veil: rgba(255, 255, 255, .2);        /* the light it lets in */
+  --app-glass-shine: rgba(255, 255, 255, .5);       /* its lit top, and its foot */
+  --app-glass-foot: rgba(255, 255, 255, .16);
+  --app-glass-none: rgba(255, 255, 255, 0);         /* between them: clear white, so the fade never greys */
+  --app-glass-edge: rgba(255, 255, 255, 1);         /* its edge: lit at two corners, a fine line between */
+  --app-glass-rim: rgba(24, 28, 48, .13);
+  --app-glass-edge-foot: rgba(255, 255, 255, .75);
 }
 .dark {
   --app-slab-top: #232329;
   --app-shadow-slab: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 80px -36px rgba(0, 0, 0, .95);
+  --app-mode-track: #18181c;
+  --app-mode-pill: #42424b;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .5);
+  --app-glass-veil: rgba(66, 66, 75, .05);
+  --app-glass-shine: rgba(255, 255, 255, .1);
+  --app-glass-foot: rgba(255, 255, 255, .03);
+  --app-glass-none: rgba(255, 255, 255, 0);
+  --app-glass-edge: rgba(255, 255, 255, .42);
+  --app-glass-rim: rgba(255, 255, 255, .1);
+  --app-glass-edge-foot: rgba(255, 255, 255, .315);
 }
 @theme inline {
   --radius-composer-pill: var(--app-composer-pill);
   --radius-composer-open: var(--app-composer-open);
   --radius-composer-chip: var(--app-composer-chip);
   --shadow-slab: var(--app-shadow-slab);
+  --shadow-mode-pill: var(--app-shadow-mode-pill);
+  --color-mode-track: var(--app-mode-track);
+  --color-mode-pill: var(--app-mode-pill);
   --background-image-slab: var(--app-slab);
 }
 /* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */

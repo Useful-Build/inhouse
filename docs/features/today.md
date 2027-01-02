@@ -1121,8 +1121,8 @@ Today: the composer that opens
             (in the product, the file picker it opens: "Chat: Google Drive and Slack stubs" in chats.md), the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
-            box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
-            item), unless the person is already in the field, which keeps it (src/components/Composer.menu-focus.test.ts).
+            box they keep it open, including while a menu closes and focus returns to its trigger (by Escape, Enter or
+            picking an item), unless the person is already in the field, which keeps it (src/components/Composer.menu-focus.test.ts).
             At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
             when one; error tone for rejected) whose × removes all and stays at rest; a rejected chip's × (Dismiss)
             clears only the rejected files, so accepted files show again with their own ×. Dictating
