@@ -77,7 +77,7 @@ export const A11Y_STATES: UiState[] = [
   }),
   popUp('pop-disconnect', '#/tools/mcp:larkdesk', '"Update a ticket" changed', async page => {
     await page.locator('main').getByRole('button', { name: 'Disconnect', exact: true }).click()
-    await expect(dialog(page, 'Disconnect Larkdesk?')).toBeVisible()
+    await expect(dialog(page, 'Disconnect Larkdesk')).toBeVisible()
   }),
   popUp('pop-skill-delete', '#/skills/stuck-order-nudge', 'Runs in', async page => {
     await page.getByRole('button', { name: 'Delete skill' }).click()
