@@ -37,6 +37,7 @@ export function fakeJobDeps(): FakeJobDeps {
       return d.member.active
     },
     async settings() { return d.settingsAnswer },
+    async defaultSettings() { return d.settingsAnswer },
     async notify(n) {
       if (d.notifyThrows.on) throw new Error('notice write failed')
       d.sent.push(n)

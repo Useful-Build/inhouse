@@ -120,21 +120,25 @@ export class Transport {
    * A GET whose answer is a file: its bytes and its `Content-Disposition`, with the same sign-in, timeout and refusals as
    * `call`. The schemas load only for a refusal, so a download never waits for them.
    */
-  download(path: string): Promise<{ blob: Blob; disposition: string | null }> {
-    return this.file(path, async (res, timedOut) => {
-      const blob = await res.blob().catch((): never => { throw new AgentError(timedOut() ? 'unavailable' : 'offline', timedOut() ? MESSAGE.unavailable : MESSAGE.offline) })
+  download(path: string, timeoutMs = this.timeoutMs): Promise<{ blob: Blob; disposition: string | null }> {
+    return this.file(path, timeoutMs, async (res, timedOut) => {
+      // A body that breaks off is the server's as often as the line's: offline only when the browser knows there is no connection.
+      const blob = await res.blob().catch((): never => {
+        const code = !timedOut() && navigator.onLine === false ? 'offline' : 'unavailable'
+        throw new AgentError(code, MESSAGE[code])
+      })
       return { blob, disposition: res.headers.get('Content-Disposition') }
     })
   }
   /** Whether `download` would be answered, without reading the file: the same sign-in and refusals, and the body is dropped. */
   check(path: string): Promise<void> {
-    return this.file(path, async res => { await res.body?.cancel() })
+    return this.file(path, this.timeoutMs, async res => { await res.body?.cancel() })
   }
-  private async file<T>(path: string, take: (res: Response, timedOut: () => boolean) => Promise<T>): Promise<T> {
+  private async file<T>(path: string, timeoutMs: number, take: (res: Response, timedOut: () => boolean) => Promise<T>): Promise<T> {
     const headers: Record<string, string> = { Accept: '*/*', ...(await this.extra?.()) }
     const ctl = new AbortController()
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, this.timeoutMs)
+    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs)
     try {
       let res: Response
       try {

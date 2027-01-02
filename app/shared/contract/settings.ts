@@ -6,7 +6,7 @@ import { InstantSchema } from './common.ts'
 import { ImageRefusalSchema } from './images.ts'
 import { MemberIdSchema } from './members.ts'
 import { IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../image-models.ts'
-import { MODEL_FACTS, MODES } from '../modes.ts'
+import { MODEL_FACTS, MODES, RETIRED } from '../modes.ts'
 import type { ModelKey, SettingRow, ValueRule } from './settings-table.ts'
 import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseCheckToolSet, parseConnectionSet, parseHostlist, settingRow } from './settings-table.ts'
 
@@ -90,8 +90,8 @@ export function settingLabel(key: string): string | null {
   let m = /^tm:([^:]+):(effort|on|model)$/.exec(key)
   if (m) {
     // By the name people see: a mode's id reads like a model it no longer names.
-    const label = MODES.find(x => x.id === m![1])?.label ?? m[1]
-    return m[2] === 'effort' ? `Effort for ${label}` : m[2] === 'model' ? `Model for ${label}` : `Model ${label}`
+    const label = [...MODES, RETIRED].find(x => x.id === m![1])?.label ?? m[1]
+    return m[2] === 'effort' ? `Effort for ${label}` : m[2] === 'model' ? `Model for ${label}` : label
   }
   if ((m = /^a:(\d+)$/.exec(key))) return `Approver for rule ${Number(m[1]) + 1}`
   if ((m = /^l:([^:]+)$/.exec(key))) return `Job ${m[1]} may finish by itself`
@@ -100,7 +100,7 @@ export function settingLabel(key: string): string | null {
 
 /** A stored value as the page shows it, for a key whose values are short names of our own. */
 export function settingValueLabel(key: string, value: string): string {
-  if (/^tm:[^:]+:model$/.test(key) && Object.hasOwn(MODEL_FACTS, value)) return MODEL_FACTS[value as ModelKey].name
+  if (/^tm:[^:]+:model$/.test(key)) return value === RETIRED.id ? RETIRED.model : Object.hasOwn(MODEL_FACTS, value) ? MODEL_FACTS[value as ModelKey].name : value
   if (key === 'im:default') return IMAGE_MODEL_FACTS.find(m => m.key === value)?.name ?? value
   return IMAGE_MODEL_FACTS.find(m => imageQualityKey(m.key) === key)?.qualities?.find(q => q.value === value)?.label ?? value
 }

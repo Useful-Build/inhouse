@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 import { agent, AgentError, demo } from '../agent'
 import type { AgentErrorCode } from '../agent'
 import { usageView } from '../lib/product-flow'
-import { activeChannel, capStatus, noCap, usageSummary } from '../state/derive'
+import { activeChannel, capStatus, monthLength, noCap, usageSummary } from '../state/derive'
 import { calendarOf, fmtCapFill, fmtCount, fmtMonthKey, fmtShare, fmtSpentOfCap, fmtUsageMoney, majorOf } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -131,6 +131,10 @@ export function Usage() {
   const unset = thisMonth && noCap(usage.cap)
   const pct = unset ? '0%' : fmtCapFill(total, majorOf(usage.cap), cap)
   const over = total > majorOf(usage.cap)
+  const alerting = usage.cap.minor > 0 && usage.total.minor * 100 >= usage.cap.minor * usage.alertAt
+  // The chart keeps the whole month's axis, so one day of data is one day wide; days still to come stay empty.
+  const slots = days.length > 0 ? Math.max(days.length, monthLength(usage.monthKey)) : 0
+  const ahead = Array.from({ length: slots - days.length }, (_, i) => i)
   const { hint, capNote } = usageSummary(usage, thisMonth, cap)
   // A channel counts only from its stage (Act) and once connected: before that, questions come from chats alone, so a
   // row shows its plain `sub`. Once one is, rows that name it show `subWithChannel` with the channel's name.
@@ -159,7 +163,7 @@ export function Usage() {
             <span className="whitespace-nowrap text-muted-foreground">{unset ? 'No limit set' : fmtSpentOfCap(usage.total, usage.cap, d0)}</span>
           </div>
           <div role="progressbar" aria-label="Monthly limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={parseInt(pct)} aria-valuetext={unset ? 'No limit set' : undefined} className="mt-2 h-2 overflow-hidden rounded-full bg-fill">
-            <i className={`block h-full rounded-full ${cap || over ? 'bg-destructive' : 'bg-chart-2'}`} style={{ width: pct }} />
+            <i className={`block h-full rounded-full ${cap || over ? 'bg-destructive' : alerting ? 'bg-warning' : 'bg-chart-2'}`} style={{ width: pct }} />
           </div>
           <div className="mt-2 text-xs text-muted-foreground">{capNote}</div>
         </div>
@@ -181,18 +185,18 @@ export function Usage() {
                 <TooltipContent>{`${dayLabel(i)}: ${money(v)}`}</TooltipContent>
               </Tooltip>
             ))}
+            {ahead.map(i => <div key={`ahead-${i}`} aria-hidden className="flex-1" />)}
             </div>
           </div>
-          {/* One slot per bar, so a label sits under its own day. */}
+          {/* One slot per day of the month, so a label sits under its own day. */}
           {days.length > 0 && (
-            <div data-usage-axis className="mt-2 flex h-4 gap-1.5 font-mono text-xs font-medium text-muted-foreground">
-              {days.map((_, i) => {
-                const last = i === days.length - 1
-                // Day 8 needs room before the last day's label.
-                const shown = i === 0 || last || (i === 7 && days.length > 10)
+            <div data-usage-axis className="mt-2 flex h-5 gap-1.5 text-sm font-medium text-muted-foreground">
+              {Array.from({ length: slots }, (_, i) => {
+                const last = i === slots - 1
+                const shown = i === 0 || last || i === 7
                 return (
                   <span key={i} className="relative min-w-0 flex-1">
-                    {shown && <span className={cn('absolute top-0 whitespace-nowrap', i === 0 ? 'left-0' : last ? 'right-0' : 'left-1/2 -translate-x-1/2')}>{dayLabel(i).toUpperCase()}</span>}
+                    {shown && <span className={cn('absolute top-0 whitespace-nowrap', i === 0 ? 'left-0' : last ? 'right-0' : 'left-1/2 -translate-x-1/2')}>{dayLabel(i)}</span>}
                   </span>
                 )
               })}

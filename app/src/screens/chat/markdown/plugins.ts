@@ -6,18 +6,24 @@ import { asRead, DIAGRAM_LANGUAGE, linkTarget, textOf, toolLinkTarget } from './
 
 interface Node { type: string; value?: string; children?: Node[]; tagName?: string; properties?: Record<string, unknown>; align?: (string | null)[] }
 
-/** Raw HTML is never passed through: it shows as the text it was written as (an answer that names `<order-id>` keeps it). */
+/**
+ * Raw HTML is never passed through: it shows as the text it was written as (an answer that names `<order-id>` keeps it).
+ * One exception: a bare `<br>` in a table cell is the only way Markdown can put two items on two lines, so it breaks the line.
+ */
 export function remarkHtmlAsText() {
   const FLOW = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
-  const walk = (node: Node) => {
+  const walk = (node: Node, inCell = false) => {
     if (!node.children) return
+    const cell = inCell || node.type === 'tableCell'
     node.children = node.children.map(child => {
-      if (child.type !== 'html') { walk(child); return child }
+      if (child.type !== 'html') { walk(child, cell); return child }
+      if (cell && /^<br\s*\/?>$/i.test(child.value ?? '')) return { type: 'break' }
       const text: Node = { type: 'text', value: child.value ?? '' }
       return FLOW.has(node.type) ? { type: 'paragraph', children: [text] } : text
     })
   }
-  return walk
+  // Not `walk` itself: a plugin's transform is handed the file too.
+  return (tree: Node) => walk(tree)
 }
 
 /** A row with more cells than the header widens the table (the extra headers are blank): GFM would drop those cells. */

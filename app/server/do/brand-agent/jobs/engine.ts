@@ -26,10 +26,11 @@ import type { TaskTurn } from '../called-off.ts'
 import { questionIdOf } from '../core-shared.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
+import { isRetired } from '../../../../shared/modes.ts'
 import { safeError } from '../../../safe-error.ts'
 import { randomId, SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
-import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
+import type { CutCause, JobDeps, JobRow, JobTurnSettings, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
 
 export const JOB_CUT_DEFAULT_MS = 25 * 60_000
@@ -471,11 +472,12 @@ export class JobEngine {
     const root = this.h.turn(job.root_turn_id)
     if (!root) throw new Error(`job-step: the root turn of ${jobId} is gone`)
     let active: boolean
-    let settings: Awaited<ReturnType<JobDeps['settings']>>
+    let settings: JobTurnSettings | { refused: unknown }
     try {
       active = await deps.memberActive(job.owner_id)
-      settings = active ? await deps.settings(root.picker_id) : { refused: 'invalid' }
-      if (!('refused' in settings)) settings = asStarted(settings, root)
+      const retired = isRetired(root.picker_id)
+      settings = !active ? { refused: 'invalid' } : retired ? await deps.defaultSettings(job.chat_id) : await deps.settings(root.picker_id)
+      if (!('refused' in settings) && !retired) settings = asStarted(settings, root)
     } catch (err) {
       console.error({ event: 'job_authority_read_failed', jobId, error: safeError(err) })
       return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'authority_read' }

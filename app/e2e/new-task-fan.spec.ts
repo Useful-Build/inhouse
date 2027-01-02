@@ -331,7 +331,7 @@ test('the tools menu lists a tool that needs attention: an Admin reconnects it, 
   await expect(trigger).toContainText('1 needs attention')
   await trigger.click()
   const menu = page.getByRole('menu')
-  await expect(menu.getByText('NEEDS ATTENTION', { exact: true })).toBeVisible()
+  await expect(menu.getByText('Needs Attention', { exact: true })).toBeVisible()
   // The live tools keep their switches; Gorgias isn't one of them.
   await expect(menu.getByRole('menuitemcheckbox', { name: /Gorgias/ })).toHaveCount(0)
   const row = menu.locator('[data-attention-row="gorgias"]')

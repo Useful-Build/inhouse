@@ -23,35 +23,37 @@ const list = async (path = '/api/models') => {
 beforeEach(() => reset(db))
 
 describe('route 38', () => {
-  it('lists the four models with their default efforts, Opus the default', async () => {
+  it('lists the three modes with their default efforts, Opus the default', async () => {
     const { status, body } = await list()
     expect(status).toBe(200)
-    expect(body.modes.map(m => [m.id, m.effort])).toEqual([['fable', 'xhigh'], ['opus', 'medium'], ['sonnet', 'medium'], ['haiku', 'low']])
+    expect(body.modes.map(m => [m.id, m.effort])).toEqual([['fable', 'xhigh'], ['opus', 'medium'], ['sonnet', 'medium']])
     expect(body.default).toBe('opus')
   })
   it("each row carries the model the mode runs on: as it ships, then as the brand's settings say", async () => {
-    expect((await list()).body.modes.map(m => [m.label, m.model])).toEqual([['Max', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6'], ['Instant', 'Haiku 5.5']])
+    expect((await list()).body.modes.map(m => [m.label, m.model])).toEqual([['Expert', 'Opus 5.6'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6']])
     await set('tm:fable:model', 'fable')
     await set('tm:haiku:model', 'sonnet')
+    // Saved while Haiku was still offered: the mode runs on the model it ships on.
+    await set('tm:opus:model', 'haiku')
     await set('tm:sonnet:model', 'gone')
-    expect((await list()).body.modes.map(m => [m.label, m.model])).toEqual([['Max', 'Fable 5.2'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6'], ['Instant', 'Sonnet 5.6']])
+    expect((await list()).body.modes.map(m => [m.label, m.model])).toEqual([['Expert', 'Fable 5.2'], ['Smart', 'Opus 5.6'], ['Fast', 'Sonnet 5.6']])
   })
   it('a mode on another model than it ships on drops its cost words', async () => {
     const subs = async () => (await list()).body.modes.map(m => m.sub)
-    expect(await subs()).toEqual(['Complex problems and long jobs · Highest cost', 'Best for everyday work', 'Quick, reliable answers · Lower cost', 'Simple lookups and sorting · Lowest cost'])
-    await set('tm:haiku:model', 'fable')
-    expect((await subs())[3]).toBe('Simple lookups and sorting')
+    expect(await subs()).toEqual(['Hard problems. Costs the most.', 'Best for everyday work.', 'Quick questions. Costs the least.'])
+    await set('tm:sonnet:model', 'fable')
+    expect((await subs())[2]).toBe('Quick questions.')
   })
   it("leaves out what's off, takes the brand's effort label, and moves the default off a model that's off", async () => {
     await set('tm:opus:on', 'off')
     await set('tm:haiku:on', 'on')
     await set('tm:sonnet:effort', 'Extra high')
     const { body } = await list()
-    expect(body.modes.map(m => [m.id, m.effort])).toEqual([['fable', 'xhigh'], ['sonnet', 'xhigh'], ['haiku', 'low']])
+    expect(body.modes.map(m => [m.id, m.effort])).toEqual([['fable', 'xhigh'], ['sonnet', 'xhigh']])
     expect(body.default).toBe('fable')
   })
   it('every model off: an empty list and no default; a query string is refused', async () => {
-    for (const id of ['fable', 'opus', 'sonnet', 'haiku']) await set(`tm:${id}:on`, 'off')
+    for (const id of ['fable', 'opus', 'sonnet']) await set(`tm:${id}:on`, 'off')
     expect((await list()).body).toEqual({ default: null, modes: [] })
     expect((await list('/api/models?x=1')).status).toBe(400)
   })

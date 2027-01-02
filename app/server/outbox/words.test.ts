@@ -200,7 +200,7 @@ describe('order words never carry Shopify\'s internal numbers', () => {
 
   it('a sent ref names each order as the shop does', () => {
     expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }), names)).toBe('Sent. order #1311: vip')
-    expect(sentText(JSON.stringify({ ref: '#ops-alerts (1712000000.000100)' }))).toBe('Sent. #ops-alerts')
+    expect(sentText(JSON.stringify({ ref: '#ops-alerts (1712000000.000100)' }))).toBe('Sent.')
     expect(sentText(JSON.stringify({ ref: 'orders 9001, 9002: removed vip' }), names)).toBe('Sent. orders #1311, #1312: removed vip')
     expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund on order #1312: 10.00 USD')
     // A tag that reads as an order is the change, not an order to name.
@@ -233,6 +233,7 @@ describe('order words never carry Shopify\'s internal numbers', () => {
     expect(sentText(JSON.stringify({ ref: 'order 9001 put on hold (holds 501, 502)' }), new Map([['9001', '#1311']]))).toBe('Sent. order #1311 put on hold')
     expect(sentText(JSON.stringify({ ref: 'Inhouse hold released on order 9001, another hold still stops it (hold 501)' }), new Map([['9001', '#1311']]))).toBe('Sent. Inhouse hold released on order #1311, another hold still stops it')
     expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
+    expect(sentText(JSON.stringify({ ref: 'return #1311-R1 processed, 3 units restocked at location 601, no refund issued' }))).toBe('Sent. return #1311-R1 processed, 3 units restocked, no refund issued')
   })
 
   it('the groups of a partly-sent call', () => {

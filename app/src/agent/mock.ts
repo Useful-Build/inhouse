@@ -98,6 +98,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   }
 
   auditExportUrl = (): string | null => null
+  downloadAuditCsv = (): Promise<Blob> => Promise.reject(new Error('the demo builds the change history file itself'))
   /** The demo has no server export: Data and access builds a small invented file instead (settings/content.ts). */
   dataExportUrl = (): string | null => null
   checkDataExport = (): Promise<void> => Promise.resolve()

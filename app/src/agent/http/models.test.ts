@@ -7,7 +7,7 @@ import { modeSub } from '../../../shared/modes'
 
 describe('the catalogue the Models page lists', () => {
   test('matches the server\'s catalogue: ids, labels, names, lines and default efforts, strongest first', () => {
-    expect(MODEL_CATALOG.map(m => [m.id, m.label])).toEqual([['fable', 'Max'], ['opus', 'Smart'], ['sonnet', 'Fast'], ['haiku', 'Instant']])
+    expect(MODEL_CATALOG.map(m => [m.id, m.label])).toEqual([['fable', 'Expert'], ['opus', 'Smart'], ['sonnet', 'Fast']])
     for (const m of MODEL_CATALOG) {
       const r = resolveModel(m.id, {})
       if ('refused' in r) throw new Error(m.id)
@@ -17,7 +17,7 @@ describe('the catalogue the Models page lists', () => {
 })
 
 describe('listedModels', () => {
-  const served = { default: 'opus', modes: MODEL_CATALOG.filter(m => m.id !== 'fable' && m.id !== 'haiku').map(m => ({ ...m, effort: 'high' as const })) }
+  const served = { default: 'opus', modes: MODEL_CATALOG.filter(m => m.id !== 'fable').map(m => ({ ...m, effort: 'high' as const })) }
   test('nothing read yet lists nothing', () => { expect(listedModels(null, {})).toEqual([]) })
   test('the served models with the effort the server gave, in catalogue order', () => {
     expect(listedModels(served, {}).map(m => [m.id, m.effort])).toEqual([['opus', 'high'], ['sonnet', 'high']])

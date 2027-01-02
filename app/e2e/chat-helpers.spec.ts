@@ -1,9 +1,9 @@
 // Helpers in the thread, on the demo's helpers script (mock-script.ts `helpersScript`: three helpers, the second doesn't
 // finish). It would fail if: the rows didn't start open under the line's sentence, or the sentence didn't count the ones
-// back; a row lost its name, its character (picked by its first tool), its step or how it ended; a done helper lost its
+// back; a row lost its name, its house's pose, its step or how it ended; a done helper lost its
 // finding; Try again sent something, or didn't fill the composer; a row didn't open to its steps; the helpers didn't fold
-// into one line with their characters once the answer starts; a stop left a helper working or offered Try again; a
-// reopened stopped turn said it finished; or a character moved with reduced motion.
+// into one line with their houses once the answer starts; a stop left a helper working or offered Try again; a
+// reopened stopped turn said it finished; or a house moved with reduced motion.
 // Driven on the page clock, paused: the demo starts the turn 400 ms after it is queued and each helper beat comes 800 ms
 // after the last (mock-chat.ts START_MS, THINKING_STEP_MS).
 import AxeBuilder from '@axe-core/playwright'
@@ -18,7 +18,7 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const line = (page: Page) => log(page).locator('[data-thinking][data-status="helpers"]')
 const toggle = (page: Page) => line(page).locator('[data-helpers-head]')
 const words = (page: Page) => toggle(page).locator('[data-slot=trace-title]')
-const faces = (rows: Locator) => rows.locator('svg[data-face]').evaluateAll(els => els.map(e => `${e.getAttribute('data-face')} ${e.getAttribute('data-state')}`))
+const faces = (rows: Locator) => rows.locator('svg[data-face]').evaluateAll(els => els.map(e => e.getAttribute('data-state')))
 
 async function send(page: Page, theme?: 'light' | 'dark') {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -31,23 +31,23 @@ async function send(page: Page, theme?: 'light' | 'dark') {
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   await field.fill(ASK)
   await page.keyboard.press('Enter')
-  await advanceUntil(page, async () => (await words(page).count()) > 0 && (await words(page).innerText()) === 'Inhouse asked 3 helpers to look into this', 200, 'all three helpers asked', 20_000)
+  await advanceUntil(page, async () => (await words(page).count()) > 0 && (await words(page).innerText()) === '3 helpers are looking into it', 200, 'all three helpers asked', 20_000)
 }
 
 test.afterEach(async ({ page }) => { await page.clock.resume() })
 
 test('the status line names the helpers, opens to their rows and folds them into the steps row at the end', async ({ page }) => {
   await send(page)
-  // Open by default, the working dots and the task clock over a row per helper.
+  // Open by default, the task clock over a row per helper, with no working dots.
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
-  await expect(toggle(page).locator('svg[data-mark=working]')).toHaveCount(1)
+  await expect(toggle(page).locator('svg[data-mark]')).toHaveCount(0)
   await expect(line(page).locator('[data-elapsed]')).toBeVisible()
   const rows = line(page).locator('[data-helper]')
   await expect(rows.locator('[data-helper-name]')).toHaveText(NAMES)
   await expect(rows.first()).toHaveAttribute('data-helper', 'working')
-  // One character each, in its row only, picked by the tool its first step called (none yet for the newest).
-  await advanceUntil(page, async () => (await faces(rows)).at(-1) === 'math working', 200, "the third helper's first step", 20_000)
-  expect(await faces(rows)).toEqual(['store working', 'talk working', 'math working'])
+  // One house each, in its row only, reading once its helper has a step.
+  await advanceUntil(page, async () => (await faces(rows)).at(-1) === 'working', 200, "the third helper's first step", 20_000)
+  expect(await faces(rows)).toEqual(['working', 'working', 'working'])
   await page.screenshot({ path: test.info().outputPath('helpers-open-1440.png') })
 
   // Closed and opened again by the person.
@@ -55,12 +55,11 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(line(page).locator('[data-helpers]')).toHaveCount(0)
   await toggle(page).click()
 
-  // The second helper doesn't finish: its row says so, the line counts it back and its dots play a seam.
+  // The second helper doesn't finish: its row says so, and the line counts it back.
   await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 200, 'the second helper ends', 20_000)
   await expect(rows.nth(1).locator('[data-helper-step]')).toHaveText("Didn't finish")
   await expect(rows.nth(1).locator('svg[data-face]')).toHaveAttribute('data-state', 'stopped')
-  await expect(words(page)).toHaveText('1 of 3 helpers have reported back')
-  await expect(toggle(page).locator('svg[data-mark=working][data-seam]')).toHaveCount(1)
+  await expect(words(page)).toHaveText('1 of 3 helpers has reported back')
   // Try again only fills the composer.
   const asked = await log(page).locator('[data-slot=bubble-content]').count()
   await rows.nth(1).getByRole('button', { name: `Try again: ${NAMES[1]}` }).click()
@@ -70,18 +69,19 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(page.getByRole('list', { name: 'Queued messages' })).toHaveCount(0)
 
   await advanceUntil(page, async () => (await rows.first().getAttribute('data-helper')) === 'done', 200, 'the first helper is done', 20_000)
-  await expect(rows.first().locator('[data-helper-step]')).toHaveText('Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.')
+  await expect(rows.first().locator('[data-helper-step]')).toHaveText('Done')
   await expect(rows.first().getByRole('button', { name: /Try again/ })).toHaveCount(0)
-  // A row opens to what it did, in the past tense.
+  // A row opens to what it found and what it did, in the past tense.
   await rows.first().getByRole('button').click()
+  await expect(rows.first().locator('[data-helper-finding]')).toHaveText('Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.')
   await expect(rows.first().locator('[data-helper-step-state=done]')).toContainText(['Read orders in Shopify', 'Looked at past tasks'])
 
-  // The answer starts: the helpers fold into the steps row, characters and all, which opens to them in their final states.
+  // The answer starts: the helpers fold into the steps row, houses and all, which opens to them in their final states.
   const steps = log(page).locator('[data-answer]').filter({ hasText: 'Refunds are up because of sizing' }).locator('[data-steps]')
   await advanceUntil(page, async () => (await steps.count()) > 0, 200, 'the steps row shows', 20_000)
   await expect(line(page)).toHaveCount(0)
   await expect(steps.locator('[data-steps-label]')).toHaveText("3 helpers looked into it · 1 couldn't finish")
-  expect(await faces(steps.locator('[data-crew]'))).toEqual(['store done', 'talk stopped', 'math done'])
+  expect(await faces(steps.locator('[data-crew]'))).toEqual(['done', 'stopped', 'done'])
   await steps.locator('[data-steps-label]').click()
   await expect(steps.locator('[data-helper]')).toHaveCount(3)
   await expect.poll(() => steps.locator('[data-helper]').evaluateAll(els => els.map(e => e.getAttribute('data-helper')))).toEqual(['done', 'failed', 'done'])
@@ -91,7 +91,7 @@ test('the status line names the helpers, opens to their rows and folds them into
 test('a stop turns every helper still working to Stopped, and the steps row says the turn stopped', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await send(page)
-  // Reduced motion: every part of a character rests.
+  // Reduced motion: every part of a house rests.
   const face = line(page).locator('[data-helper="working"] svg[data-face]').first()
   await expect(face).toBeVisible()
   expect(await face.evaluate(e => [...e.querySelectorAll('*')].every(x => getComputedStyle(x).animationName === 'none'))).toBe(true)
@@ -109,9 +109,9 @@ test('a stop turns every helper still working to Stopped, and the steps row says
   await page.reload()
   await advanceUntil(page, async () => (await steps.count()) > 0, 200, 'the stored steps row shows', 20_000)
   await expect(steps.locator('[data-steps-label]')).toHaveText('Stopped · 3 helpers')
-  // Each keeps its character, and its row opens to its steps.
+  // Each keeps its house, and its row opens to its steps.
   const crew = await faces(steps.locator('[data-crew]'))
-  expect(crew.slice(0, 2)).toEqual(['store stopped', 'talk stopped'])
+  expect(crew).toEqual(['stopped', 'stopped', 'stopped'])
   await steps.locator('[data-steps-label]').click()
   await expect(steps.locator('[data-helper]')).toHaveCount(3)
   expect(await faces(steps.locator('[data-helper]'))).toEqual(crew)

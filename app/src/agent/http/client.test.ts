@@ -121,6 +121,14 @@ describe('reads', () => {
     expect(big.agent.read().resources.meta.status).toBe('ready')
   })
 
+  test("the change history's file is read, not navigated to: a refusal rejects and the app stays signed in", async () => {
+    const ok = await loaded({ ...reads(), 'GET /api/audit/export.csv': { body: 'rows' } })
+    await expect((await ok.agent.downloadAuditCsv()).text()).resolves.toContain('rows')
+    const down = await loaded({ ...reads(), 'GET /api/audit/export.csv': refusal(503, 'unavailable') })
+    await expect(down.agent.downloadAuditCsv()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(down.agent.read().resources.meta.status).toBe('ready')
+  })
+
   test('me() is there before read().status is ready', async () => {
     const seen: string[] = []
     const r = reads()

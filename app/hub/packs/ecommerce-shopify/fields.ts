@@ -16,7 +16,7 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
   OrderGet: [
-    'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
+    'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test', 'orders.nodes.tags',
     'orders.nodes.displayFinancialStatus', 'orders.nodes.displayFulfillmentStatus', 'orders.nodes.returnStatus',
     'orders.nodes.currentTotalPriceSet.shopMoney.amount', 'orders.nodes.currentTotalPriceSet.shopMoney.currencyCode',
     'orders.nodes.totalOutstandingSet.shopMoney.amount', 'orders.nodes.totalOutstandingSet.shopMoney.currencyCode',
@@ -58,7 +58,7 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.pageInfo.endCursor',
   ],
   ReturnsSearch: [
-    'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.returns.nodes.name', 'orders.nodes.returns.nodes.status',
+    'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.test', 'orders.nodes.returns.nodes.name', 'orders.nodes.returns.nodes.status',
     'orders.nodes.returns.nodes.createdAt', 'orders.nodes.returns.nodes.returnLineItems.nodes.quantity',
     'orders.nodes.returns.nodes.returnLineItems.nodes.unprocessedQuantity',
     'orders.nodes.returns.nodes.returnLineItems.nodes.returnReasonDefinition.name',
@@ -209,7 +209,7 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'items.lines.quantity', 'items.moreLines', 'items.truncated', 'nextCursor',
   ],
   order_get: [
-    'order.id', 'order.name', 'order.processedAt.iso', 'order.processedAt.ms', 'order.cancelled', 'order.test',
+    'order.id', 'order.name', 'order.processedAt.iso', 'order.processedAt.ms', 'order.cancelled', 'order.test', 'order.tags', 'order.moreTags',
     'order.financialStatus', 'order.fulfillmentStatus', 'order.returnStatus', 'order.shippedAt.iso', 'order.shippedAt.ms', 'order.total.minor',
     'order.total.currency', 'order.owed.minor', 'order.owed.currency', 'order.refunded.minor', 'order.refunded.currency', 'order.lines.id', 'order.lines.sku', 'order.lines.title',
     'order.lines.quantity', 'order.lines.unfulfilledQuantity', 'order.lines.unitPrice.minor',
@@ -233,7 +233,7 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'items.lines.restockType', 'items.moreLines', 'items.moreRefunds', 'items.truncated', 'ordersWithUnreadRefunds', 'truncated', 'nextCursor',
   ],
   returns_search: [
-    'items.orderId', 'items.orderName', 'items.returnName', 'items.status', 'items.createdAt.iso',
+    'items.orderId', 'items.orderName', 'items.test', 'items.returnName', 'items.status', 'items.createdAt.iso',
     'items.createdAt.ms', 'items.lines.sku', 'items.lines.quantity', 'items.lines.unprocessedQuantity',
     'items.lines.reason', 'items.moreLines', 'items.moreReturns', 'items.truncated', 'nextCursor',
   ],

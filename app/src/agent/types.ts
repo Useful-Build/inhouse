@@ -480,6 +480,8 @@ export interface AgentClient {
   refresh(list: RefreshList): Promise<void>
   /** Where the audit log downloads from, or null when the client builds the file itself (the demo, with shared/csv.ts). */
   auditExportUrl(): string | null
+  /** The export at that address, as a file to save. Rejects with an `AgentError` and saves nothing when it doesn't arrive whole. */
+  downloadAuditCsv(): Promise<Blob>
   /** Where Data and access's "Export everything" downloads from (route 95), or null when the client builds the file itself (the demo's invented sample). */
   dataExportUrl(): string | null
   /** Route 96: resolves when Export everything (route 95) would start now; rejects with an `AgentError` (a conflict for a brand too big for one download, a refusal, storage down). Nothing is checked in the demo, which builds its sample itself. */

@@ -54,7 +54,7 @@ const MONEY = '{ shopMoney { amount currencyCode } }'
 // their latest orders. No phone, no address, no note, no tags.
 const CUSTOMER = `id displayName defaultEmailAddress { emailAddress } numberOfOrders amountSpent { amount currencyCode } createdAt
       orders(first: ${PL.customer.orders}, sortKey: PROCESSED_AT, reverse: true) {
-        nodes { name processedAt cancelledAt displayFinancialStatus displayFulfillmentStatus currentTotalPriceSet ${MONEY} }
+        nodes { name processedAt cancelledAt test displayFinancialStatus displayFulfillmentStatus currentTotalPriceSet ${MONEY} }
         pageInfo { hasNextPage }
       }`
 
@@ -91,7 +91,10 @@ export const DISPUTES_SEARCH = `query DisputesSearch($first: Int!, $after: Strin
 }`
 
 // The ShopifyQL text is the hub's own (scope/shopifyql.ts builds it from closed lists): no caller's words are in it.
+// The shop's currency and time zone are what its money and its periods are in (Shop: `currencyCode`, `ianaTimezone`, no
+// scope of their own, docs read 2027-01-01).
 export const ANALYTICS_QUERY = `query AnalyticsQuery($query: String!) {
+  shop { currencyCode ianaTimezone }
   shopifyqlQuery(query: $query) {
     tableData { columns { name dataType } rows }
     parseErrors
@@ -120,7 +123,7 @@ export const PROTECTED_FIELDS: Readonly<Record<ProtectedOperation, readonly stri
     'customers.nodes.id', 'customers.nodes.displayName', 'customers.nodes.defaultEmailAddress.emailAddress',
     'customers.nodes.numberOfOrders', 'customers.nodes.amountSpent.amount', 'customers.nodes.amountSpent.currencyCode',
     'customers.nodes.createdAt', 'customers.nodes.orders.nodes.name', 'customers.nodes.orders.nodes.processedAt',
-    'customers.nodes.orders.nodes.cancelledAt', 'customers.nodes.orders.nodes.displayFinancialStatus',
+    'customers.nodes.orders.nodes.cancelledAt', 'customers.nodes.orders.nodes.test', 'customers.nodes.orders.nodes.displayFinancialStatus',
     'customers.nodes.orders.nodes.displayFulfillmentStatus',
     'customers.nodes.orders.nodes.currentTotalPriceSet.shopMoney.amount',
     'customers.nodes.orders.nodes.currentTotalPriceSet.shopMoney.currencyCode',
@@ -131,7 +134,7 @@ export const PROTECTED_FIELDS: Readonly<Record<ProtectedOperation, readonly stri
     'orders.nodes.customer.defaultEmailAddress.emailAddress', 'orders.nodes.customer.numberOfOrders',
     'orders.nodes.customer.amountSpent.amount', 'orders.nodes.customer.amountSpent.currencyCode',
     'orders.nodes.customer.createdAt', 'orders.nodes.customer.orders.nodes.name',
-    'orders.nodes.customer.orders.nodes.processedAt', 'orders.nodes.customer.orders.nodes.cancelledAt',
+    'orders.nodes.customer.orders.nodes.processedAt', 'orders.nodes.customer.orders.nodes.cancelledAt', 'orders.nodes.customer.orders.nodes.test',
     'orders.nodes.customer.orders.nodes.displayFinancialStatus',
     'orders.nodes.customer.orders.nodes.displayFulfillmentStatus',
     'orders.nodes.customer.orders.nodes.currentTotalPriceSet.shopMoney.amount',
@@ -146,6 +149,7 @@ export const PROTECTED_FIELDS: Readonly<Record<ProtectedOperation, readonly stri
     'disputes.pageInfo.endCursor',
   ],
   AnalyticsQuery: [
+    'shop.currencyCode', 'shop.ianaTimezone',
     'shopifyqlQuery.tableData.columns.name', 'shopifyqlQuery.tableData.columns.dataType', 'shopifyqlQuery.tableData.rows',
     'shopifyqlQuery.parseErrors',
   ],

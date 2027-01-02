@@ -11,21 +11,20 @@ import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/inst
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
 import { operationEntry } from './operations/index.ts'
 import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
-import { onCeiling } from './operations/types.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { likeOf } from './like.ts'
-import { hasOwnLimit, pastOwnLimit } from './past-limit.ts'
+import { hasOwnLimit, offText, pastOwnLimit } from './past-limit.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
 import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, DAY_PASSED, dropTooDeepText, LAPSE_TEXT, LIMIT_RAISED_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, STEP_OFF_TEXT, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, dropTooDeepText, LAPSE_TEXT, LIMIT_RAISED_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { OrderNames } from './words.ts'
 import { discountLimitsNow, largestPriceDrop } from './sql.ts'
 import type { LapseReason } from './sql.ts'
@@ -104,12 +103,18 @@ const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 export const toolErrorOf = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean =>
   row.state === 'sent' && row.result_json !== null && (JSON.parse(row.result_json) as { toolError?: unknown }).toolError === true
 
+/** Why the send withdraws an approved action itself (claim.ts `whyRefused`), its approval cleared, with no card in between. */
+const WITHDRAWN_AT_SEND: ReadonlySet<string | null> = new Set<LapseReason>(['account_changed', 'policy_changed', 'asker_removed'])
+/** Withdrawn while it waited as a card: one withdrawn before that keeps its approval or has a reason of the send's. An On tool's change is withdrawn, never sent back to wait. */
+const withdrawnAsCard = (row: Pick<OutboxActionRow, 'state' | 'approved_by' | 'operation' | 'lapsed_reason'>): boolean =>
+  row.state === 'withdrawn' && row.approved_by === null && row.operation !== CONNECTED_TOOL_OPERATION && !WITHDRAWN_AT_SEND.has(row.lapsed_reason)
+
 /**
  * Whether the action went ahead with nobody asked: allowed by a grant ("Always allow") or an On tool, and never sent back
  * to wait for a person (a lapse can turn a grant's row into a card, and then a person's answer approves it).
  */
-export const wentUnasked = (row: Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by'>): boolean =>
-  row.verdict === 'run' && !['waiting', 'denied', 'expired'].includes(row.state)
+export const wentUnasked = (row: Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by' | 'operation' | 'lapsed_reason'>): boolean =>
+  row.verdict === 'run' && !['waiting', 'denied', 'expired'].includes(row.state) && !withdrawnAsCard(row)
     && (row.approved_by === null || row.approved_by === SWITCH_APPROVER || row.approved_by.startsWith('grant:'))
 
 /**
@@ -154,18 +159,18 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
 const dropOfRow = (row: Pick<OutboxActionRow, 'scope_json'>): number => Number((JSON.parse(row.scope_json) as { drop?: string }).drop ?? 0)
 
 /**
- * Why a waiting row can't be approved as it is: past the largest price drop, a discount code's limits or the largest single
- * call, as they are now, or a step whose action is off (a single card's off action is the send's to refuse).
+ * Why a waiting row can't be approved as it is: past the largest price drop, a discount code's limits or its end, or the
+ * largest single call, as they are now, or its action switched off.
  */
 function pastLimitText(row: OutboxActionRow, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, { priceDropMax, discounts }: BrandLimits = {}): string | undefined {
   if (row.state !== 'waiting' || row.expires_at_ms <= nowMs) return undefined
   if (priceDropMax !== undefined && dropOfRow(row) > priceDropMax) return dropTooDeepText(priceDropMax)
   const own = discounts === undefined ? null : pastOwnLimit(row, { discounts, nowMs })
   if (own !== null) return own
-  const entry = operationEntry(row.operation)
-  if (!entry || !onCeiling(entry) || ceilings === undefined) return undefined
+  if (ceilings === undefined) return undefined
   const ceiling = ceilings.get(row.operation)
-  if (row.group_id !== null && ceiling?.enabled !== true) return STEP_OFF_TEXT
+  const off = offText(row, () => ceiling?.enabled === true)
+  if (off !== null) return off
   // A limit on one call: a batch's is read against its largest call, as its answer reads it.
   return ceiling !== undefined && (batch?.largest ?? row.units) > ceiling.unitsMax ? LAPSE_TEXT.over_limit : undefined
 }
@@ -178,8 +183,8 @@ export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
  * are the row's (the items on the card now). `inFix`: every change in its task asks whatever is allowed (today/fixes.ts), so
- * it offers no "Always allow". `brand`: the brand's other limits now. A waiting card past one of them or past the largest
- * single call (`ceilings`) says so and offers no yes: the answer would refuse it (store.ts).
+ * it offers no "Always allow". `brand`: the brand's other limits now. A waiting card past one of them, past the largest
+ * single call or switched off (`ceilings`) says so and offers no yes: the answer would refuse it (store.ts).
  */
 export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false, brand?: BrandLimits): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard

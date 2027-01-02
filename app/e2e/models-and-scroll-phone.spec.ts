@@ -22,7 +22,7 @@ test('Phone: the mode picker fits', async ({ page }) => {
   // A phone keeps the model in "+".
   await page.locator('[data-composer]').getByRole('button', { name: 'Attach' }).click()
   const menu = page.getByRole('menu')
-  await expect(menu.getByRole('group', { name: 'Model' }).getByRole('menuitemradio')).toHaveCount(4)
+  await expect(menu.getByRole('group', { name: 'Model' }).getByRole('menuitemradio')).toHaveCount(3)
   const b = (await menu.boundingBox())!
   expect(b.x).toBeGreaterThanOrEqual(0)
   expect(b.x + b.width).toBeLessThanOrEqual(390)
@@ -36,8 +36,8 @@ test('Phone: the Models page fits and reads as text', async ({ page }) => {
   await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(page.getByRole('switch')).toHaveCount(0)
   await expect(page.getByRole('combobox')).toHaveCount(0)
-  await expect(page.locator('main')).toContainText('Instant')
-  await expect(page.locator('main')).toContainText('Low · On')
+  await expect(page.locator('main')).toContainText('Expert')
+  await expect(page.locator('main')).toContainText('Extra high · On')
   // The last row, the default model, is on the page, and the page's own main is the scroll area.
   await expect(page.locator('main').getByText('Default model', { exact: true })).toBeVisible()
   expect(await page.locator('main').evaluate(el => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY))).toBe(true)
@@ -48,12 +48,12 @@ test('Phone: the Models page fits and reads as text', async ({ page }) => {
 test('Phone: a model turned off on a computer reads "<Effort> · turned off" on its own line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await start(page, '#/settings/team-modes')
-  const sw = page.getByRole('switch', { name: 'Instant', exact: true })
+  const sw = page.getByRole('switch', { name: 'Expert', exact: true })
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'false')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('switch')).toHaveCount(0)
-  await expect(page.locator('main')).toContainText('Low · Off')
+  await expect(page.locator('main')).toContainText('Extra high · Off')
   await expect.poll(() => noSideways(page)).toBe(true)
 })
 

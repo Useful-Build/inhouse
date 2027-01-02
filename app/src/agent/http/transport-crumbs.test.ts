@@ -30,6 +30,18 @@ describe('what a client error report learns from the transport', () => {
     expect(traceOf().crumbs).toEqual([{ k: 'fetch.fail', t: expect.any(Number), n: 409, p: '/api/chats/:id/files/:id' }])
   })
 
+  test("a file cut off partway isn't called offline while the browser has a connection", async () => {
+    const cut = () => {
+      let sent = false
+      return new Response(new ReadableStream({ pull(c) { if (sent) return c.error(new TypeError('network error')); sent = true; c.enqueue(new Uint8Array([1])) } }))
+    }
+    const t = transport(() => Promise.resolve(cut()))
+    await expect(t.download('/api/audit/export.csv')).rejects.toMatchObject({ code: 'unavailable' })
+    vi.stubGlobal('navigator', { onLine: false })
+    await expect(t.download('/api/audit/export.csv')).rejects.toMatchObject({ code: 'offline' })
+    vi.unstubAllGlobals()
+  })
+
   test('no answer at all is status 0', async () => {
     const t = transport(() => Promise.reject(new TypeError('Failed to fetch')))
     await expect(t.download('/api/files/f_1')).rejects.toMatchObject({ code: 'offline' })

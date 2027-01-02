@@ -10,6 +10,7 @@ const input = AnalyticsSpecSchema
 
 const zCell = z.union([z.string(), z.number(), z.null()])
 const parser = z.object({
+  shop: z.object({ currencyCode: z.string().regex(/^[A-Z]{3}$/), ianaTimezone: z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/) }),
   shopifyqlQuery: z.object({
     tableData: z.object({ columns: z.array(z.object({ name: z.string(), dataType: z.string() })), rows: z.array(z.record(z.string(), zCell)) }).nullable(),
     parseErrors: z.array(z.string()),
@@ -46,7 +47,7 @@ function map(d: Data, spec: AnalyticsSpec) {
       return typeof cell === 'string' ? cap(cut, cell, cellCap) : cell
     })
   })
-  return { columns, rows: series ? sent.slice(-most) : sent.slice(0, most), more: sent.length > most, truncated: cut.truncated }
+  return { currency: d.shop.currencyCode, timeZone: d.shop.ianaTimezone, columns, rows: series ? sent.slice(-most) : sent.slice(0, most), more: sent.length > most, truncated: cut.truncated }
 }
 
 const list = (words: readonly string[]): string => words.join(', ')
@@ -58,9 +59,9 @@ export const analyticsQuery: ToolDef<AnalyticsSpec> = {
     `sales metrics: ${list(ANALYTICS.sales.metrics)}; groupings: ${list(ANALYTICS.sales.dimensions)}. ` +
     `sessions metrics: ${list(ANALYTICS.sessions.metrics)}; groupings: ${list(ANALYTICS.sessions.dimensions)}. ` +
     'Columns and rows: by time every period, oldest first (empty: 0 or null); else largest first by first metric. ' +
-    'more: true: rows left out (by time the oldest, else the smallest): raise limit or group by week or month. ' +
-    "Ranges are in the store's own time zone (order and sales reads: the brand's). Report numbers can differ a little from sums over orders. " +
-    "Money: decimals in store currency.",
+    'more: true: rows left out (by time the oldest, else the smallest): raise limit if it can go higher, or group by week or month. truncated: true: a long text was cut. ' +
+    "Ranges are in timeZone, the store's own (order and sales reads: the brand's). " +
+    'Money: decimals in currency.',
   needsScope: {
     scope: REPORTS_SCOPE,
     description: `Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. Shopify asks for two things on Inhouse's Shopify app before it answers: ${REPORTS_SCOPE} and level 2 protected customer data access (name, email, address and phone). ${permissionMissing(REPORTS_SCOPE)}`,

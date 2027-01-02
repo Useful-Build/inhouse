@@ -45,7 +45,7 @@ export function groupResult({ items, counts: c }: NonNullable<ActionCard['steps'
   if (c.done + c.failed === 0) return undefined
   const partly = items.filter(s => s.partDone).length, failed = c.failed - partly
   return [
-    c.done === items.length ? `All ${items.length} steps are done.` : `${c.done} of ${items.length} steps ${c.done === 1 ? 'is' : 'are'} done.`,
+    c.done === items.length ? (items.length === 2 ? 'Both steps are done.' : `All ${items.length} steps are done.`) : `${c.done} of ${items.length} steps ${c.done === 1 ? 'is' : 'are'} done.`,
     ...(partly > 0 ? [`${partly} ${partly === 1 ? 'was' : 'were'} only partly done.`] : []), ...(failed > 0 ? [`${failed} failed.`] : []), ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
   ].join(' ')
 }

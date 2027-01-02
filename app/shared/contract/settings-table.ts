@@ -64,7 +64,7 @@ export const CURRENCIES = ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD (
 export const STAGES = ['Watch', 'Act', 'Run'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
 /** The models an Admin may give a mode (`tm:<mode>:model`), strongest first: the family, so a new version of one needs no setting rewritten. */
-export const MODEL_KEYS = ['fable', 'opus', 'sonnet', 'haiku'] as const
+export const MODEL_KEYS = ['fable', 'opus', 'sonnet'] as const
 export type ModelKey = (typeof MODEL_KEYS)[number]
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const

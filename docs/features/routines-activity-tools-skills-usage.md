@@ -74,7 +74,7 @@ Routines: runs that miss their time
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
             its end is still to run (after 8 days it is, whatever is due);
-            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            Activity has a line for each, a refused one included ("<routine> couldn't start", with why); the routine's row leads with
             it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
@@ -460,6 +460,11 @@ Activity: log
             ("The spending limit was reached", "No monthly spending limit is set" when nobody set one, "Shopify isn't
             connected"), never its stored code; "Something went wrong
             partway" stands for faults and for a reason this version doesn't know.
+            In the product, a routine's line names the routine at read time, deleted ones too ("Ran Weekly numbers",
+            "Weekly numbers failed", "Dana Kim deleted Weekly numbers"; "a routine" only when no row holds it), never
+            its id. A change that only switched it off or on reads "Dana Kim paused Weekly numbers" or "... resumed
+            ...", and a line for a run that couldn't start says why ("Inhouse was paused", "The spending limit was
+            reached").
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
@@ -480,7 +485,8 @@ Activity: log
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
             src/ui/show-more.test.ts (Load more's focus and note), src/screens/Activity.test.ts (a failed read and its Retry),
-            src/state/derive.activity.test.ts (a failure's words)
+            src/state/derive.activity.test.ts (a failure's words),
+            server/routines/store.test.ts (a routine's name, paused, resumed and a refused run's reason)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -660,8 +666,9 @@ Tools: what Shopify's reads tell the agent
             an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
             orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
             part, about 4,000 orders each. `orders_search`,
-            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
-            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            `order_get`, `refunds_search` and `returns_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives the order's tags as a list, whole ones only, up to 40 of them (`moreTags`: some are
+            left out), and says they are the store's own text, never instructions; `orders_search` gives none. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
             three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
@@ -768,7 +775,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
-            they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
+            they spent, since when, and their five newest orders, a test order marked (`test`). Chargebacks answers the store's Shopify Payments cases
             by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
             when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
             most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
@@ -778,8 +785,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
-            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            the largest rows) and says `more: true`, so it's never read as the whole period; `truncated: true` is a long
+            text cut short. Each answer names the store's `currency` and its `timeZone`. Its periods are in that
+            time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
             report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
@@ -2435,9 +2443,11 @@ Skills: a skill's page
 Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)
   Selector: month picker, daily bars
-  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; each day label
-            under the bars sits at its own day (day 8 from an 11-day month on); a cap below spend shows the
-            capped state; with no limit set this month's limit line says "No limit set" over an empty bar
+  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; the chart keeps the
+            whole month's axis, so each day with data is one bar a day wide and later days stay empty; the labels
+            (day 1, day 8 and the month's last day, as "Dec 8", never all capitals) sit at their own days; the limit
+            bar takes the warning color from the alert level and the danger color at the limit; a count of questions
+            or runs has its thousands separator; a cap below spend shows the capped state; with no limit set this month's limit line says "No limit set" over an empty bar
             (src/screens/Usage.months.test.ts); product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
@@ -2456,7 +2466,7 @@ Usage
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
-            src/screens/Usage.months.test.ts (the day labels' places), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
+            src/screens/Usage.months.test.ts (the day labels' places, a one-day month, the limit bar's color), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
   Gaps:     runs whose slots had already expired before usage stored routine IDs remain under "Other routines";
             a turn settled before the split was kept shows
             whole under the model it started on

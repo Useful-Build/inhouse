@@ -771,7 +771,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
          VALUES ('a_RoutineRanLineAAAAAAAA', ?, 'read', NULL, 'routine_ran', '{}', NULL, NULL, ?, 'routine-slot', ?)`,
       ).bind(NOW - MIN, `r_${run.slice(3)}`, `${r.id}|ran`),
     ])
-    const lineFor = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as Record<string, any>[]).find(l => l.text === 'Ran a routine' && l.at.ms === NOW - MIN)
+    const lineFor = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as Record<string, any>[]).find(l => l.text === 'Ran Check stock' && l.at.ms === NOW - MIN)
     try {
       for (const who of [person(ALEX), person(SAM)]) expect((await lineFor(who))!.run).toEqual({ routineId: r.id, chatId: run })
       await connect('rtxdesk', ALEX, { name: 'Desk' }).run()

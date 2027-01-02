@@ -6,4 +6,4 @@ import { toolTitle } from './tool-text.ts'
 
 /** The step, as the end of "Ask Sam to ...". */
 export const turnOnTool = (need: ToolNeed, tool: { name: string; title: string | null }): string =>
-  `let your Inhouse agent ${need.does} (turn on “${toolTitle(tool)}” in Connectors)`
+  `let your Inhouse agent ${need.does} (turn on “${toolTitle(tool)}” in Plugins > Connectors)`

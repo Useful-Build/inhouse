@@ -1,7 +1,7 @@
 // The turn's own models and web search switch, settled when the turn starts (`ADMIT_ONE_CALL`; the one check then keeps
 // them for the turn). Ways it can go wrong, written down first:
-//  1. a turn that waited (parked on a question, or queued) keeps web search, the side model or the helpers' model an
-//     Admin turned off meanwhile, so its calls go through for as long as it lasts;
+//  1. a turn that waited (parked on a question, or queued) keeps web search or the helpers' model an Admin turned off
+//     meanwhile, so its calls go through for as long as it lasts, or loses its side model, which has no switch;
 //  2. a model now off doesn't fall to the turn's own model (as route 29 picks it), so the turn's helpers lose their model;
 //  3. with the switch off the start changes the turn's settings (the egress reads them live then, as before).
 import { describe, expect, it } from 'vitest'
@@ -60,17 +60,18 @@ describe('settled at the start (failures 1 and 2)', () => {
       const r = ok(await h.core.resumeDeferred('c-park', 'allow', qid(a.turnId)))
       await settle()
       expect(h.turn(r.turnId).state).toBe('live')
-      // Off for the resumed turn: each falls to the turn's own model, and its search is off, on its row and its grant.
-      expect(settings(h, r.turnId)).toEqual({ side_model: OPUS, subagent_model: OPUS, web_search: null })
-      expect(h.core.checkRunToken(hashOf(h, r.turnId), 'model')).toMatchObject({ model: OPUS, sideModel: OPUS, subagentModel: OPUS })
+      // Off for the resumed turn: its helpers fall to the turn's own model and its search is off, on its row and its grant.
+      // The Haiku it was stored with stays its side model.
+      expect(settings(h, r.turnId)).toEqual({ side_model: HAIKU, subagent_model: OPUS, web_search: null })
+      expect(h.core.checkRunToken(hashOf(h, r.turnId), 'model')).toMatchObject({ model: OPUS, sideModel: HAIKU, subagentModel: OPUS })
       expect(await check(h, r.turnId, OPUS, true)).toEqual({ searchOff: true })
-      expect(await check(h, r.turnId, HAIKU, false)).toEqual({ wrongModel: true })
+      expect(await check(h, r.turnId, HAIKU, false)).toMatchObject({ count: true })
       expect(await check(h, r.turnId, SONNET, false)).toEqual({ wrongModel: true })
       expect(await check(h, r.turnId, OPUS, false)).toMatchObject({ count: true })
-      // The runner is told too: no search for the resumed turn, its side model the turn's own.
+      // The runner is told too: no search for the resumed turn, its side model the one it had.
       const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as Record<string, unknown>).find(s => s.runId === r.turnId)!
       expect(start).not.toHaveProperty('webSearch')
-      expect(start.sideModel).toBe(OPUS)
+      expect(start.sideModel).toBe(HAIKU)
     }, { webSearchOn: async () => brand.webSearch })
   })
 

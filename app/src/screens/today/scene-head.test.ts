@@ -1,5 +1,5 @@
 // The header over each Today scene. Ways it could fail, written first:
-//  1. a running check reads "You're all caught up." over the CHECKING NOW card, or a re-run after a failure keeps the
+//  1. a running check reads "You're all caught up." over the Checking Now card, or a re-run after a failure keeps the
 //     failure's headline and its amber notice;
 //  2. All handled reads as the quiet day instead of "Nothing else needs you today.";
 //  3. a stopped or paused check repeats its card's main button in an amber notice instead of a plain line;
@@ -48,6 +48,10 @@ const headOf = (ctx: Ctx, kind: TodayKind, scene: SceneName, admin = false) => {
 }
 
 describe("each scene's header", () => {
+  test('the headline says the day is loading, never a blank line', () => {
+    expect(headOf(ctxOf(), 'loading', 'loading').headline).toBe('Loading your day.')
+  })
+
   test('a running check says so and when it started, on a quiet day and on a re-run after a failure (failure 1)', () => {
     const quiet = ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress } })
     expect(headOf(quiet, 'quiet', 'checking')).toEqual({ headline: 'Checking your tools now.', status: { kind: 'line', text: t('The 6:00~AM check started. Usually done in about 3 minutes.'), tone: 'brand', checks: [{ time: t('6:00~AM'), state: 'running' }] } })

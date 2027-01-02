@@ -19,6 +19,7 @@ import { fitCardLines } from './card-lines'
 import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
+import { SMALL_LABEL } from './small-label'
 import { ToolLogos } from './ToolLogos'
 import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
 
@@ -179,8 +180,8 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span data-fresh={kind} className={cn('inline-flex h-5.5 flex-none items-center gap-1.25 rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', kind === 'new' ? 'bg-brand-tint text-brand-text' : 'bg-destructive-tint text-destructive-text')}>
-          <span aria-hidden="true" className="size-1.25 rounded-full bg-current" />{kind === 'new' ? 'NEW' : 'MOVED UP'}<span className="sr-only">. {tip}</span>
+        <span data-fresh={kind} className={cn('inline-flex h-5.5 flex-none items-center gap-1.25 rounded-sm px-2 text-xs font-semibold whitespace-nowrap', kind === 'new' ? 'bg-brand-tint text-brand-text' : 'bg-destructive-tint text-destructive-text')}>
+          <span aria-hidden="true" className="size-1.25 rounded-full bg-current" />{kind === 'new' ? 'New' : 'Moved Up'}<span className="sr-only">. {tip}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
@@ -223,7 +224,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const d = display()
   const ctx = useCtx()
   const band = BAND_LOOK[bandOfCard(p)]
-  const mark = handled ? { label: STATE_LOOK[handled.state].stamp, chip: STATE_LOOK[handled.state].chip } : band
+  const mark = handled ? { label: STATE_LOOK[handled.state].stamp, look: SMALL_LABEL } : { label: band.label, look: cn('rounded-sm px-2 text-xs font-semibold', band.chip) }
   const fresh = freshnessOf(ctx, p.id, d)
   const isNew = fresh?.kind === 'new'
   const clock = isNew ? `Found at ${fresh.time}` : p.due
@@ -240,7 +241,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
       className={cn('absolute inset-0 flex flex-col overflow-hidden rounded-slab pt-5.5 pr-5.5 pb-5 pl-6 backface-hidden', isFront && 'group-focus-visible/stage:shadow-ring-front', flash && 'today-flash')}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 orbit-sheen orbit-fade" style={sheenStyle} />
       <div className="relative flex items-center gap-1.75">
-        <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center rounded-sm px-2 text-2xs font-semibold tracking-band whitespace-nowrap', mark.chip)}>{mark.label}</span>
+        <span data-band-chip className={cn('inline-flex h-5.5 flex-none items-center whitespace-nowrap', mark.look)}>{mark.label}</span>
         {/* A handled card's stamp says where it stands: what was new about it no longer matters. */}
         {fresh && !handled && <FreshChip {...fresh} />}
         <span className="ellipsis min-w-0 flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
@@ -338,7 +339,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
   return (
     <BackFace flipped={flipped} data-ring-back>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
+        <span className={cn('flex-1', SMALL_LABEL)}>How I found this</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}

@@ -162,7 +162,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },
-        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), defaultSettings: jobDeps(env).defaultSettings, webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         savedNotes: savedNotesOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.

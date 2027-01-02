@@ -384,7 +384,7 @@ describe('what a yes covers (failure 4)', () => {
     const card = await cardWith(db, clock, [tag([1]), hold(2)])
     await set(false)
     expect(await shownNow(card.id)).toMatchObject({ lapsed: STEP_OFF_TEXT, can: { approve: false, deny: true } })
-    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit' } })
+    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toEqual({ refused: { code: 'conflict', reason: 'over_limit', detail: STEP_OFF_TEXT } })
     await set(true)
     expect((await shownNow(card.id)).lapsed).toBeUndefined()
     expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ action: { state: 'approved' } })

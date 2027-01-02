@@ -96,6 +96,11 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
   const groups = paletteGroups(filter, search, chatEntries(ctx.data, started, ctx.agent))
   // A search, and the Tasks tab, are over every task, not only the newest page.
   const older = useAllChats(filter === 'tasks' || (filter === 'all' && search.trim() !== ''))
+  // Until the first list is in, an empty result says nothing about the person's tasks.
+  const listStatus = ctx.data.resources.chat.status
+  const first = (filter === 'all' || filter === 'tasks') && listStatus !== 'ready' ? listStatus : null
+  const tasksState = first ?? older.state
+  const retryTasks = first === 'error' ? () => { agent.retry('chat').catch(e => console.warn('Inhouse: could not read the tasks.', e)) } : older.onRetry
   const theme = resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
 
   const draw = (kind: 'actions' | 'pages' | 'settings', heading?: string): ReactNode => {
@@ -173,20 +178,20 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
       <span role="status" className="sr-only">{`${FILTER_LABEL[filter]} tab`}</span>
       <div id="palette-panel" role="tabpanel" aria-labelledby={`palette-tab-${filter}`}>
       <CommandList className={LIST}>
-        {older.state === 'ready' && <CommandEmpty>{emptyText(filter, search)}</CommandEmpty>}
+        {tasksState === 'ready' && <CommandEmpty>{emptyText(filter, search)}</CommandEmpty>}
         {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is selected. */}
         <Fragment key={filter}>
           {groups.map(g => (g.kind === 'tasks' ? drawTasks(g.tasks, g.heading) : draw(g.kind, g.heading)))}
         </Fragment>
         {/* Shown whatever was typed: a search that couldn't look through every task says so. */}
-        {older.state === 'error' && (
-          <CommandItem forceMount value="tasks:retry" className={ROW} onSelect={older.onRetry}>
-            {icon('refresh')}<span className="flex-1">Couldn't load your older tasks. Try again</span>
+        {tasksState === 'error' && (
+          <CommandItem forceMount value="tasks:retry" className={ROW} onSelect={retryTasks}>
+            {icon('refresh')}<span className="flex-1">Couldn't load your {first ? '' : 'older '}tasks. Try again</span>
           </CommandItem>
         )}
       </CommandList>
       {/* Outside the list, which holds only its options. */}
-      {older.state === 'loading' && <div role="status" className="px-4 pb-2 text-sm text-foreground-3">Loading your older tasks…</div>}
+      {tasksState === 'loading' && <div role="status" className="px-4 pb-2 text-sm text-foreground-3">Loading your {first ? '' : 'older '}tasks…</div>}
       </div>
       <div onMouseDown={e => e.preventDefault()} className="flex flex-wrap items-center gap-4 border-t border-divider px-4 py-2 text-xs text-foreground-3">
         {([['↑↓', 'Navigate'], ['Enter', 'Open'], ['Tab', 'Filter'], ['Esc', 'Close']] as const).map(([k, what]) => (

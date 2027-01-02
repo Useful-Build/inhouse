@@ -80,11 +80,29 @@ test('In a half-screen window with the sidebar expanded, no page scrolls sideway
     await noSidewaysScroll(page)
     await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: name }).toBeLessThanOrEqual(1)
     if (name !== 'Models') continue
-    await expect(page.locator('[data-model]')).toHaveCount(11)
+    await expect(page.locator('[data-model]')).toHaveCount(10)
     // The room each model's name and line have, its price and level under them.
     await expect.poll(() => page.locator('[data-model] > div:first-of-type').evaluateAll(els => Math.min(...els.map(el => el.getBoundingClientRect().width))), { message: 'the narrowest name' }).toBeGreaterThan(140)
     await page.screenshot({ path: test.info().outputPath('settings-models-864.png') })
   }
+})
+
+test("In a half-screen window with the sidebar expanded, General's rows wrap instead of squeezing their words", async ({ fx, page }) => {
+  await page.setViewportSize({ width: 864, height: 900 })
+  await start(fx, '#/settings/team-general')
+  await expect(h1(page, 'General')).toBeVisible()
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await atRest(page)
+  // Each row's words keep a readable width, and no control runs past its row.
+  const rows = content(page).locator('[data-setting]')
+  await expect(rows).not.toHaveCount(0)
+  await expect.poll(() => rows.evaluateAll(els => els.filter(el => {
+    const box = el.getBoundingClientRect()
+    const words = el.firstElementChild!.getBoundingClientRect()
+    return words.width < 200 || [...el.querySelectorAll('button, input')].some(c => c.getBoundingClientRect().right > box.right + 1)
+  }).map(el => el.getAttribute('data-setting'))), { message: 'rows squeezed or overrun' }).toEqual([])
+  await page.screenshot({ path: test.info().outputPath('settings-general-864.png') })
 })
 
 test('The Settings menu stays where it is on every page, however far the page scrolls', async ({ fx, page }) => {
@@ -143,7 +161,7 @@ test('The Settings menu and the page each scroll on their own', async ({ fx, pag
   // A window too short for either.
   await page.setViewportSize({ width: 1440, height: 420 })
   await start(fx, '#/settings/team-modes')
-  await expect(page.locator('[data-model]')).toHaveCount(11)
+  await expect(page.locator('[data-model]')).toHaveCount(10)
   const top = (el: Element) => el.scrollTop
   const menu = nav(page).locator('xpath=./div[last()]')
   /** How far from its end. */
@@ -242,8 +260,8 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await start(fx, '#/settings/team-modes')
   // Read again until it holds: a switch that was just turned on fades to its colour.
   const colours = (state: 'checked' | 'unchecked') => main(page).locator(`[role="switch"][data-state="${state}"]`).evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))])
-  // Four task models, six of the seven image models (Recraft Vector starts off) and Make images.
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(11)
+  // Three task models, six of the seven image models (Recraft Vector starts off) and Make images.
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(10)
   await expect.poll(async () => (await colours('checked')).length, { message: 'one colour on Models' }).toBe(1)
   const on = await colours('checked')
 

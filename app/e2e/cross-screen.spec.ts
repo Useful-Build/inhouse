@@ -107,12 +107,12 @@ test('Chats: a new chat starts clean, with no old reply and the default model', 
 
 test('Settings reach other screens: model, spending cap, alert level and member roles', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  await page.getByRole('radio', { name: 'Make Max the default', exact: true }).click()
-  await expect(page.getByRole('radio', { name: 'Make Max the default', exact: true })).toBeChecked()
+  await page.getByRole('radio', { name: 'Make Expert the default', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Make Expert the default', exact: true })).toBeChecked()
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
   await side(page).getByRole('button', { name: 'New Task' }).click()
-  await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model: Expert' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
   const cap = page.getByRole('textbox', { name: 'Monthly limit' })
@@ -131,7 +131,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
   await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
-  await expect(page.getByText('Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')).toBeVisible()
+  await expect(page.getByText('Spending limit reached. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')).toBeVisible()
   await expect(page.getByText(/On track/)).toHaveCount(0)
   await keep(page, 'usage-1440', true)
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.

@@ -99,7 +99,7 @@ describe('To do and Handled today', () => {
     expect(counts()).toEqual(['To do4', 'Handled today2'])
     await press(/^Handled today/)
     expect(front()).toBe(UNSHIPPED)
-    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('BACK TOMORROW')
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('Back Tomorrow')
     expect(q('[data-dock-note]')?.textContent).toMatch(/^Snoozed at \d{1,2}:\d\d\s[AP]M$/)
     // The stamp stands alone: NEW and MOVED UP are for cards still to do.
     expect(all('[data-fresh]')).toHaveLength(0)
@@ -266,7 +266,7 @@ describe('Not a problem', () => {
     await press('Show it')
     await save()
     await press(/^Handled today/)
-    for (let i = 0; i < 6 && q('article[data-front] [data-band-chip]')?.textContent !== 'NOT A PROBLEM'; i++) await key({ key: 'ArrowRight', ctrlKey: false }, q('article[data-front]')!)
+    for (let i = 0; i < 6 && q('article[data-front] [data-band-chip]')?.textContent !== 'Not a problem'; i++) await key({ key: 'ArrowRight', ctrlKey: false }, q('article[data-front]')!)
     await press('Bring back to To do')
     expect(await rules()).toEqual(before)
   })
@@ -585,7 +585,7 @@ describe('fixing a card from Today', () => {
     expect(sum.textContent).toMatch(/12 units last 4 days at that pace, to Nov 20\. Read from Shopify at 7:31\sAM\.$/)
   })
   test('a missing step is a button for an admin and only words for a member', async () => {
-    const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).'
+    const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Plugins > Connectors).'
     await open('Busy morning'); await ready()
     await press('Done')
     expect([front(), note()?.textContent]).toEqual([UNSHIPPED, expect.stringContaining(words)])
@@ -593,7 +593,7 @@ describe('fixing a card from Today', () => {
     close(); demo!.reset()
     await open('Busy morning', 'member'); await ready()
     await press('Done')
-    expect(note()?.textContent).toMatch(/^.*Ask .* to let your Inhouse agent write to customers in Gorgias \(turn on “Create ticket” in Connectors\)\.$/)
+    expect(note()?.textContent).toMatch(/^.*Ask .* to let your Inhouse agent write to customers in Gorgias \(turn on “Create ticket” in Plugins > Connectors\)\.$/)
     expect(dockButtons().at(-1)).toBe('Ask Inhouse')
   })
 })
@@ -698,10 +698,10 @@ describe('Ask Inhouse', () => {
     await open()
     expect(counts()).toEqual(['To do5', 'Handled today1'])
     await press(/^Handled today/)
-    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('Asked Inhouse')
     const saved = useTodayVisit.getState().asked
     act(() => useTodayVisit.setState({ asked: {} }))
-    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('Asked Inhouse')
     expect(document.body.textContent).not.toContain('Open task')
     act(() => useTodayVisit.setState({ asked: saved }))
     await press('Open task')
@@ -793,7 +793,7 @@ describe('what each person gets', () => {
     const checking = await said('Checking now')
     for (const w of ['Reading your connected tools', '2 of 5 tools', 'Sign-in expired, skipped', '1 found so far', 'The cards from yesterday stay until this ends.']) expect(checking).toContain(w)
     const stopped = await said('Check failed')
-    for (const w of ['The 7:30 AM check stopped early.', '7:33 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'STILL OPEN FROM']) expect(stopped).toContain(w)
+    for (const w of ['The 7:30 AM check stopped early.', '7:33 AM, 3 minutes in', 'ShipBob, while reading shipments', 'Shopify, Stripe and Gorgias', 'Still open from']) expect(stopped).toContain(w)
     expect(await said('Store disconnected')).toContain('Disconnected yesterday at 4:12 PM.')
   })
 })

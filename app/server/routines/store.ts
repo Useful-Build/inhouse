@@ -200,7 +200,9 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   const revokeAt = changed.includes('instruction') ? stmts.length : -1
   if (changed.includes('instruction')) stmts.push(...endRoutineGrants(db, id, stamp, 'routine_changed', at))
   if (enabledChanged) stmts.push(routineAudit(db, at, { action: 'routine.enabled', routineId: id, on: next.enabled === 1 }, id, stamped(id, stamp)))
-  stmts.push(personLine(db, 'routine_changed', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)))
+  // A write that only switched the routine says so in Activity.
+  const switched = changed.length > 0 ? '' : next.enabled === 1 ? '|resumed' : '|paused'
+  stmts.push(personLine(db, 'routine_changed', at, `${id}|rev${ifRev + 1}${switched}`, stamped(id, stamp)))
   const results = await db.batch(stmts)
   const res = results[0]!
   if (res.meta.changes === 0) return whyNot(db, id, ifRev, at, 'live')

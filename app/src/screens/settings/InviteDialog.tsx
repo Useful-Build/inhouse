@@ -1,6 +1,7 @@
 // Invite someone: name, work email, job title and role. Saved through `inviteMember`, which only adds them to the team: no
 // email goes out and the brand's sign-in isn't changed, so the window says both. A refusal shows here and keeps what was typed.
 import { useEffect, useRef, useState } from 'react'
+import { MEMBER_TEXT_MAX } from '../../../shared/member-text'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import type { MemberRole } from '../../agent/types'
@@ -55,20 +56,20 @@ export function InviteDialog({ onClose, closeFocus }: {
     } finally { setBusy(false) }
   }
 
-  const field = (id: string, label: string, value: string, set: (v: string) => void, extra?: { type?: string; hint?: string }) => (
+  const field = (id: string, label: string, value: string, set: (v: string) => void, extra?: { type?: string; hint?: string; maxLength?: number }) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id} className="text-sm font-strong text-foreground-2">{label}{extra?.hint && <span className="ml-1.5 font-normal text-muted-foreground">{extra.hint}</span>}</Label>
-      <Input id={id} type={extra?.type ?? 'text'} value={value} autoComplete="off" spellCheck={false} onChange={e => { set(e.target.value); setError(null) }}
+      <Input id={id} type={extra?.type ?? 'text'} value={value} autoComplete="off" spellCheck={false} maxLength={extra?.maxLength} onChange={e => { set(e.target.value); setError(null) }}
         className="box-border h-9.5 rounded-lg bg-card px-3.25 text-base shadow-none md:text-base" />
     </div>
   )
   return (
     <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input" closeFocus={closeFocus}>
-      <WindowHeader title="Invite someone" description="Inhouse doesn't email them, so send them the link yourself. Your brand's sign-in (Cloudflare Access) must also allow their work email, or they can't get in." onClose={onClose} />
+      <WindowHeader title="Invite someone" description="Inhouse doesn't email them, so send them the link yourself. Your team's sign-in (Cloudflare Access) must also allow their work email, or they can't get in." onClose={onClose} />
       <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); void send() }}>
-        {field('invite-name', 'Name', name, setName)}
+        {field('invite-name', 'Name', name, setName, { maxLength: MEMBER_TEXT_MAX })}
         {field('invite-email', 'Work email', email, setEmail, { type: 'email' })}
-        {field('invite-title', 'Job title', title, setTitle, { hint: 'Optional' })}
+        {field('invite-title', 'Job title', title, setTitle, { hint: 'Optional', maxLength: MEMBER_TEXT_MAX })}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-strong text-foreground-2">Role</span>
           <RadioGroup value={role} onValueChange={v => setRole(v as MemberRole)} aria-label="Role" className="gap-0 overflow-hidden rounded-2xl border border-border bg-card">

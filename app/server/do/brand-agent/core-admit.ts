@@ -4,12 +4,30 @@ import { DELIVER_KIND, deliverTaskId } from './asks.ts'
 import { sweepBy } from './authority.ts'
 import { owe } from './called-off.ts'
 import { QUEUE_MAX_BRAND, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, refuse } from './core-shared.ts'
-import type { Extra } from './core-shared.ts'
+import type { Extra, TurnRow } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
+import { moveToDefault } from './model-check.ts'
 import type { Refusal, SubmitTurn } from './ports.ts'
 import { reservedByOther } from './prestart-hold.ts'
 
 export abstract class AgentCoreAdmit extends AgentCoreState {
+  /**
+   * A turn stored on a mode that is gone (it waited in the queue or on a question, or its routine's slot was made before)
+   * starts on the chat's default instead: the turn as it is now, or null when it may not start. Only what it runs on
+   * changes, never the request it answers: a caller that sends that again must still match its hash.
+   */
+  protected async offRetiredMode(t: TurnRow): Promise<TurnRow | null> {
+    const to = await this.d.defaultSettings(t.chat_id)
+    const now = this.current(t.turn_id, t.gen, 'starting')
+    if (now === null) return null
+    if ('refused' in to) {
+      this.failUnstarted(now, { outcome: 'failed', reason: 'model_off' })
+      return null
+    }
+    moveToDefault(this.sql, t.turn_id, to)
+    return this.turn(t.turn_id)
+  }
+
   /** An answer's resume not yet running goes first (`advance`): a person's message (even `now`) or their fix queues behind it. */
   protected answering(chatId: string, extra?: Extra): boolean {
     return extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", chatId) > 0

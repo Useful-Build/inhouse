@@ -80,7 +80,7 @@ Chat: its title in the top bar
             wrapping tags or trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
-            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
+            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Sonnet 5.6, at Low) once, beside
             the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
             the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
             own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a failed or
@@ -333,52 +333,47 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
 
-Chat: helpers in the thread (#1797, the helper crew #1985)
+Chat: helpers in the thread (#1797, the helpers' houses #2082)
   Path:     any chat -> Send a task the agent splits across helpers (the demo: a question with "helpers" or "in
             parallel", e.g. "Use helpers to find why refunds are up")
   Selector: `[data-thinking][data-status="helpers"]` (the status line of a turn with helpers), `[data-helpers-head]` (its
             sentence, an `aria-expanded` button), `[data-helpers]` (the rows), `[data-helper]` (one row, its state as the
             value: `working`, `done`, `failed`, `stopped`), `[data-helper-name]`, `[data-helper-step]` (its line),
-            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `svg[data-face][data-state]` (a
-            character: its job, and `thinking`, `working`, `done` or `stopped`), `[data-crew]` (the steps row's
-            characters), `[data-steps-label]`
-  Expected: from the first helper's start until the answer's words come, the status line is the helpers': the working dots,
-            one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
+            `[data-helper-steps]`, `[data-helper-step-state]` (its opened steps), `[data-helper-finding]` (what an
+            opened row's helper found), `svg[data-face][data-state]` (a helper's house: `thinking`, `working`, `done` or
+            `stopped`), `[data-crew]` (the steps row's houses), `[data-steps-label]`
+  Expected: from the first helper's start until the answer's words come, the status line is the helpers': one sentence, the task clock and a chevron, over a row per helper. It starts open; a person who closes it
             finds it closed for the rest of the turn, even after a held notice or a waiting card takes the line and the run
-            steps on, and either keeps the reader's place. The sentence: "Inhouse asked 3
-            helpers to look into this", then "1 of 3 helpers have reported back" as each ends (finished or not), then
-            "Everyone reported back. Putting it together". The dots juggle while any helper works, then think (or write),
-            and play one seam each time a helper ends. A card, a notice or a wait takes the line as in any turn.
-            A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
-            text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
-            with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
+            steps on, and either keeps the reader's place. The sentence: "3 helpers
+            are looking into it", then "1 of 3 helpers has reported back" and "2 of 3 helpers have reported back" as each ends
+            (finished or not), then "Putting it together". It has no working dots, as the houses show the work. A card, a notice or a wait takes the line as in any turn.
+            A row, 34px on one line: the helper's house (20px), its name (the main agent's own short description of it, shown
+            only as text, cleaned and cut to 80 characters by the server), its newest step, rolling up on a change with the
+            shimmer, and its seconds at the right; then, done, "Done, 4 steps" ("Done" when no steps were counted) with how long it took.
+            On a phone the words go under the name. Its one-line finding, when the server sent one, is first in the opened row (plain text only, the first whole sentence of its report, else its first line, inside the Agent
             SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, any raw tool call named
             by the quoted plain step words the steps list uses for it, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
-            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets). One that failed says why in amber (a short plain-text reason, capped to 140 characters, never markdown or a
+            link; its opened row then says "Stopped after N steps"), else "Stopped after N steps" or "Didn't finish", with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped" (or "Stopped after N steps" when the server sent progress). While
             working with progress counts from the server, the line shows the done-so-far count ("19 steps", or
             "<step> · 19 steps"; never an estimated total). A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
             off; a step whose call failed or was refused is red with the error icon, in the running words.
-            The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
-            first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
-            Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
-            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
-            tool's helper keeps its colour through a reload, from the first frame: a Shopify or Slack call says so itself,
-            and a tool connected by address has the colour this tab last saw it earn (`inhouse.ui.crew`, kept with the member's id, gone at sign-out and never another member's);
-            in a tab that never drew that tool's helper it's grey until the tools are read. It thinks
-            before its first step, then works; done and stopped play once when they happen in view, then hold, and only
-            hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
+            The house (`HelperFace.tsx`) is the logo's own (`shell/mark-shapes.ts`) as a bare outline, never in the logo's tile,
+            the same for every helper. Thinking, before its first step, it looks around; working, it reads line by line; done,
+            it looks up, hops once and light fills it, its eyes open apart from a blink; stopped or failed, it's grey and
+            leans. The finish plays once when it happens in view; a house drawn after its helper ended only holds its pose. Motion is CSS only; with reduced motion each state keeps its
             still pose and nothing rolls or fades up.
             As the answer's words start, the rows fold into the steps row, the same row the turn ends with: the
-            characters overlapped and still (28px) in place of the dots, then "3 helpers looked into it" plus " · 1
-            couldn't finish" when any failed, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
+            houses leave their rows and line up, still, in place of the dots (`line-up.ts`; with reduced motion they're there at
+            once), then "3 helpers looked into it" plus " · 1 couldn't finish" when any failed and, once the turn ends, how long
+            it took, or "Stopped · 3 helpers" on a stopped turn (a helper still working then
             reads Stopped, or Didn't finish on a failed turn). It opens to the same rows in their final states above the
-            usual steps. So the characters show in one place at a time.
+            usual steps. So the houses show in one place at a time.
             Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the gap
             between a frame's time and its arrival, a newer live frame's and a corrected browser clock's step moving
@@ -402,9 +397,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
             its turns' helpers with their run, so a reload's trace has them and its finding too). Each step a helper
             made carries its id (`by`), and the summary each helper's first tool and end (`crew`), so a reopened turn
-            keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
+            keeps its houses' poses, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
-            says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
+            says "3 helpers looked into it" with its houses in its first frame, never "Worked for 27s" first. The
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); an image model's call has no row of its
             own there (the image tool's step says it), and Details' Plain view says "Worked on your images" for it; it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
@@ -421,13 +416,15 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
             src/screens/chat/helpers.test.ts (every line's words, finding, step counts and failure reasons; old traces
             unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
-            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
-            character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none), src/screens/chat/crew-reload.test.ts (the faces' colours before the tools are read),
-            e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
+            src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, each helper counted back, the
+            house's pose through a helper's life, its one finish, step counts and plain-text failure reasons, the finding, Try again and a draft, the opened steps, the folded
+            houses, their line-up and the turn's time), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold),
+            e2e/chat-helpers.spec.ts (the demo: open rows and their houses, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
-            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
-  Gaps:     a chat whose server or demo run kept no step links shows the Inhouse helper for each, with rows that don't open.
+            e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish), `chat-helpers-done` (the houses lined up) and
+            `chat-helpers-done-open` (the rows after), light and dark
+  Gaps:     a chat whose server or demo run kept no step links has rows that open only to a finding. The chat gets no event for a helper that waits to start, and a
+            helper can't ask the person, so those two poses of the design aren't drawn.
 
 Chat: answered questions and settled approvals fold into the steps (#1398)
   Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
@@ -587,7 +584,7 @@ Chat: what the agent made (S-50, S-51)
             leaves the answer; a video keeps its file card below, a picture has none (its Download is on it)
             unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
             pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
-            stays on one line
+            stays on one line, and a `<br>` between two items in a cell breaks the line (any other HTML shows as written)
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
             e2e/file-download.spec.ts (the demo's saved SVG as one card with one Download; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
@@ -759,7 +756,7 @@ Chat: the results the agent chose, and its drafts
   Expected: the results show in the agent's order, six first as ever, then any picture it never chose (one made later, one it
             left out). Under them one closed row, "Show 13 drafts" ("Show 1 draft"), with the quiet words "Pictures made
             along the way"; open, the drafts are small tiles with what any picture has on it. A picture that failed goes in with the
-            drafts, uncounted, and stays after the results when there are none. In an answer with no choice nothing changes: every
+            drafts, uncounted, and stays after the results when there are none (none made, or none that can be read: then there's no row). In an answer with no choice nothing changes: every
             picture shows as it was made and there's no row; the same for one stopped before the choice, and for one
             that saved only drafts. A deleted result leaves its place empty, never to a draft, and a deleted draft isn't
             counted in the row; both count in the line that says how many are deleted. Pictures made for a page, a PDF or a
@@ -770,7 +767,8 @@ Chat: the results the agent chose, and its drafts
             moves. With Show all open the drafts start open. A choice that is the first thing to draw (only pictures
             made for a file, or saved by the agent's own code) waits the same way, with nothing there until then. A second choice
             changes it once more, and only what it moved; a drafts row already there stays still. The keyboard stays on the same
-            control of the same picture, or goes to the first result when that picture is behind the row or folded away. A
+            control of the same picture, or goes to the first result when that picture is behind the row or folded away (only
+            focus that shows: after a mouse press nothing is focused, so no tooltip opens). A
             reload, another tab or coming back to the task shows the same at once, with no motion. In the large viewer the
             results are one set and the drafts another, each with its own count, and a picture open through the change stays open.
             A chosen picture no image model made fills its tile at its own shape, as a made one does, once the server has
@@ -1091,9 +1089,9 @@ Chat: near and at the spending cap (S-45)
             can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
             this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
-            this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
-            the monthly spending limit in Settings." when the person's turn is in a mode above Instant and the brand
-            has Instant on, on a weaker model than the turn's, else "There isn't enough left of this month's spending limit, so this answer stopped. An
+            this model, so this answer stopped. Pick a cheaper model, like Fast, and ask again, or an admin can raise
+            the monthly spending limit in Settings." when the person's turn is in a mode above Fast and the brand
+            has Fast on, on a weaker model than the turn's, else "There isn't enough left of this month's spending limit, so this answer stopped. An
             admin can raise the monthly spending limit in Settings." A step held on its rough size goes out while the
             ledger raises the answer's hold beside it; when the limit refuses that, the step is stopped and booked at
             its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by
@@ -1122,8 +1120,9 @@ Chat: the model service refuses or can't measure a step
             at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
             answer right now. Write to Inhouse support at ...", alone, without the engine's "API Error: 400". A request the
             model itself declines never moves to another model: it's asked once more on the same one. When that ends the turn,
-            the task says "The AI model declined this request. Try rephrasing it, or start a new task." above "Your Inhouse
-            agent couldn't finish this answer.", and the steps so far are charged; a turn that goes on and answers says
+            the task says "The AI model declined this request. Try rephrasing it, or start a new task." (for a turn nobody
+            typed, a routine's or a follow-up's, only the first sentence) above "Your Inhouse agent couldn't finish this
+            answer.", and the steps so far are charged; a turn that goes on and answers says
             nothing about it. Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
@@ -1234,7 +1233,7 @@ Chat: New Task's composer
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
-  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "NEEDS ATTENTION" and
+  Selector: the trigger "Tools read in this task: ...", under the live tools' switches the label "Needs Attention" and
             one `[data-attention-row=<key>]` per tool; src/components/tools-attention.ts (which tools and why),
             src/components/ToolsAttention.tsx (the rows)
   Expected: the live tools keep their switches. Under them, every connected tool the agent can't read now, in the
@@ -1297,7 +1296,7 @@ Chat: a task in Slack (product; the demo shows one)
             does an earlier ask that never reached the task, such as one from before its writer linked their account. In a thread with
             over 500 messages before the ask, the quote says the messages just before it are missing.
             Who asks comes only from their own Slack link (Plugins > Connectors > Slack), looked up on every message: someone not
-            linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
+            linked gets the private link and nothing else, someone removed from the team is told that, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
             person privately that it isn't on there. A
@@ -1916,7 +1915,8 @@ Chat: the steps window ("What your Inhouse agent did")
             sheet too). A "Problems" (Technical
             "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press.
             A step that asked for approval says "Asked for approval", which stays true once the card is answered. "Waits"
-            counts each approval card and question the run put to a person, answered or not, never a change Always allow let through
+            counts each approval card and question the run put to a person, answered or not, never a change Always allow let through. In Technical view a step with nothing recorded says "Nothing else was recorded for this step.", with
+            no Copy
   Covered:  src/overlays/TraceWindow.test.ts, server/do/brand-agent/asks.test.ts (when a run asked a person), server/api/routines.test.ts (route 33),
             server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
             src/screens/chat/traces.test.ts (reading a running trace again, the growing wait)
@@ -2120,7 +2120,8 @@ Chat: queue and edit
             its answer is followed even when a question sent meanwhile fails. Stop pressed before a question has left
             keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused
             with Edit, Send now and Remove, and Send now never asks it twice; a reload keeps its words, not its files
-            (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload
+            (product). Its failed line has no Try again of its own: the waiting message's Send now is the one way to send
+            it. A question in the thread that failed, or whose send hadn't answered, comes back from a reload
             the same way, each of several, whatever the composer holds, but never one that was edited or deleted
             (product); one that had files or a quote says under its words that they weren't kept
             (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was

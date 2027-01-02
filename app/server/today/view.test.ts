@@ -587,7 +587,7 @@ describe('more tools than the store (failures 8 to 11)', () => {
 describe("a run's stored account (failure 8)", () => {
   it('reads the skipped tools a run stored, leaving out a tool or reason a newer build wrote; NULL is none recorded', () => {
     const json = JSON.stringify([{ tool: 'stripe', reason: 'paused' }, { tool: 'amazon', reason: 'not_read' }, { tool: 'klaviyo', reason: 'rate_limited' }])
-    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Connectors', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
+    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Plugins > Connectors', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
     expect(storedSkippedTools(null, 0)).toBeNull()
     expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
   })

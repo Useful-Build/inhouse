@@ -64,6 +64,20 @@ describe('the retention row', () => {
   })
 })
 
+describe('Download CSV in the product', () => {
+  const download = (e: ReturnType<typeof env>) => settingsPage('team-audit', e).action!.onClick!()
+  it.each([
+    ['storage down', new AgentError('unavailable', 'x'), "The change history didn't download. Try again in a minute."],
+    ['a refusal', new AgentError('forbidden', 'x'), "You can't download the change history."],
+    ['no connection', new AgentError('offline', 'x'), "You're offline, so the change history didn't download. Try again once you're connected."],
+  ])('says %s on the page', async (_, err, text) => {
+    const toast = vi.fn()
+    download(env({ exportFromServer: () => Promise.reject(err), toast }))
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce())
+    expect(toast.mock.calls[0][0]).toBe(text)
+  })
+})
+
 describe('Export workspace data', () => {
   it('is offered to an Admin, never to a Member', () => {
     const r = row(env(), 'Export')

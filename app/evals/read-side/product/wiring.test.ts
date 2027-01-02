@@ -106,9 +106,9 @@ describe('the effort pin', () => {
   })
   it('puts a key that was never set back to the catalogue default, and refuses a value that doesn\'t read back', async () => {
     const s = settings(undefined)
-    await (await pinEffort(s.api, 'claude-haiku-5-5'))()
-    expect(s.now()).toBe(defaultLabel('claude-haiku-5-5'))
-    expect(defaultLabel('claude-haiku-5-5')).toBe('Low')
+    await (await pinEffort(s.api, 'claude-sonnet-5-6'))()
+    expect(s.now()).toBe(defaultLabel('claude-sonnet-5-6'))
+    expect(defaultLabel('claude-sonnet-5-6')).toBe('Medium')
     expect(effortKey('claude-opus-5-6')).toBe('tm:opus:effort')
     expect(() => effortKey('claude-fable-5-2')).toThrow(/no mode runs/)
     const stuck = settings('High', { sticks: false })

@@ -20,7 +20,7 @@ type Input = z.infer<typeof input>
 const parser = z.object({
   orders: z.object({
     nodes: z.array(
-      z.object({ id: zId, name: z.string(), returns: z.object({ nodes: z.array(zReturn(L.returnLines)), pageInfo: zHasNext }) }),
+      z.object({ id: zId, name: z.string(), test: z.boolean(), returns: z.object({ nodes: z.array(zReturn(L.returnLines)), pageInfo: zHasNext }) }),
     ),
     pageInfo: zPage,
   }),
@@ -48,6 +48,7 @@ function map(d: Data, first: number) {
       items.push({
         orderId: o.id,
         orderName: cap(cut, o.name, CAPS.orderName),
+        test: o.test,
         returnName: cap(cut, r.name, CAPS.returnName),
         status: enumValue(r.status),
         createdAt: instant(r.createdAt),
@@ -66,7 +67,7 @@ const describe = (window: string): string =>
   'List returns on orders, optionally by order return status (return_requested, in_progress, inspection_complete, ' +
   `returned, return_failed) and sku. Scans up to \`first\` orders with returns per call (1 to ${L.maxFirst}, default ${L.defaultFirst}), most ` +
   `recently updated first, and returns up to ${L.returns} returns per order (moreReturns says an order has more): order name, ` +
-  `return name, status, created date and up to ${L.returnLines} lines (sku, quantity, unprocessed quantity, reason). Unprocessed ` +
+  `test (true: a test order, not a real sale, so leave its returns out of counts), return name, status, created date and up to ${L.returnLines} lines (sku, quantity, unprocessed quantity, reason). Unprocessed ` +
   `quantity above 0 means the items haven't been processed or restocked yet. ${window}Pass nextCursor as ` +
   '`after` with the same filters for more.'
 

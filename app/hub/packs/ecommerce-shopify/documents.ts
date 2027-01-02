@@ -39,7 +39,7 @@ export const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
  */
 export const LIMITS = {
   ordersSearch: { maxFirst: 20, defaultFirst: 10, lines: 5 },
-  orderGet: { first: 2, lines: 20, refunds: 5, refundLines: 5, returns: 5, returnLines: 5 },
+  orderGet: { first: 2, tags: 40, lines: 20, refunds: 5, refundLines: 5, returns: 5, returnLines: 5 },
   // scan: refunds read per order, before the window filter (one more is asked for, to tell "more" from "exactly
   // full"); refunds: the most returned per order.
   refundsSearch: { maxFirst: 10, defaultFirst: 10, scan: 5, refunds: 2, refundLines: 3, maxItems: 20 },
@@ -77,6 +77,9 @@ export const CAPS = {
   description: 7000,
   tag: 400,
   tags: 2400,
+  // An order's tags are short labels: room for 40 four-byte characters each.
+  orderTag: 160,
+  orderTags: 2000,
   imageUrl: 300,
   imageAlt: 120,
   handle: 120,
@@ -142,6 +145,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
       currentTotalPriceSet ${MONEY}
       totalOutstandingSet ${MONEY}
       totalRefundedSet ${MONEY}
+      tags
       lineItems(first: ${L.orderGet.lines}) {
         nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }
         pageInfo { hasNextPage }
@@ -195,7 +199,7 @@ export const REFUNDS_SEARCH = `query RefundsSearch($first: Int!, $after: String,
 export const RETURNS_SEARCH = `query ReturnsSearch($first: Int!, $after: String, $query: String!) {
   orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
     nodes {
-      id name
+      id name test
       returns(first: ${L.returnsSearch.returns}) {
         nodes {
           name status createdAt

@@ -15,8 +15,8 @@ export const JOB_STOPPED_BODY: Readonly<Record<Exclude<JobOutcome, 'done'>, stri
   taken_over: 'A new message in the task took over.',
 }
 
-/** A `budget` end the brand's monthly cap caused: the job's own budget had room. */
-export const MONTH_CAP_BODY = 'The brand reached its monthly spending limit. An admin can raise the monthly spending limit in Settings, then ask again.'
+/** A `budget` end the workspace's monthly cap caused: the job's own budget had room. */
+export const MONTH_CAP_BODY = 'The workspace reached its monthly spending limit. An admin can raise the monthly spending limit in Settings, then ask again.'
 
 /** What a stopped job's bell notice and its Slack thread say. */
 export const jobStoppedBody = (outcome: Exclude<JobOutcome, 'done'>, cause: JobEndCause | null): string =>

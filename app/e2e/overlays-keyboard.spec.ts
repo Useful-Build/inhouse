@@ -192,7 +192,7 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   // Models: with only Smart left on, its switch is locked. Tab from its thinking picker reaches the switch, the reason
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
-  for (const name of ['Max', 'Fast', 'Instant']) {
+  for (const name of ['Expert', 'Fast']) {
     const other = page.getByRole('switch', { name, exact: true })
     await press(other, 'Space')
     await expect(other).not.toBeChecked()

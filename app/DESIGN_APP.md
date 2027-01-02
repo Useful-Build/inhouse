@@ -183,17 +183,14 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   with "Thinking". The line goes the moment the answer's own output arrives; a later step brings it back. It is
   never a placeholder of ours ("Reading your question…" is gone, and a guard keeps it out of `src/`).
 - The pool and budget notices are said in the status line, not in a box above the composer, so the dock keeps its height.
-- Helpers (2026-12-13, version A with the spark): while a helper works the line is an `aria-expanded` toggle with a
-  chevron, closed by default ("3 helpers: A, B, C"), open "2 of 3 helpers working" with a row per helper
-  (`src/screens/chat/HelperRows.tsx`, 34px in, 9px apart, `animate-step-in` for a row that comes in while open): a 22px
-  glyph box, the name (`text-base font-medium`, ink; `font-book` muted once done or stopped) with its kind word
-  (`text-xs`, muted), and a `text-sm` muted second line, the running shimmer on the step. Glyphs: the drawn `spark`
-  (`DRAWN_ICONS`, filled, `animate-spark`: 2.6s, scale .72 to 1.05, a quarter turn, opacity .55 to 1) in `--foreground-3`
-  while it works, `check` in `--foreground-3`, `error` in `--warning` with "Didn't finish" in `text-destructive-text`,
-  `stop` in `--faint`. At the turn's end the rows fold into the steps row ("Worked for 46s · 3 helpers, 1 didn't
-  finish", "Stopped · 3 helpers"). The line is `aria-live="off"` while it's a toggle (the sr-only status still says each
-  step once), so the rows' ticking seconds aren't read out.
-- **The one step timing:** a helper row's seconds ("· 7s", "Done · 15s") are a step timing, which DESIGN.md says to leave
+- Helpers (2027-01-01): while helpers work the line is an `aria-expanded` toggle with a chevron, open by default ("2 of 3
+  helpers have reported back"), over a 34px row per helper (`src/screens/chat/HelperRows.tsx`): a 20px house, the name
+  (`text-base font-medium`), then its words and its seconds (`text-sm`, muted; `text-warning-text` for why one failed).
+  The house (`HelperFace.tsx`, `--app-helper-*`) is the logo's own as a bare outline. Never put it in the logo's tile,
+  close its eyes when it's done, or shade it. Once the answer starts the houses line up, 3px apart, in the steps row. The
+  line is `aria-live="off"` while it's a toggle (the sr-only status still says each step once), so the rows' ticking
+  seconds aren't read out.
+- **The one step timing:** a helper row's seconds ("7s") are a step timing, which DESIGN.md says to leave
   out; Wasim saw and picked them, so they stay. No other step shows its time in the thread.
 - Where it sits (U-02): one line under the turn's newest item, never inside a bubble (`StatusLine`,
   `src/screens/chat/LiveSteps.tsx`), with the newest step's connector logo when it has one.

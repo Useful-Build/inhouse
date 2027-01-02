@@ -26,7 +26,7 @@ import { attachSeen, lateCards, startLive } from './store-live'
 import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
-import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, turnOfId, withAdds } from './store-helpers'
+import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, turnOfId, withAdds, forgetTaskClock } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, unsentSends } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -343,7 +343,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         setChip({ paused: true })
       }
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, replacesTurn: o.replacesTurn, priority, connectionsOff: off, ...lost } })
-      const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text: busy ? text : [text, lostText(lost)].filter(Boolean).join(' '), retryQuestion: retry ? q : '' } }
+      const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text: busy ? text : [text, lostText(lost)].filter(Boolean).join(' '), retryQuestion: retry && !busy ? q : '' } }
       // Right under its question: a message that was waiting may already show below it.
       updateChat(cid, c => { const i = c.extras.findIndex(m => m.id === local); return { ...c, extras: i < 0 ? upsert(c.extras, line) : [...c.extras.slice(0, i + 1), line, ...c.extras.slice(i + 1).filter(m => m.id !== line.id)] } })
     }
@@ -717,7 +717,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const openId = s.page === 'chats' && !s.chatList ? openChatKey(s, data) : null
       // Every deleted chat that is answering, open or not, stops, and says so (Undo brings it back with the note).
       // The agent cancels what waits in them and stops what answers; here their runs are forgotten.
-      for (const id of ids) { stopLive(id); parkRun(id, true) }
+      for (const id of ids) { stopLive(id); parkRun(id, true); forgetTaskClock(id) }
       // Each group answers with what the server took: a refused one is back on screen with the agent's own notice.
       const answers = Promise.all(batches(ids).map(some => agent.deleteChats(some).then(() => some, (e: unknown) => { logFailure('could not delete the chats')(e); return [] })))
       // The open chat was deleted: move to the newest chat left (or a new chat), and remember both for Undo.

@@ -122,9 +122,19 @@ describe('review round 1 (#919)', () => {
   ).map((c) => String.fromCodePoint(c)).filter((c) => !/[\s<>"'`]/.test(c))
   it.prop([ascii, outside, ascii])('any link with a character outside \\x21-\\x7e yields none', (a, bad, b) => {
     const link = `https://example.com/${a}${bad}${b}`
-    expect(typedLinksOf(link)).toEqual([])
+    // Bare, a closing dash or quote with only sentence punctuation after it is trimmed off like a full stop.
+    const trimmed = '“”‘’«»…—。，、（）「」'.includes(bad) && /^[.?]*$/.test(b)
+    expect(typedLinksOf(link)).toEqual(trimmed ? [typedLinkKey(`https://example.com/${a.replace(/[.?]+$/, '')}`)] : [])
     expect(typedLinksOf(`<${link}>`)).toEqual([])
     expect(typedLinkKey(link)).toBeNull()
+  })
+
+  // The property above seldom draws a closing mark, so its trimmed branch is pinned here.
+  it.each([
+    ['a closing quote', 'https://example.com/a”'],
+    ['a dash and a full stop', 'https://example.com/a—.'],
+  ])('a bare link ending in %s is trimmed to the link itself', (_n, link) => {
+    expect(typedLinksOf(`See ${link}`)).toEqual(['https://example.com/a'])
   })
 
   it('a Markdown quote line, a fenced block and inline code mint no link; a plain link in the same message does', () => {

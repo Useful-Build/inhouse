@@ -22,7 +22,7 @@ import type { AdmitAnswer, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { turnCalls } from './turn-calls.ts'
 import { storedProjection } from './projection.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import { MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
+import { DEFAULT_SETTINGS, MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
 const W = (micro: number): ModelCallWorst => ({ model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro })
@@ -31,6 +31,17 @@ const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 
 /** A live turn on chat `chat`. */
 async function liveTurn(h: Harness, chat = 'c1', key = 'key-gate1'): Promise<SendTurnResult> {
   const a = ok(await h.submit(chat, key))
+  await settle()
+  expect(h.turn(a.turnId).state).toBe('live')
+  return a
+}
+
+/** A person's live turn on Smart, which has a cheaper mode below it. */
+async function liveSmart(h: Harness): Promise<SendTurnResult> {
+  const a = ok(await h.core.submitTurn({
+    chatId: 'c1', by: { kind: 'person', memberId: MEMBER }, ...DEFAULT_SETTINGS,
+    input: { clientTurnKey: 'key-gate1', text: 'question key-gate1', priority: 'next', model: 'opus', attachments: [] },
+  }))
   await settle()
   expect(h.turn(a.turnId).state).toBe('live')
   return a
@@ -1056,7 +1067,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
   const tightCap = (h: Harness, spent: number) => {
     h.usage.capMicro = 10_000_000
     h.usage.spent = spent
-    h.usage.ceilings = { 'claude-sonnet-5-6': 14_680_000 }
+    h.usage.ceilings = { 'claude-sonnet-5-6': 14_680_000, 'claude-opus-5-6': 27_160_000 }
     h.usage.unitMicro = 50_000
   }
 
@@ -1079,25 +1090,25 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
 
   it('the same $0.37 call unclamped, past its $0.30 room, is refused cap_reached and fences the turn', () => inAgent(async h => {
     tightCap(h, 9_700_000)
-    const a = await liveTurn(h)
+    const a = await liveSmart(h)
     expect(await h.core.modelRoom(a.turnId, 370_000)).toBe(300_000)
     const c1 = ask(h, a.turnId, 'c1', 370_000)
     await settle()
     expect(c1.v).toEqual({ refused: 'cap_reached' })
     expect(h.turn(a.turnId)).toMatchObject({ fenced: 1, failure: 'cap_reached' })
-    // A person's turn on Fast: its end names the cheaper mode there is (round 1: only when there is one).
-    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
+    // A person's turn on Smart: its end names the cheaper mode there is.
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'cap_reached', cheaper: 'Fast' })
     // Its stored end row says the same, so a reload shows the same words.
     h.push(a.turnId, ev.started(), ev.finished('error_during_execution'), ev.released(null))
     await settle()
     const end = storedProjection(h.sql, a.turnId)!.rows.find(r => r.id === `${a.turnId}.f`)!
-    expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Instant' })
+    expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Fast' })
   }))
 
-  it('Instant switched off: a cap_reached end names no cheaper mode', () => inAgent(async h => {
+  it('Fast switched off: a cap_reached end names no cheaper mode', () => inAgent(async h => {
     tightCap(h, 9_700_000)
-    h.modelsOff.add('haiku')
-    const a = await liveTurn(h)
+    h.modelsOff.add('sonnet')
+    const a = await liveSmart(h)
     const c1 = ask(h, a.turnId, 'c1', 370_000)
     await settle()
     expect(c1.v).toEqual({ refused: 'cap_reached' })
@@ -1173,7 +1184,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
   // was cut (capCut) makes that end the cap's, in its words; without one it stays sdk_error; a whole answer stays done.
   it('a clamped call cut at max_tokens: the turn records it, and its error end reads cap_reached, not sdk_error', () => inAgent(async h => {
     tightCap(h, 9_700_000)
-    const a = await liveTurn(h)
+    const a = await liveSmart(h)
     const c1 = ask(h, a.turnId, 'c1', 300_000)
     await settle()
     expect(c1.v).toEqual(GRANTED)
@@ -1182,7 +1193,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 1 })
     h.push(a.turnId, ev.started(), ev.finished('success', true))
     await settle()
-    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant', seq: expect.any(Number), timing: expect.any(Object) })
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Fast', seq: expect.any(Number), timing: expect.any(Object) })
   }))
 
   it('without a cap cut the same error end stays sdk_error, and a cut answer the CLI finished stays done', () => inAgent(async h => {
@@ -1214,6 +1225,17 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.events(a.runId).filter(e => e.type === 'part')).toMatchObject([{ part: { type: 'text', text: 'The AI model declined this request. Try rephrasing it, or start a new task.' } }])
     expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'sdk_error' })
     expect(ledger(h).at(-1)).toEqual(['settle', 130_000])
+  }))
+
+  it('a declined turn nobody typed (a follow-up, a routine) asks nobody to rephrase it', () => inAgent(async h => {
+    for (const [chat, set] of [['c1', "source = 'check_back'"], ['c2', "owner_id = 'm_system'"]] as const) {
+      const a = await liveTurn(h, chat, `key-untyped-${chat}`)
+      h.sql.exec(`UPDATE turns SET ${set} WHERE turn_id = ?`, a.turnId)
+      h.push(a.turnId, ev.started(), { type: 'sdk', truncated: false, message: { type: 'result', subtype: 'success', is_error: true, stop_reason: 'refusal' } })
+      await settle()
+      expect(h.sql.exec('SELECT parts_n FROM turns WHERE turn_id = ?', a.turnId).one().parts_n).toBe(1)
+      expect(h.events(a.runId).filter(e => e.type === 'part')).toMatchObject([{ part: { text: 'The AI model declined this request.' } }])
+    }
   }))
 
   it('a clamped step posts the close-to-cap notice once in the turn, and a step sent as asked posts none', () => inAgent(async h => {
