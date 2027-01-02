@@ -108,7 +108,7 @@ describe('while the chat list is read', () => {
     act(() => useUi.setState({ started: [{ id: 'chat-new-mine-0123456789ab', title: 'Look, can you check the tools', at: at(5000) }] }))
     await mount()
     expect(host.querySelectorAll('[data-chat-row]')).toHaveLength(0)
-    const group = () => host.querySelector('[role="group"][aria-label="Recent tasks"]')
+    const group = () => host.querySelector('[role="group"][aria-label="Recent Tasks"]')
     expect(group(), 'the heading and its group stay').not.toBeNull()
     const rows = host.querySelectorAll('[data-chat-skeleton]')
     expect(rows).toHaveLength(6)

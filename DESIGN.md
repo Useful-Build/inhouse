@@ -43,10 +43,10 @@ Dark is decided per token, never inverted. Every `:root` override in `src/index.
 ## 6. UI copy and house voice
 
 - Short, plain, declarative sentences. Use contractions (`it's`, `don't`, `you're`).
-- Sentence case for all headings, buttons, nav items and dialog titles. Exceptions: "New Task" (the action and a new task's name; Wasim, 2026-12-14), and the two section titles "Task Models" and "Image Models" on Settings > Models (Wasim, 2026-12-30).
+- Sentence case for all headings, buttons, nav items and dialog titles. Exceptions: "New Task" (the action and a new task's name; Wasim, 2026-12-14), "Recent Tasks" (the sidebar's heading; Wasim, 2027-01-01), and the two section titles "Task Models" and "Image Models" on Settings > Models (Wasim, 2026-12-30).
 - Small labels (a card's or list's heading, a stamp, a column name) have one style: the app's font at 13px, medium weight, quiet gray, never all capitals and no wide letter spacing. One word gets a capital ("Deleted"), two words get two ("Next Check"), three or more read like a sentence ("How I found this"). File types, currency codes, AM and PM, initials and shortcut keys stay as they are. Today's band chips keep their colours (Wasim, 2027-01-01).
 - Buttons are verb plus object ("Save changes", "Approve draft", never "Submit", "Click Here", or "Get Started").
-- Inhouse is an agent, not a chatbot: on screen it's a "task", never a "chat" (New Task, Recent tasks). Code identifiers, routes and tables keep their chat names.
+- Inhouse is an agent, not a chatbot: on screen it's a "task", never a "chat" (New Task, Recent Tasks). Code identifiers, routes and tables keep their chat names.
 - No em or en dashes, no exclamation marks, no emoji, no Oxford comma in UI copy ("X, Y and Z"), and no AI hype words (`seamless`, `supercharge`, `unleash`, `effortless`, `elevate`).
 - Never add helper text or subtitles that restate the heading; only add helper text when it prevents a real user mistake.
 

@@ -13,6 +13,7 @@ import { LIBRARY_CHARTS } from './states-library-charts.js'
 import { MANY_ROUTINES } from './support/many-routines.js'
 import { pointerAway } from './support/pointer.js'
 import { MODELS_STATES } from './states-models.js'
+import { SIDEBAR_STATES } from './states-sidebar.js'
 
 export { pointerAway }
 
@@ -119,6 +120,7 @@ async function openReorderList(page: Page) {
 }
 
 export const STATES: UiState[] = [
+  ...SIDEBAR_STATES,
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Store and shipping', true),

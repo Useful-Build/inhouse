@@ -395,15 +395,21 @@ Sidebar
             "Notifications" (the bell, with its count badge and pop-up); the soft button "New Task" (`[data-new-chat]`,
             its `⌘⇧O` chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on
             it) above nav "Main": Today, Approvals (count), Library, Routines, Plugins, one list with no group label;
-            Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
-            "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
+            the headings "Pinned" and "Recent Tasks" (buttons); rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            "Expand sidebar" with `⌘\`); rail tooltips; Recent Tasks `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (the house in its sapphire tile) level
             with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
             name; a hovered row takes the sidebar's hover step and the selected row (a page, the open task, the account
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
             outline icon, with no edge marker; the other rows and See all wait a step quieter until the
-            pointer or the keyboard is in the sidebar; "Pinned" and "Recent tasks" are small mono
-            caps; Recent tasks lists the 50 newest unpinned chats and the open one (never more, however many All tasks
+            pointer or the keyboard is in the sidebar; "Pinned" and "Recent Tasks" are headings in normal
+            capitals, 13px medium gray with a chevron after the words (down when open, right when folded); each whole heading
+            row is a button (`aria-expanded`) that folds its own group, both open until folded, the choice kept in this browser
+            (`inhouse.ui.sideFold.pinned.v1` and `.recent.v1`) across reloads; folded, See all goes with the rows, and the
+            Recent Tasks heading shows at its right end a sapphire dot for a hidden new answer and "N need you" ("1 needs you")
+            for hidden waiting tasks (Pinned shows neither); "Couldn't load your tasks." stays when folded, and with no tasks under it the Recent Tasks heading can't be
+            pressed; a Pin or Unpin into a folded group moves focus to the next or previous row, else that group's heading; no motion with
+            reduced motion; Recent Tasks lists the 50 newest unpinned chats and the open one (never more, however many All tasks
             has read); every pinned chat is under Pinned, however old; newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member
             (the saved chat list, once `/api/me` has named them) or, with none saved or the member not yet known, holds six quiet
@@ -445,7 +451,9 @@ Sidebar
             of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
             questions, read at start, on focus, on `action.updated` and after each answer (`src/shell/asks-count.ts`)
-  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New Task keys on hover and focus only),
+  Covered:  src/shell/Sidebar.folds.test.ts (each group folds on its own, the folded dot and count, See all, a remount
+            keeps it), e2e/navigation.spec.ts (the headings by keyboard and across a reload), e2e/visual.spec.ts
+            (`act-sidebar-folded`), e2e/today-redesign.spec.ts (the 20px Search glyph, the New Task keys on hover and focus only),
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the

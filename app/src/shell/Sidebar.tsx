@@ -13,6 +13,8 @@ import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
 import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import { isRail } from './rail'
+import { HiddenMarks, SideGroupHeading, SideGroupRows, useSideFold } from './side-group'
+import { rowMark } from '../ui/chat-row-state'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
 
@@ -48,7 +50,8 @@ function Bell({ rail, className }: { rail?: boolean; className?: string }) {
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
  * instead of covering them. Recent tasks lists every chat the app has read (the chat list's first page), so the rows fill
  * the sidebar and scroll under its heading, with See all at their end; everything above them (the name, New Task, the
- * pages, Pinned) stays put, and the account row sits under the scroller, always in view.
+ * pages, Pinned) stays put, and the account row sits under the scroller, always in view. Pinned and Recent Tasks each fold
+ * under their heading (side-group.tsx).
  */
 export function Sidebar() {
   const ctx = useCtx()
@@ -88,6 +91,8 @@ export function Sidebar() {
     if (!el) return
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    // The rows' box too: a fold changes their height, not the scroller's.
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [measure, rail])
   // The rail and the full sidebar are different trees, so the collapse button is a new element after a click on it:
@@ -112,6 +117,8 @@ export function Sidebar() {
   const { count } = useWaiting(ctx)
   const waitingChats = useWaitingChats()
   const unread = useUnread()
+  const pinnedFold = useSideFold('pinned')
+  const recentFold = useSideFold('recent')
 
   // The account row is selected on Settings and on Usage, which its menu opens.
   const meActive = page === 'settings' || page === 'usage' || page === 'activity'
@@ -165,6 +172,10 @@ export function Sidebar() {
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
       running={chatAnswering({ runs, views }, c.id)} needsYou={waitingChats.has(c.id)} unread={unread.has(c.id)} onClick={openChat} />
   )
+  const needsHidden = recent.filter(c => waitingChats.has(c.id)).length
+  // By the rows' own rule, so the dot stands for a row that would show one.
+  const unreadHidden = recent.some(c => rowMark({ needsYou: waitingChats.has(c.id), running: chatAnswering({ runs, views }, c.id),
+    unread: unread.has(c.id) && !(page === 'chats' && !chatList && openChatId === c.id) }) === 'unread')
   // Settings is the account menu's: its chunk loads on the account row's intent.
   const settingsAhead = intent(() => preloadPage('settings'))
 
@@ -196,8 +207,6 @@ export function Sidebar() {
     </aside>
   )
 
-  // A group's label. Its box has a set height, so the rows under it don't move when its font arrives.
-  const label = 'mono-label box-border flex h-10.75 flex-none items-end px-2.5 pb-1.5'
   // A quiet text control (See all): with the rows, it waits a step quieter.
   const hushed = phone ? '' : 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground'
   const aside = (
@@ -239,31 +248,34 @@ export function Sidebar() {
 
         {(pinned.length > 0 || heldPins > 0) && (
           <div role="group" aria-labelledby="side-pinned" className="flex flex-none flex-col">
-            <div id="side-pinned" className={label}>Pinned</div>
-            {heldPins ? <ChatRowsLoading count={heldPins} /> : pinned.map(chatRow)}
+            <SideGroupHeading group="pinned" labelId="side-pinned" label="Pinned" open={pinnedFold.open} onToggle={pinnedFold.toggle} phone={phone} />
+            <SideGroupRows group="pinned" open={pinnedFold.open}>
+              {heldPins ? <ChatRowsLoading count={heldPins} /> : pinned.map(chatRow)}
+            </SideGroupRows>
           </div>
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. A list that couldn't be read is not
             one, so it says so. */}
         {(chats.length > 0 || list === 'error' || listLoading) && (
-          <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
-            <span className="mono-label">Recent tasks</span>
-          </div>
+          <SideGroupHeading group="recent" label="Recent Tasks" open={recentFold.open} onToggle={recentFold.toggle} phone={phone} empty={chats.length === 0 && !listLoading}
+            summary={<HiddenMarks unread={unreadHidden} needs={needsHidden} />} />
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
-        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
+        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', recentFold.open && (chats.length > 0 || listLoading) ? 'min-h-30' : 'min-h-0')}>
+        <div className="flex flex-none flex-col">
         {list === 'error' && (
           <div role="status" className="flex items-center gap-1.5 pl-2.5 text-sm text-muted-foreground">
             Couldn't load your tasks.
             <Button variant="link" size="sm" onClick={() => { agent.retry('chat').catch(() => {}) }}>Retry</Button>
           </div>
         )}
-        {(chats.length > 0 || listLoading) && <>
-        <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
+        {(chats.length > 0 || listLoading) && <SideGroupRows group="recent" open={recentFold.open}>
+        <div role="group" aria-label="Recent Tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && saved.length === 0 && <ChatRowsLoading />}
         {/* At the list's end, on the titles' line: the Tasks page, with search and every task past these. */}
         {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
-        </>}
+        </SideGroupRows>}
+        </div>
         </div>
         </div>
 

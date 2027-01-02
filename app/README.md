@@ -1,6 +1,6 @@
 # Inhouse web app
 
-The brand team's app: Today, Approvals, Library, Routines and Plugins (Connectors, Skills and Memory) in the sidebar, with New Task and Recent tasks. Activity, Usage and Settings open from the account menu, and Results from Today. The code calls a task a chat.
+The brand team's app: Today, Approvals, Library, Routines and Plugins (Connectors, Skills and Memory) in the sidebar, with New Task and Recent Tasks. Activity, Usage and Settings open from the account menu, and Results from Today. The code calls a task a chat.
 
 **Two builds.** The demo (`npm run build`) runs on invented sample data through a deterministic mock agent; nothing real is connected. The product build talks to the product Worker (`server/`): members, settings, the audit log, and chats that a real model answers in a sandboxed runner container.
 
