@@ -60,6 +60,9 @@ export class FakeAgent {
   }
   getPause = async () => ({ paused: false })
   busyChats = async (ids: string[]) => ids.filter(id => this.fixes.some(f => f.chatId === id))
+  /** The lists the open tabs were told to read again. */
+  told: (readonly string[])[] = []
+  listsChanged = async (lists: readonly string[]) => void this.told.push(lists)
   questionWaits = async (ids: string[]) => Object.fromEntries(ids.map(id => [id, this.waiting[id] ?? null]))
   questionResume = async (chatId: string, questionId: string, answeredAtMs: number) => {
     this.answeredAt.push(answeredAtMs)

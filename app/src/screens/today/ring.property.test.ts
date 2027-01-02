@@ -5,13 +5,16 @@
 //    on the wrong place (not equal to its target mod 360);
 //  - a side card's veil is darker than the board's 0.6, isn't clear at the front, or gets lighter further round;
 //  - a drag snaps to the wrong card, or to -0;
+//  - in a narrow window a card leaves the page, two neighbours cut through each other, or a card far round comes to the front;
 //  - the money at stake adds an unpriced card or money no card shows, mixes currencies, or miscounts the cards it covers;
 //  - a card leads with a placeholder instead of its number, its money or nothing.
+// @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet beside it.
+import { readFileSync } from 'node:fs'
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
 import { fmtMoney, type Display } from '../../lib/format'
-import { nearestAngle, offsetOf, snapOf, STEP, headerStake, leadOf, stakeOf, veilOf, VEIL_MAX, wrap } from './ring'
+import { nearestAngle, offsetOf, snapOf, spreadOf, STEP, headerStake, leadOf, stakeOf, veilOf, VEIL_MAX, wrap } from './ring'
 
 const params = { numRuns: runs('default') }
 const ring = fc.integer({ min: 1, max: 12 }).chain(n => fc.record({ n: fc.constant(n), front: fc.integer({ min: 0, max: n - 1 }) }))
@@ -140,5 +143,68 @@ describe('headerStake', () => {
     expect(headerStake([], [none, eur])).toEqual({ total: { minor: 0, currency: 'EUR' }, note: 'nothing left at stake' })
     expect(headerStake([], [none, none])).toBeNull()
     expect(headerStake([], [{ ...usd, headline: { figure: '4', words: 'units short' } }, { ...usd, headline: null }])).toBeNull()
+  })
+})
+
+describe('the ring in a narrow window (index.css)', () => {
+  const css: string = readFileSync('src/index.css', 'utf8')
+  const num = (re: RegExp, text = css) => {
+    const found = re.exec(text)?.[1]
+    if (found === undefined) throw new Error(`index.css: nothing matches ${re}`)
+    return Number(found)
+  }
+  const sizes = (body: string) => ({ radius: num(/--ring-radius: ([\d.]+)px/, body), spread: num(/--ring-spread: ([\d.]+)deg/, body) })
+  const full = sizes(/\[data-today-ring\] \{[^}]*\}/.exec(css)![0])
+  // Widest first, as the stylesheet applies them: the last one that matches wins.
+  const narrow = [...css.matchAll(/@container \(width < (\d+)px\) \{ \[data-today-ring\] (\{[^}]*\}) \}/g)].map(m => ({ below: Number(m[1]), ...sizes(m[2]!) }))
+  const at = (page: number) => narrow.filter(s => page < s.below).at(-1) ?? full
+  const perspective = num(/--app-ring-perspective: (\d+)px/)
+  const HALF = 200
+  /** The page at the narrowest window the ring has to fit: 1024px, with the sidebar open. */
+  const NARROWEST = 1024 - num(/--app-sidebar: (\d+)px/)
+  const rad = (deg: number) => (deg * Math.PI) / 180
+
+  /** A card's two edges as the person sees them, px from the middle, and how deep each stands (0 is the front card's face). */
+  const edges = (x: number, { radius, spread }: { radius: number; spread: number }) => {
+    const a = rad(x * STEP + spreadOf(x) * spread)
+    return [-HALF, HALF].map(side => {
+      const depth = radius * (Math.cos(a) - 1) - side * Math.sin(a)
+      return { x: ((radius * Math.sin(a) + side * Math.cos(a)) * perspective) / (perspective - depth), depth }
+    })
+  }
+  /** Whether the card's face is toward the person: one turned away isn't drawn. */
+  const faces = (x: number, { radius, spread }: { radius: number; spread: number }) => Math.cos(rad(x * STEP + spreadOf(x) * spread)) > radius / (perspective + radius)
+
+  // Today has up to 15 cards a day, one per kind.
+  const day = fc.integer({ min: 1, max: 15 }).chain(n => fc.record({ n: fc.constant(n), i: fc.integer({ min: 0, max: n - 1 }) }))
+  const page = fc.integer({ min: NARROWEST, max: 2600 })
+
+  test('the full ring is the approved board, and it gets smaller as the page does', () => {
+    expect(full).toEqual({ radius: 590, spread: 0 })
+    expect(narrow.map(s => s.below)).toEqual([960, 820])
+    expect(at(1440 - 252)).toBe(full)
+  })
+
+  test.prop([day, page], params)('every card stands inside the page, and only the front card and its neighbours face the person', ({ n, i }, width) => {
+    const d = offsetOf(i, 0, n)
+    for (const e of edges(d, at(width))) expect(Math.abs(e.x)).toBeLessThanOrEqual(width / 2 - 8)
+    expect(faces(d, at(width))).toBe(Math.abs(d) <= 1)
+  })
+
+  test.prop([page], params)('the cards beside the front one stand behind it, clear of its edges', width => {
+    const inner = edges(1, at(width))[0]!
+    expect(inner.x).toBeGreaterThan(HALF)
+    expect(inner.depth).toBeLessThanOrEqual(0)
+  })
+
+  test.prop([fc.double({ min: -7, max: 7, noNaN: true }), fc.double({ min: 0.01, max: 1, noNaN: true }), page], params)('a card further round is never turned less, so a drag keeps the order', (x, step, width) => {
+    const turned = (k: number) => k * STEP + spreadOf(k) * at(width).spread
+    expect(turned(x + step)).toBeGreaterThan(turned(x))
+  })
+
+  test('the front card takes no extra turn, and the two either side take it in full', () => {
+    expect([-2, -1, 0, 1, 2].map(spreadOf)).toEqual([-2, -1, 0, 1, 2])
+    expect([3, 4, 7, -4, -7].map(spreadOf)).toEqual([1, 0, 0, 0, 0])
+    expect(Object.is(spreadOf(-7), 0)).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import { plusDays } from '../../../shared/reorder'
 import type { ActionCard } from '../../agent/types'
 import { cardWords, daysUntil, fmtCount, fmtMoney, fmtWeekday } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
+import type { RowView } from './item-detail'
 
 type Order = NonNullable<ActionCard['purchaseOrder']>
 /** The most products the card itself shows; the rest sit behind "Show N more". */
@@ -36,6 +37,15 @@ export function OrderLine({ order }: { order: Order }) {
     </p>
   )
 }
+
+/** An order's products as rows, and under them what it comes to and when it should arrive: as its table says them, for a card of one height. */
+export function orderRows(order: Order): RowView[] {
+  const d = display()
+  const money = (minor: number) => fmtMoney({ minor, currency: order.currency }, d, { cents: 'always' })
+  return order.lines.map(l => ({ ref: '', main: l.title, sub: `${l.sku === null ? '' : `${l.sku}, `}${fmtCount(l.quantity, d)} at ${money(l.unitCost)}`, amount: money(l.quantity * l.unitCost) }))
+}
+export const orderFacts = (order: Order): string =>
+  `Total ${fmtMoney({ minor: orderTotal(order), currency: order.currency }, display(), { cents: 'always' })} for ${fmtCount(orderUnits(order), display())} units. Expected ${expectedText(order)}.`
 
 const HEAD = 'pt-1 pb-1.5 font-medium'
 export function OrderRows({ order, limit }: { order: Order; limit?: number }) {

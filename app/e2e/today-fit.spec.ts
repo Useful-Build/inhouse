@@ -9,12 +9,13 @@
 //  - opening the composer ate the gap between the switch and the front card;
 //  - a long draft grew the composer over the front card's actions, cutting them with nothing to scroll;
 //  - the handled list touched the switch, kept a fit scale, or the composer left the foot;
+//  - in a narrow window a card ran under the sidebar, off the window or over the header, or shrank with its type;
 //  - the header's date or right side sat more than 44px from main's edges at 1920, or moved off centre;
 //  - the Paused pill overlapped the money, ring or band dots on any of the three window sizes.
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
-import { dock, frontCard } from './support/today-ring.js'
+import { dock, frontCard, ringCards } from './support/today-ring.js'
 
 const MIN_SCALE = 0.76
 const frame = (page: Page) => page.locator('[data-today-frame]')
@@ -116,8 +117,7 @@ test('At 1280 x 620 the scale holds at its floor, the middle scrolls, and drag a
   await page.mouse.move(px, py)
   const tiltError = () => frontCard(page).evaluate((el, x) => {
     const r = el.getBoundingClientRect()
-    const angles = [...el.style.transform.matchAll(/rotateY\((-?[\d.]+)deg\)/g)]
-    return Math.abs(Number(angles.at(-1)?.[1] ?? Number.NaN) - ((x - r.left) / r.width - 0.5) * 7)
+    return Math.abs(parseFloat(el.style.getPropertyValue('--card-lean-y')) - ((x - r.left) / r.width - 0.5) * 7)
   }, px)
   await expect.poll(tiltError).toBeLessThan(0.5)
 
@@ -125,10 +125,7 @@ test('At 1280 x 620 the scale holds at its floor, the middle scrolls, and drag a
   const scale = await scaleOf(page)
   await page.mouse.down()
   await page.mouse.move(px - 100, py, { steps: 4 })
-  const dragOf = () => page.locator('[data-ring-stage] > .transform-3d').evaluate(el => {
-    const angles = [...el.style.transform.matchAll(/rotateY\((-?[\d.]+)deg\)/g)]
-    return Number(angles.at(-1)?.[1] ?? Number.NaN)
-  })
+  const dragOf = () => page.locator('[data-ring-stage] > .transform-3d').evaluate(el => parseFloat(el.style.getPropertyValue('--ring-turn')))
   await expect.poll(async () => Math.abs((await dragOf()) - (-100 * 0.18) / scale)).toBeLessThan(0.5)
   await page.mouse.up()
 
@@ -315,6 +312,51 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 1280, height: 720
     expect(gap, `handled list gap at ${label}`).toBeLessThanOrEqual(9)
     await expect(page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')).toBeVisible()
     expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale')), `handled list scaled at ${label}`).toBe('')
+  })
+}
+
+/** Every one of `cards` is inside the page: right of the sidebar, inside the window and below the header. */
+async function insidePage(page: Page, cards: Locator, label: string) {
+  const main = await box(page.getByRole('main'))
+  const side = await box(page.locator('#sidebar'))
+  const top = (await box(middle(page))).y
+  const right = Math.min(main.x + main.width, page.viewportSize()!.width)
+  const boxes = await cards.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top } }))
+  expect(boxes.length, `cards at ${label}`).toBeGreaterThan(1)
+  for (const [i, b] of boxes.entries()) {
+    expect(b.left, `card ${i + 1} runs under the sidebar at ${label}`).toBeGreaterThanOrEqual(Math.max(main.x, side.x + side.width))
+    expect(b.right, `card ${i + 1} runs off the window at ${label}`).toBeLessThanOrEqual(right)
+    expect(b.top, `card ${i + 1} runs under the header at ${label}`).toBeGreaterThanOrEqual(top)
+  }
+}
+
+const sidebarButton = (page: Page) => page.getByRole('button', { name: 'Sidebar', exact: true })
+
+for (const viewport of [{ width: 1024, height: 900 }, { width: 1100, height: 900 }, { width: 1200, height: 900 }]) {
+  const label = `${viewport.width} x ${viewport.height}`
+  test(`At ${label} every card stays inside the page with the sidebar open and collapsed, and the front card keeps its size`, async ({ fx, page }) => {
+    await open(page, fx, 'Busy morning', viewport)
+    await expect(ringCards(page)).toHaveCount(6)
+    await insidePage(page, ringCards(page), `${label}, sidebar open`)
+    // Only the window's height scales a card (and its type with it), never its width.
+    await expect.poll(async () => Math.abs((await box(frontCard(page))).width - 400 * (await scaleOf(page)))).toBeLessThan(0.5)
+    // Another card in front: the ring turned as far as it was spread.
+    await page.getByRole('button', { name: 'Turn on' }).click()
+    await atRest(page)
+    await insidePage(page, ringCards(page), `${label}, turned`)
+    await expect.poll(async () => Math.abs((await box(frontCard(page))).width - 400 * (await scaleOf(page)))).toBeLessThan(0.5)
+
+    await sidebarButton(page).click()
+    await expect(sidebarButton(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect.poll(async () => (await box(page.getByRole('main'))).width).toBeGreaterThan(viewport.width - 80)
+    await atRest(page)
+    await insidePage(page, ringCards(page), `${label}, sidebar collapsed`)
+  })
+
+  test(`At ${label} the dimmed cards beside a running check stay inside the page`, async ({ fx, page }) => {
+    await open(page, fx, 'Checking now', viewport)
+    await expect(page.locator('[data-scene-card=checking]')).toBeVisible()
+    await insidePage(page, page.locator('.scene-ghost-left, .scene-ghost-right'), label)
   })
 }
 

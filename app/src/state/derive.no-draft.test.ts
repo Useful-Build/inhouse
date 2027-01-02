@@ -53,6 +53,10 @@ describe('a problem with no real draft', () => {
     }))
   })
 
+  test("a note written on a draft with no text is labelled Your Note", () => {
+    expect(draftView(ctxWith([p], { edits: { [p.id]: 'Olive first.' } } as Partial<Ctx['agent']>), p.id).bodyLabel).toBe('Your Note')
+  })
+
   test('the approval queue leaves it out', () => {
     const ctx = ctxWith([p, ...sample.problems])
     expect(pendingIds(ctx)).not.toContain(p.id)

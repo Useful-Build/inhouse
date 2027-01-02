@@ -12,6 +12,8 @@ const CHARTS = STATES.find(s => s.name === 'act-chat-charts')
 if (!CHARTS) throw new Error('The chat charts visual state is missing.')
 const TODAY = STATES.find(s => s.name === 'act-today')
 if (!TODAY) throw new Error('The Today visual state is missing.')
+const APPROVALS = STATES.find(s => s.name === 'act-approvals')
+if (!APPROVALS) throw new Error('The Approvals visual state is missing.')
 const NOTIFICATIONS = STATES.find(s => s.name === 'pop-notifications')
 if (!NOTIFICATIONS) throw new Error('The notifications visual state is missing.')
 
@@ -130,10 +132,10 @@ for (const theme of THEMES) {
   })
 }
 
-// Today at a laptop window and on a wide screen: the fitted ring and the full-width header hold at both sizes.
+// Today in a narrow window, at a laptop's and on a wide screen: the fitted ring and the full-width header hold at every size.
 // Desktop only (decision 0031); the phone projects leave these to visual-desktop.
 for (const theme of THEMES) {
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+  for (const viewport of [{ width: 1100, height: 900 }, { width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
     test(`${theme} · act-today-busy at ${viewport.width}x${viewport.height}`, async ({ page }, info) => {
       test.skip(info.project.name === 'visual-phone', 'Today on a computer is desktop only (decision 0031).')
       await page.setViewportSize(viewport)
@@ -141,6 +143,17 @@ for (const theme of THEMES) {
       await expect(page).toHaveScreenshot(`${theme}-act-today-busy-${viewport.width}x${viewport.height}.png`, { fullPage: true })
     })
   }
+}
+
+// Approvals in a narrow window: one column, every card still one height. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · act-approvals at 1100`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The narrow window is a computer’s (decision 0031).')
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await openState(page, APPROVALS, theme)
+    await growToContent(page)
+    await expect(page).toHaveScreenshot(`${theme}-act-approvals-1100.png`, { fullPage: true })
+  })
 }
 
 // Every chart card at once, each in its Chart view: act-chat-charts shows only the top of the chat at the window's

@@ -109,6 +109,14 @@ describe("the chat's action card drawn again", () => {
     expect(disabled()).toEqual([false, false, false, false])
   })
 
+  test('a card whose read got no answer says it could not load, never that something was not saved', async () => {
+    fake.action.mockRejectedValueOnce(new AgentError('unavailable', "We couldn't save that. Try again in a moment."))
+    await act(async () => root.render(part()))
+    await flush()
+    expect(host.textContent).toContain("We couldn't load this. Try again in a moment.")
+    expect(host.textContent).not.toContain('save')
+  })
+
   test('a card never read in this tab loads', async () => {
     fake.last.mockReturnValue(undefined)
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(() => undefined))

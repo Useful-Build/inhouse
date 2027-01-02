@@ -19,6 +19,7 @@ import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot
 import type { CardButton, Hides, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
 import { cardTitle } from './item-detail'
+import { PanelHead, panelMeta, useJustOpened } from './PanelHead'
 
 export interface CardSheetProps {
   /** The card as it is now: its rows are `children`, its answer is what the buttons send. */
@@ -37,18 +38,23 @@ export interface CardSheetProps {
   buttons: readonly CardButton[]
   /** A row or a value is still folded behind Show all (ask-card.ts `captionOf`). */
   hides?: Hides
+  /** Some of it isn't loaded: no yes goes until it is (CardAnswers.tsx). */
+  waits?: boolean
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
   pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
+  /** Opened from Approvals, where the card's height hides rows: a wider panel with the card's own head. */
+  framed?: boolean
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, hides, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, hides, waits, pressStart, framed = false, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   // The answer pressed here: held at .6 while its press is out.
   const [pressed, setPressed] = useState<string | null>(null)
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const justOpened = useJustOpened(framed)
   const sub = subtitleOf(card, whose)
   const changing = change.open && buttons.some(b => b.kind === 'change')
   const closeForm = () => { flushSync(() => onChange({ ...change, open: false })); focusChange(panel.current) }
@@ -67,8 +73,8 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
           if (document.activeElement === document.body || panel.current?.contains(document.activeElement)) restoreFocus(to)
         }}
         data-surface="window" data-card-sheet
-        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
-        <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
+        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : framed ? 'w-approval-panel' : 'w-activity-panel')}>
+        {framed ? <PanelHead {...panelMeta(card, whose)} title={cardTitle(card)} onClose={onClose} /> : <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <SheetTitle className="text-md leading-card font-strong tracking-card text-pretty wrap-anywhere">{cardTitle(card)}</SheetTitle>
@@ -76,15 +82,15 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
             </div>
             <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn('-mt-1 -mr-1.5', tap)} />
           </div>
-        </div>
+        </div>}
         <div className="min-h-0 flex-1 overflow-auto pb-3" data-sheet-list tabIndex={0} role="region" aria-label="All details">{children}</div>
         {(refusal || buttons.length > 0) && (
-          <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
+          <div className={cn('border-t border-divider pb-4', framed ? 'px-6.5 pt-5' : 'px-5 pt-3')} data-sheet-footer inert={justOpened || undefined}>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
             {changing ? (
               <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
             ) : buttons.length > 0 && (
-              <CardAnswers card={card} answers={buttons} place="sheet" hides={hides} busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
+              <CardAnswers card={card} answers={buttons} place="sheet" hides={hides} busy={busy} unread={unread} waits={waits} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
                 onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
             )}
           </div>

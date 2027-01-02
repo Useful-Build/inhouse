@@ -22,7 +22,7 @@ import { fakeSet, hook, hubCall, requestAction, setCeiling, type FakeSwitches } 
 import { createChat } from '../api/chat-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { dock, frontCard, turnTo } from '../support/today-ring.js'
-import { openRequest } from '../support/approvals.js'
+import { cardPanel, openRequest } from '../support/approvals.js'
 
 const dana = actor('memberA')
 const ITEM = 'p_e2eFixFromTodayAAAAAAA'
@@ -121,9 +121,9 @@ test.describe('a fix from Today', () => {
       await openRequest(page, card)
       await expect(card.locator('[data-step]')).toHaveCount(3)
       await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
-      await card.locator('[data-step="2"] button[aria-expanded]').click()
-      await expect(card.locator('[data-step="2"] [data-step-details]')).toContainText(tag)
-      await card.getByRole('button', { name: 'Approve all 3 steps' }).click()
+      await card.getByRole('button', { name: /^Show all 3 steps: / }).click()
+      await expect(cardPanel(page).locator('[data-step="2"] [data-step-details]')).toContainText(tag)
+      await cardPanel(page).getByRole('button', { name: 'Approve all 3 steps' }).click()
 
       await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 45_000 })
       await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Needs a check$/, /Didn't run$/])

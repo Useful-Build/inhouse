@@ -103,7 +103,7 @@ A value the base scales can't express becomes an `--app-*` token, named by role,
 | Letter spacing | `tracking-card` -0.01, `section` -0.015 (xl heads), `stat` -0.02, `tight` -0.025 (stock), `heading` -0.03 (2xl heads), `title` -0.035 (base), `display` -0.04, `caps` .04, `label` .05em (base) | |
 | Line height | `leading-figure` 1.05, `hero` 1.08, `title` 1.1 (page titles), `heading` 1.15, `icon` 1.2, `card` 1.3, `note` 1.35, `menu` 1.4, `prose` 1.55, `reading` 1.6 | stock `leading-normal` is 1.5 |
 | Type | `text-hero` (Today's greeting, fluid 26 to 34px), `text-window-title` (the review window's title, 22px), `text-parent` (a component's text takes its parent's size) | |
-| The approval card | `bg-answer-tint` (a quiet answer's moving highlight, Open's hover), `shadow-answer` (the main answer's lift), `text-approval-title`, `text-approval-meta`, `text-approval-row`, `text-approval-run-title`, `text-approval-small`, `tracking-approval-title`, `rounded-approval-open` (the card's Open). Spec: `docs/history/2026-12-18-approval-card.md` §8 | 22, 12.5, 13.5, 14.5, 11.5px; -0.024em; 7px |
+| The approval card | `bg-answer-tint` (a quiet answer's moving highlight, Open's hover), `shadow-answer` (the main answer's lift), `text-approval-title`, `text-approval-meta`, `text-approval-row`, `text-approval-run-title`, `text-approval-small`, `tracking-approval-title`, `rounded-approval-open` (the card's Open). On Approvals on a computer: `min-h-approval-card` (every card's one height, `CardFrame.tsx`), `text-approval-hero` (its one fact), `w-approval-panel` (its Show all panel). Spec: `docs/history/2026-12-18-approval-card.md` §8 | 22, 12.5, 13.5, 14.5, 11.5px; -0.024em; 7px; 328px, 32px, 560px |
 | Focus and pick | `shadow-composer-focus` (float plus halo), `shadow-selected` (a 2px ink ring on a picked card) | |
 | The sidebar | `side-on-card` (the drawer: a hovered row takes `--accent`), `[data-side-moving]` on the app's split (its panes ease on a collapse, shell/split.tsx, with `--app-side-ease`, and stop with reduced motion), `side-rule` (the hairline on the main column). The selected row is a fill (`bg-fill-hover`), not a marker | |
 | Lines and fills | `border-hairline` 1.5px, `bg-topbar-fade`, `bg-hatch-wait`, `bg-hatch-approval` (its stripe is `--app-hatch-approval-stripe`, warning at 40%) | |
@@ -186,7 +186,8 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
   (`text-base font-medium`), then its words and its seconds (`text-sm`, muted; `text-warning-text` for why one failed).
   The house (`HelperFace.tsx`, `--app-helper-*`) is the logo's own as a bare outline. Never put it in the logo's tile,
   close its eyes when it's done, or shade it. (A mode's card on Settings > Models does show it in the tile, in its own three
-  poses: `ModeFace.tsx`.) Once the answer starts the houses line up, 3px apart, in the steps row. The
+  poses: `ModeFace.tsx`.) On a Today card's suggestion it stands still (`src/screens/today/NoteHouse.tsx`). Once the answer
+  starts the houses line up, 3px apart, in the steps row. The
   line is `aria-live="off"` while it's a toggle (the sr-only status still says each step once), so the rows' ticking
   seconds aren't read out.
 - **The one step timing:** a helper row's seconds ("7s") are a step timing, which DESIGN.md says to leave
