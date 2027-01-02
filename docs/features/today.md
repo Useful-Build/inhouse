@@ -430,7 +430,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hears it as a sentence. The `stock-reads` task records each counted product's units by store and brand-local day as it
             reads them (`stock_day_levels`, migration 0967, kept 16 days): the day keeps its newest read, and the line's last
             point is the number the card counts. A store connected to read only has its line
-            too: its days are kept by its connection, so it starts again when the store is reconnected, or gets its write app. With
+            too: its days are kept by its connection date, which a token renewal doesn't change; it starts again when the store gets
+            its write app. With
             fewer than 3 days recorded before the card's own, or days that don't read, the card is as it was without a line, with no frame and no words about it. With stock on its
             way, the line is of the units on hand: it ends on the day those are gone at the card's pace, reads "6 on hand today, 60 on the way",
             and tells a screen reader the same; the title's day still counts those on the way. However far off the end is, the days read
@@ -441,7 +442,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/stock/day-levels.test.ts (the days recorded, by shop, and how long they stay), shared/stock-days.test.ts,
+            server/stock/day-levels.test.ts (the days recorded, by store, and how long they stay), shared/stock-days.test.ts,
             src/charts/small-line.test.ts, src/screens/today/stock-chart.test.ts, src/screens/today/stock-card-loading.test.ts and src/screens/today/stock-card.test.ts (the card's line, before and after its code loads, and the
             card without one), e2e/today-ring.spec.ts and the `act-today-stock` state (e2e/visual.spec.ts, e2e/a11y.spec.ts),
             server/mcp/tools/supply/supply.test.ts, the days a variant could sell (server/stock/task.test.ts),

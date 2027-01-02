@@ -1189,7 +1189,7 @@
   --animate-mark-2: m2 4.62s var(--ease-in-out) infinite;
   --animate-mark-3: m3 4.62s var(--ease-in-out) infinite;
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
-  --animate-spark: ih-spark 2.6s cubic-bezier(.45, 0, .55, 1) infinite;  /* a working helper's spark twinkles */
+  --animate-spark: ih-spark 2.6s cubic-bezier(.45, 0, .55, 1) infinite;  /* the spark twinkles while a draft is written */
   --animate-edge-light: ih-edge 4.4s linear infinite;  /* a working task's row: one lap of its edge light (EDGE_LAP_MS) */
 }
 

@@ -1,8 +1,10 @@
-// Accessibility: axe (WCAG 2.1 A and AA) on the main pages and pop-ups in states.ts, light and dark, at desktop size.
+// Accessibility: axe (WCAG 2.1 A and AA) on the main pages and pop-ups in states.ts and states-a11y.ts, light and dark,
+// at desktop size.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
 import type { Result } from 'axe-core'
+import { A11Y_STATES } from './states-a11y.js'
 import { openState, STATES, THEMES } from './states.js'
 
 // Known issues that need a design call or a structural change. Each one skips a single rule on nodes inside
@@ -26,7 +28,7 @@ async function remaining(page: Page, state: string, v: Result) {
 }
 
 for (const theme of THEMES) {
-  for (const s of STATES.filter(x => x.a11y)) {
+  for (const s of [...STATES.filter(x => x.a11y), ...A11Y_STATES]) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
       // Radix pop-ups fade and zoom in; axe reads colors mid-animation as low contrast, so wait for finite animations to end.

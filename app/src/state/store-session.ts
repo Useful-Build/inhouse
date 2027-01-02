@@ -236,6 +236,8 @@ export function writeSession(mine: SavedSession): void {
 export function forgetSession(): void {
   base = null
   localStorage.removeItem(SESSION_KEY)
+  // Nothing writes this one now, but a tab an older build wrote it in keeps a member's tool ids until the tab closes.
+  sessionStorage.removeItem('inhouse.ui.crew')
 }
 
 /**

@@ -33,18 +33,25 @@ const MARK = 'ÆmsgÆ'
 const params: fc.Parameters<unknown> = { numRuns: runs('default') }
 
 let storage: Map<string, string>
+let tabStorage: Map<string, string>
 let writes: number
 let listeners: { pagehide: (() => void)[] }
 /** Every page of a test, to leave at its end: a save one still has planned must not land in the next test's storage. */
 let pages: (() => void)[] = []
 beforeEach(() => {
   storage = new Map()
+  tabStorage = new Map()
   writes = 0
   listeners = { pagehide: [] }
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => { writes++; storage.set(k, v) },
     removeItem: (k: string) => { storage.delete(k) },
+  })
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => tabStorage.get(k) ?? null,
+    setItem: (k: string, v: string) => { tabStorage.set(k, v) },
+    removeItem: (k: string) => { tabStorage.delete(k) },
   })
   vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') { listeners.pagehide.push(fn); pages.push(fn) } } })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -634,8 +641,11 @@ describe('the saved session is the signed-in member\'s', () => {
     again.store.useUi.setState({ todayDraft: 'typed just before' })
     const { endSession } = await import('./store-session')
     localStorage.setItem('inhouse.figure-sizes', '[["abc",640,300]]')
+    // A tab an older build wrote its helpers' tools in.
+    sessionStorage.setItem('inhouse.ui.crew', '{"member":"m_Before"}')
     endSession()
     expect(storage.has(KEY)).toBe(false)
+    expect(tabStorage.has('inhouse.ui.crew'), 'the old build\'s key goes too').toBe(false)
     expect(storage.has('inhouse.figure-sizes'), 'the diagram sizes kept across tabs go too').toBe(false)
     again.leave()
     expect(storage.has(KEY), 'pagehide saved it again').toBe(false)

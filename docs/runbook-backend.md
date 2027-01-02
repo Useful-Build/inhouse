@@ -337,12 +337,13 @@ Today and in the reorder plan, and nothing says so.
 2. Release the hub with the new shop, client ID and secret (the write app's too, if it's used), and set
    `SHOPIFY_WEBHOOK_SECRETS` on the product Worker to the new apps' secrets.
 3. Required: once the new hub is live, clear the old shop's numbers in the brand's D1:
-   `DELETE FROM today_summaries; DELETE FROM today_figure_days; DELETE FROM stock_sales_days; DELETE FROM stock_levels;`
+   `DELETE FROM today_summaries; DELETE FROM today_figure_days; DELETE FROM stock_sales_days; DELETE FROM stock_levels; DELETE FROM stock_day_levels;`
 4. Resume, then open Routines, the store check, and press Run now.
 
 **Verify.** Plugins shows Shopify connected. Today's sales match the new shop's own numbers for the same days.
 
-**Roll back.** The same steps with the old shop. The cleared numbers are read again from the shop.
+**Roll back.** The same steps with the old shop. The cleared numbers are read again from the shop, except past days of stock, which can't be: the low
+stock card's line starts again and needs 3 days before it draws.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
