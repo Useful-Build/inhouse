@@ -54,4 +54,15 @@ describe('live words on attach', () => {
     h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'He'), text(5, '!')] })
     expect(lives(await page(h, a.runId))).toEqual([])
   }))
+
+  it('a call answered while the model still writes takes no words away', () => inAgent(async h => {
+    const { a, hash } = await answering(h)
+    const sdk = (type: string, block: Record<string, unknown>) => ({ type: 'sdk' as const, truncated: false, message: { type, parent_tool_use_id: null, message: { content: [block] } } })
+    h.push(a.turnId, sdk('assistant', { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} }))
+    h.core.liveFrames(hash, { turnId: a.turnId, frames: [{ ...text(0, 'Hel'), after: 2 }] })
+    h.push(a.turnId, sdk('user', { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }))
+    await settle()
+    expect(h.events(a.runId).at(-1)!.type).toBe('step.ended')
+    expect(lives(await page(h, a.runId))).toEqual([{ type: 'live', runId: a.runId, frames: [{ kind: 'text', turnId: a.turnId, block: 0, offset: 0, text: 'Hel' }] }])
+  }))
 })
