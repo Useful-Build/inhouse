@@ -345,9 +345,10 @@ export class SocketHub implements LiveNotices {
 
   /** A chat event was stored (core.ts's `emit`, in its synchronous step). Never throws: one bad socket stops nothing. */
   onEvent(e: StoredEvent) {
-    // The same rule as the browser's: any stored event of the turn holds, or comes after, the words so far.
+    // The same rule as the browser's: any stored event of the turn holds, or comes after, the words so far. Not a step's
+    // end: a call can be answered while the model still writes.
     const held = this.words.get(e.runId)
-    if (held !== undefined && 'turnId' in e.event && e.event.turnId === held.turnId) {
+    if (held !== undefined && e.event.type !== 'step.ended' && 'turnId' in e.event && e.event.turnId === held.turnId) {
       held.state = null
       held.blocks.clear()
     }

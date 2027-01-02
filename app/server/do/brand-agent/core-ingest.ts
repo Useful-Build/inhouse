@@ -503,6 +503,8 @@ export class AgentCoreIngest extends AgentCoreStart {
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
+    // Stored, so a tab that joins mid-answer knows the step is over: the live Thinking after it is never kept.
+    if (turnId === t.turn_id && row.parent === null && row.step_id !== null) this.emit(t.run_id, turnId, { type: 'step.ended', turnId, stepId: row.step_id })
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'

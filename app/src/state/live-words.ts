@@ -5,7 +5,8 @@
 //   - a block's text grows only at its end: a frame at any other offset drops the block (a frame was lost), except
 //     offset 0, which is the whole block so far (sent after an attach) and takes what is held's place;
 //   - any stored event of the turn drops the live text (its stored part, or a step after it, holds those words), and the
-//     blocks it had are closed, so a late frame of one never shows it again;
+//     blocks it had are closed, so a late frame of one never shows it again. Not a step's end (`step.ended`): a call can
+//     be answered while the model still writes;
 //   - the turn's end (finished or cancelled), the person's Stop, or the run's end, drops everything.
 // The newest live state is kept until the turn's next stored event, so the status line says whichever is newer.
 import { useSyncExternalStore } from 'react'
@@ -68,7 +69,7 @@ export const liveKey = (turnId: string, block: number): string => `live:${turnId
 export function withStored(cur: LiveTurn | undefined, ev: RunFrame['event']): { turn: LiveTurn | undefined; shown: { id: string; key: string } | null } {
   if (cur === undefined) return { turn: cur, shown: null }
   if (ev.type === 'run.finished') return { turn: undefined, shown: null }
-  if (!('turnId' in ev) || ev.turnId !== cur.turnId) return { turn: cur, shown: null }
+  if (!('turnId' in ev) || ev.turnId !== cur.turnId || ev.type === 'step.ended') return { turn: cur, shown: null }
   const first = cur.blocks.find(b => b.text.length > 0)
   const shown = ev.type === 'part' && ev.part.type === 'text' && first !== undefined ? { id: ev.messageId, key: liveKey(cur.turnId, first.block) } : null
   if (ev.type === 'turn.finished' || ev.type === 'turn.cancelled') return { turn: ended(cur), shown }

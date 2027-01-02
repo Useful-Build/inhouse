@@ -137,7 +137,6 @@
   --app-sidebar: 252px;
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
   --app-settings-nav: 236px;
-  --app-library-nav: 236px;
   --app-today-column: 720px;      /* Today's column */
   --app-chat-column: 880px;       /* a chat's message column */
   --app-composer-width: 720px;    /* the composer's column on every screen */
@@ -166,13 +165,13 @@
   --app-menu-tools: 300px;
   /* One height for every pop-up list (the tools menu, notifications): six and a half 36px rows, so a longer list shows it scrolls. */
   --app-list-cap: 234px;
-  --app-menu-mode: 380px;
+  --app-menu-mode: 256px;  /* the mode picker with its three words: 240px of switch and 8px round it */
   --app-menu-mode-phone: 320px;
   --app-menu-account: min(270px, calc(100vw - 36px));
   --app-popover-notifications: min(380px, calc(100vw - 36px));
   --app-select-menu: min(320px, calc(100vw - 32px));
-  --app-problem-panel: min(540px, calc(100vw - 40px));
-  --app-run-panel-wide: min(940px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
+  --app-problem-panel: min(560px, calc(100vw - 40px));
+  --app-run-panel-wide: min(960px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
   --app-activity-panel: min(440px, calc(100vw - 40px)); /* an Activity line, opened */
 
   /* windows (Window sizes): the width, where the top sits and the tallest it gets. On desktop a window centers in the room
@@ -182,7 +181,9 @@
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
-  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
+  --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the review window, and the file viewer on a phone */
+  --app-window-file: min(1000px, calc(100vw - var(--app-side-offset) - 40px)); /* the file viewer: one size for every file */
+  --app-window-file-height: min(640px, calc(100dvh - 48px));
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
   --app-window-top: 6vh;
   --app-window-top-wide: 14vh;  /* a wide, short window (the review window) */
@@ -266,7 +267,8 @@
   --app-cove-shadow: rgba(17, 17, 22, .058);
 
   /* card grids (CardGrid sizes): the narrowest a card gets before the row wraps */
-  --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
+  /* the Library's gallery: three tiles to a row at 1440, two at 1100 and on down to 600px of files, then one */
+  --app-grid-cards-sm: repeat(auto-fill, minmax(max(min(260px, 100%), min(340px, calc(50% - 10px))), 1fr));
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
   --app-grid-plugin-cards: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); /* Connectors and Skills: two to a row beside the sidebar */
@@ -293,6 +295,8 @@
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
   --app-text-window-title: 22px;               /* the review window's title */
   --app-text-plugin-lead: 17px;                /* a Plugins list with nothing in it: what that means */
+  --app-text-routine-when: 17px;               /* a routine's schedule, at the head of its panel */
+  --app-text-routine-gone: 14.5px;             /* a deleted routine's name */
   --app-tracking-card: -0.01em;
   --app-tracking-section: -0.015em;
   --app-tracking-stat: -0.02em;
@@ -584,7 +588,6 @@
   --container-sidebar: var(--app-sidebar);
   --container-sidebar-rail: var(--app-sidebar-rail);
   --container-settings-nav: var(--app-settings-nav);
-  --container-library-nav: var(--app-library-nav);
   --container-today-column: var(--app-today-column);
   --container-chat-column: var(--app-chat-column);
   --container-composer: var(--app-composer-width);
@@ -616,6 +619,7 @@
   --container-window-sm: var(--app-window-sm);
   --container-window-md: var(--app-window-md);
   --container-window-lg: var(--app-window-lg);
+  --container-window-file: var(--app-window-file);
   --container-window-xl: var(--app-window-xl);
   --inset-window: var(--app-window-top);
   --inset-window-sm: var(--app-window-top-sm);
@@ -625,6 +629,7 @@
   /* max-h-window-max: not --spacing-window-lg, which w-window-lg would read before --container-window-lg */
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
+  --spacing-window-file-height: var(--app-window-file-height);
   --spacing-window-max-wide: var(--app-window-max-wide);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
@@ -892,16 +897,43 @@
   --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
   --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
   --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
+  /* The mode picker (ModePicker.tsx): a plain pill on a track. The glass is what the pill turns to while it moves, and only
+   * mode-pill.ts reads it, for its drawing. */
+  --app-mode-track: #f0f0f2;
+  --app-mode-pill: #ffffff;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(16, 20, 36, .05), 0 1px 2px rgba(16, 20, 36, .08), 0 2px 6px rgba(16, 20, 36, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .16);
+  --app-glass-veil: rgba(255, 255, 255, .2);        /* the light it lets in */
+  --app-glass-shine: rgba(255, 255, 255, .5);       /* its lit top, and its foot */
+  --app-glass-foot: rgba(255, 255, 255, .16);
+  --app-glass-none: rgba(255, 255, 255, 0);         /* between them: clear white, so the fade never greys */
+  --app-glass-edge: rgba(255, 255, 255, 1);         /* its edge: lit at two corners, a fine line between */
+  --app-glass-rim: rgba(24, 28, 48, .13);
+  --app-glass-edge-foot: rgba(255, 255, 255, .75);
 }
 .dark {
   --app-slab-top: #232329;
   --app-shadow-slab: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 80px -36px rgba(0, 0, 0, .95);
+  --app-mode-track: #18181c;
+  --app-mode-pill: #42424b;
+  --app-shadow-mode-pill: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .05);
+  --app-glass-shadow: rgba(16, 20, 36, .5);
+  --app-glass-veil: rgba(66, 66, 75, .05);
+  --app-glass-shine: rgba(255, 255, 255, .1);
+  --app-glass-foot: rgba(255, 255, 255, .03);
+  --app-glass-none: rgba(255, 255, 255, 0);
+  --app-glass-edge: rgba(255, 255, 255, .42);
+  --app-glass-rim: rgba(255, 255, 255, .1);
+  --app-glass-edge-foot: rgba(255, 255, 255, .315);
 }
 @theme inline {
   --radius-composer-pill: var(--app-composer-pill);
   --radius-composer-open: var(--app-composer-open);
   --radius-composer-chip: var(--app-composer-chip);
   --shadow-slab: var(--app-shadow-slab);
+  --shadow-mode-pill: var(--app-shadow-mode-pill);
+  --color-mode-track: var(--app-mode-track);
+  --color-mode-pill: var(--app-mode-pill);
   --background-image-slab: var(--app-slab);
 }
 /* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */
@@ -1164,6 +1196,8 @@
   --text-window-title: var(--app-text-window-title);
   --text-chip: var(--app-text-chip);
   --text-plugin-lead: var(--app-text-plugin-lead);
+  --text-routine-when: var(--app-text-routine-when);
+  --text-routine-gone: var(--app-text-routine-gone);
   --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }
@@ -1176,6 +1210,14 @@
 }
 /* A picked segment: muted text inside it steps up so it keeps 4.5:1 on --fill-picked (Segmented puts it on its items). */
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
+/* The Library's file window, stepping to another file: its preview slides in from that side (`data-step`, 1 or -1). */
+@utility file-step {
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-step="1"] { --app-file-from: 26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+    &[data-step="-1"] { --app-file-from: -26px; animation: file-step .32s cubic-bezier(.22, 1, .36, 1); }
+  }
+}
+@keyframes file-step { from { opacity: 0; transform: translateX(var(--app-file-from)); } }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
 /* Klaviyo's mark is a black flag, and the notch in its right edge is all that tells it from a black block: the next tile

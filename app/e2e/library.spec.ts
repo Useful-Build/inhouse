@@ -2,20 +2,20 @@
 // and its link back, Select, Delete and Undo.
 import { expect, fxFor, test } from './support/fx.js'
 import { showAll } from './support/show-all.js'
+import { libraryTitle, openSearch, pickPlace, placeButton, placeCounts } from './support/library.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 
 async function start(page: Page, hash = '#/library') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(hash === '#/library' ? 'All files' : /things need you today/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(hash === '#/library' ? 'Library' : /things need you today/)
   if (hash === '#/library') await showAll(page, cards(page))
 }
 
 const TABS = ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']
 const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'File type' })
 const tab = (page: Page, name: string) => tabs(page).getByRole('radio', { name: new RegExp(`^${name} \\d+$`) })
-const places = (page: Page) => page.getByRole('navigation', { name: 'Library places' })
 const cards = (page: Page) => page.getByRole('list', { name: 'Files' }).getByRole('listitem')
 const view = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name })
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
@@ -53,7 +53,7 @@ test('Library is in the sidebar, third in the first group after Approvals, and C
   await expect(nav.getByRole('button').nth(1)).toContainText('Approvals')
   await expect(nav.getByRole('button').nth(2)).toHaveText(/Library$/)
   await nav.getByRole('button', { name: 'Library' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(libraryTitle(page)).toBeVisible()
   await expect(nav.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-current', 'page')
   expect(new URL(page.url()).hash).toBe('#/library')
 })
@@ -85,34 +85,41 @@ test('Tabs filter the files and their counts match what shows', async ({ page })
   await expect(cards(page).filter({ hasText: 'packing-bench-walkthrough.mp4' })).toHaveCount(1)
 })
 
-test('Places filter the files, the title follows and the counts add up', async ({ page }) => {
+test('The folder menu filters the files by where they came from, its counts add up, and its x shows everything again', async ({ page }) => {
   await start(page)
   const all = await countOf(page, 'All')
   const names = ['Tasks', 'Routines', 'Approvals', 'Uploaded by the team']
+  const counts = await placeCounts(page)
+  expect(Object.keys(counts)).toEqual(['Everywhere', ...names, 'Recently deleted'])
+  expect(counts.Everywhere).toBe(all)
   let sum = 0
   for (const n of names) {
-    const btn = places(page).getByRole('button', { name: new RegExp(`^${n} \\d+$`) })
-    const c = Number((await btn.innerText()).replace(/\D/g, ''))
+    const c = counts[n]!
     sum += c
-    await btn.click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(n)
-    await expect(btn).toHaveAttribute('aria-pressed', 'true')
+    await pickPlace(page, n)
+    // The title stays; the folder icon turns into a pill with the place's name.
+    await expect(libraryTitle(page)).toBeVisible()
+    await expect(placeButton(page)).toHaveText(new RegExp(`${n}$`))
     expect(await countOf(page, 'All')).toBe(c)
     await showAll(page, cards(page))
     await expect(cards(page)).toHaveCount(c)
   }
   expect(sum).toBe(all)
   // Approvals are all documents: the other tabs stay, empty.
-  await places(page).getByRole('button', { name: /^Approvals/ }).click()
+  await pickPlace(page, 'Approvals')
   await tab(page, 'Images').click()
-  await expect(page.getByText('No files under Images here yet.')).toBeVisible()
-  await places(page).getByRole('button', { name: /^All files/ }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByText('No files match', { exact: true })).toBeVisible()
+  await expect(page.getByText('Try another type or place.')).toBeVisible()
+  // The x on the pill goes back to everywhere, and the focus to the icon it leaves.
+  await page.getByRole('button', { name: 'Show files from everywhere' }).click()
+  await expect(placeButton(page)).toHaveAccessibleName('Where files came from: Everywhere')
+  await expect(placeButton(page)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Show files from everywhere' })).toHaveCount(0)
 })
 
 test('Search filters by name across the current tab and place, and has an empty state', async ({ page }) => {
   await start(page)
-  const box = page.getByRole('searchbox', { name: 'Search library' })
+  const box = await openSearch(page)
   await box.fill('kestrel')
   const n = await cards(page).count()
   expect(n).toBeGreaterThanOrEqual(3)
@@ -122,12 +129,24 @@ test('Search filters by name across the current tab and place, and has an empty 
   await expect(cards(page)).toHaveCount(1)
   await expect(cards(page).first()).toContainText('kestrel-delivery-times.png')
   await tab(page, 'All').click()
-  await places(page).getByRole('button', { name: /^Uploaded by the team/ }).click()
+  await pickPlace(page, 'Uploaded by the team')
   await expect(cards(page)).toHaveCount(3)
   await box.fill('zzzz')
-  await expect(page.getByText('No files match "zzzz".')).toBeVisible()
+  await expect(page.getByText('Nothing here matches “zzzz”.')).toBeVisible()
   await expect(cards(page)).toHaveCount(0)
+  // The x clears the search and closes it, back to its icon.
   await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(cards(page).first()).toBeVisible()
+  await expect(box).toHaveCount(0)
+  const icon = page.getByRole('button', { name: 'Search library', exact: true })
+  await expect(icon).toBeFocused()
+  // / opens it, Escape clears and closes it.
+  await page.keyboard.press('/')
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('')
+  await box.fill('zzzz')
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
   await expect(cards(page).first()).toBeVisible()
 })
 
@@ -169,7 +188,7 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
   const card = (name: string) => cards(page).filter({ hasText: name }).first()
   // Every card carries its type's tag, then the name and when and where it came from.
   await expect(card('friday-email-draft.md').locator('[data-tile]')).toContainText('MD')
-  await expect(card('stuck-orders-over-3-days.csv')).toContainText('Today · Task: Stuck orders over 3 days')
+  await expect(card('stuck-orders-over-3-days.csv')).toContainText('Nov 16, Task: Stuck orders over 3 days')
 
   // Markdown: the heading as plain words, on the app's own sheet.
   const md = card('friday-email-draft.md').locator('[data-sheet="drawn"]')
@@ -208,10 +227,12 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
   await expect(page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // A line cut short shows whole in a tooltip on hover; the card's menu shows in the tile's corner.
+  // A line cut short shows whole in a tooltip on hover (two narrower tiles to a row cut this one; at 1440 it fits); the
+  // card's menu shows in the tile's corner.
   // The pointer first leaves the spot it pressed: the app's tooltips never open there (src/ui/tooltip.tsx), and the
   // scroll can bring this card under it.
   const approval = card('amazon-fee-reimbursement-case.pdf')
+  await page.setViewportSize({ width: 960, height: 900 })
   await approval.scrollIntoViewIfNeeded()
   await page.mouse.move(0, 0)
   await approval.locator('[data-tile]').hover()
@@ -234,9 +255,9 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('312 B')
   await expect(v).toContainText('7:43 AM')
   await expect(v).toContainText('Inhouse agent')
-  await expect(v).toContainText('Task: Stuck orders over 3 days')
+  await expect(v).toContainText(/\d+ of \d+/)
   await expect(v.getByText('#4807')).toBeVisible()
-  await v.getByRole('button', { name: 'Task: Stuck orders over 3 days Open the task', exact: true }).click()
+  await v.getByRole('button', { name: 'Stuck orders over 3 days Open the task', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Stuck orders over 3 days' })).toHaveAttribute('aria-current', 'page')
@@ -374,7 +395,7 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(cards(page)).toHaveCount(total - 3)
   await expect(tab(page, 'All')).toHaveText(`All ${total - 3}`)
-  await expect(places(page).getByRole('button', { name: /^All files/ })).toContainText(String(total - 3))
+  expect((await placeCounts(page)).Everywhere).toBe(total - 3)
   await expect(bar).toHaveCount(0)
   const toast = page.getByRole('status').filter({ hasText: 'Deleted 3 files' })
   await expect(toast).toBeVisible()
@@ -388,7 +409,7 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await cards(page).filter({ hasText: 'team-calendar-nov.ics' }).click()
   await page.getByRole('toolbar', { name: 'Selected files' }).getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(page.getByText('Deleted 1 file').first()).toBeVisible()
+  await expect(page.getByText('Deleted team-calendar-nov.ics.').first()).toBeVisible()
   await page.reload()
   await showAll(page, cards(page))
   await expect(cards(page)).toHaveCount(total - 1)
@@ -405,7 +426,7 @@ test('the sample HTML dashboard opens in the viewer\'s sandboxed frame and its o
   await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
   const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(v).toContainText('HTML page')
-  await expect(v).toContainText('Task: Weekly numbers, Nov 7 to 13')
+  await expect(v).toContainText('Weekly numbers, Nov 7 to 13')
   const frame = v.locator('iframe')
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
   await expect(frame).toHaveAttribute('title', 'Preview of weekly-numbers-dashboard.html')

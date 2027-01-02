@@ -81,6 +81,14 @@ describe('a real Library file in the viewer', () => {
   })
 })
 
+test.each([['video', 'MP4'], ['audio', 'M4A']] as const)('a %s that will not play asks the client, which knows an ended sign-in', async (media, type) => {
+  const check = vi.spyOn(agent, 'checkLibraryFile').mockResolvedValue()
+  await render(file({ type, name: `clip.${type.toLowerCase()}`, kind: 'media', media, src: '/api/library/f1/download' }))
+  expect(check).not.toHaveBeenCalled()
+  act(() => { host.querySelector(media)!.dispatchEvent(new Event('error')) })
+  expect(check.mock.calls).toEqual([['f1']])
+})
+
 test('a Word file says it has no preview', async () => {
   vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue('/api/library/f1/download')
   await render(file({ type: 'DOCX', name: 'letter.docx' }))

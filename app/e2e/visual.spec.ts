@@ -5,6 +5,7 @@ import { expect, test } from './csp.js'
 import type { Locator, Page } from '@playwright/test'
 import { approvalsCounted, atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
+import { openSearch, pickPlace, placeButton, placeItem } from './support/library.js'
 
 const TODAY_BUSY = STATES.find(s => s.name === 'act-today-busy')
 if (!TODAY_BUSY) throw new Error('The Today busy visual state is missing.')
@@ -90,10 +91,58 @@ for (const theme of THEMES) {
   for (const s of STATES) {
     test(`${theme} · ${s.name}`, async ({ page }) => {
       await openState(page, s, theme)
-      if (!s.act) await growToContent(page)
+      if (!s.act || s.whole) await growToContent(page)
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }
+}
+
+// The Library's header at work and its other places, as the approved pictures draw them: the folder menu open, a search with
+// the sort menu open, the deleted files, and the gallery at 1100 wide. Desktop only (decision 0031).
+const LIBRARY = STATES.find(s => s.name === 'act-library')!
+for (const theme of THEMES) {
+  test(`${theme} · library-header`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, LIBRARY, theme)
+    await placeButton(page).click()
+    await expect(placeItem(page, 'Recently deleted')).toHaveAccessibleName(/0$/)
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-folder-menu.png`)
+    await page.keyboard.press('Escape')
+
+    await (await openSearch(page)).fill('refund')
+    await page.getByRole('button', { name: 'Sort: Newest', exact: true }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'Newest', exact: true })).toBeVisible()
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-search.png`)
+  })
+
+  test(`${theme} · library-deleted`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, LIBRARY, theme)
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    const files = page.getByRole('list', { name: 'Files' }).getByRole('listitem')
+    for (const name of ['refunds-by-product.png', 'shopify-orders-last-7-days.csv', 'friday-email-draft.md']) await files.filter({ hasText: name }).click()
+    await page.getByRole('toolbar', { name: 'Selected files' }).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(files).toHaveCount(15)
+    await pickPlace(page, 'Recently deleted')
+    await expect(files).toHaveCount(3)
+    // The pointer leaves first: a toast under it never goes.
+    await pointerAway(page)
+    await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 30_000 })
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-library-deleted.png`)
+  })
+
+  test(`${theme} · library-1100`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await openState(page, LIBRARY, theme)
+    await expect(page).toHaveScreenshot(`${theme}-library-1100.png`)
+  })
 }
 
 // The page shots let 100 pixels change, which is more than a badge's digit or a small icon, and their per-pixel threshold

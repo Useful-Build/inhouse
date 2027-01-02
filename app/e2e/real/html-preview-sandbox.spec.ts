@@ -48,7 +48,7 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   const dialogs: string[] = []
   page.on('dialog', d => { dialogs.push(`${d.type()}: ${d.message()}`); void d.accept() })
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   // A violation event fires only in the document that broke the policy, so this list is the app page's alone.
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
@@ -122,7 +122,7 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
   const tried: Request[] = []
   page.on('request', r => { if (onAway(r.url())) tried.push(r) })
   await open(page, 'dana', '#/library')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Library')
   await page.evaluate(() => {
     const w = window as unknown as { appViolations: string[] }
     w.appViolations = []

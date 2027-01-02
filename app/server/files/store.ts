@@ -21,7 +21,7 @@ import type { z } from 'zod'
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityGuard } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
-import { writeStamp } from '../db/ids.ts'
+import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { libraryKey, smallPictureKey } from '../db/r2-keys.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, storage, stmt } from '../db/sql.ts'
@@ -46,6 +46,8 @@ export interface LibraryRow {
   owner_id: string | null
   chat_title: string | null
   chat_deleted: 0 | 1 | null
+  /** The routine whose run made the file, by its name now; null on any other file. */
+  routine_name: string | null
   /** An upload's uploader; null on a chat output. */
   created_by: string | null
   /** The chat owner's (an output) or uploader's (an upload) current name; null for a former member. */
@@ -90,7 +92,9 @@ export type OwnReader = { person: string } | { chat: string }
 const outputs = (from: string, seen = `NOT ${KEPT_APART}`) => `
   SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
     f.created_at_ms AS at_ms, f.r2_key AS r2_key, f.chat_id AS chat_id, c.owner_id AS owner_id, COALESCE(c.custom_title, c.title) AS chat_title,
-    CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted, NULL AS created_by,
+    CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted,
+    CASE WHEN c.owner_id = '${SYSTEM_MEMBER_ID}' THEN (SELECT r.name FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id = f.chat_id LIMIT 1) END AS routine_name,
+    NULL AS created_by,
     (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256,
     COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
   FROM ${from}
@@ -99,7 +103,7 @@ const outputs = (from: string, seen = `NOT ${KEPT_APART}`) => `
 const uploads = (from: string) => `
   SELECT 'upload' AS source, u.id AS id, u.name AS name, u.content_type AS content_type, u.bytes AS bytes,
     u.created_at_ms AS at_ms, u.r2_key AS r2_key, NULL AS chat_id, NULL AS owner_id, NULL AS chat_title,
-    NULL AS chat_deleted, u.created_by AS created_by,
+    NULL AS chat_deleted, NULL AS routine_name, u.created_by AS created_by,
     (SELECT p.name FROM members p WHERE p.id = u.created_by AND p.pseudonymised_at_ms IS NULL) AS person_name, u.sha256 AS sha256,
     COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
   FROM ${from}

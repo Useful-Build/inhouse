@@ -137,7 +137,7 @@ for (const width of [1440, 390]) {
         // Today's composer opens (and shows its tools) once the field has focus.
         if (!phone) await page.getByRole('textbox', { name: 'Ask Inhouse' }).focus()
         await page.getByRole('button', { name: new RegExp(`^${label}`) }).click()
-        const menu = page.getByRole('menu')
+        const menu = name === 'model' ? page.getByRole('dialog', { name: 'Model', exact: true }) : page.getByRole('menu')
         await expect(menu).toHaveCount(1)
         await fits(menu, `composer ${name} menu`)
         if (name === 'model') await shot(page, 'model-menu')

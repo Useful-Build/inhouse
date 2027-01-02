@@ -11,15 +11,15 @@
 //     and what's next.
 // A live state is newer than every stored event before it (state/live-words.ts drops it at the turn's next one), so it
 // wins over a step's label until then. Never words the run didn't send (no placeholder of ours).
-// A step's label has no end of its own: it stands until the turn's next step or part. The image tools' is the one step
-// whose result is on screen before then, so its label ends with its pictures (`picturesIn`), not with the next event.
+// A step's label stands until its call is answered (`step.ended`), or the turn's next step or part; with several at once,
+// the newest still at work names the line. The image tools' result is on screen before its end is told, so its label ends
+// with its pictures (`picturesIn`). An answer from before the server told a step's end keeps the newest step's label.
 import { NOTICE } from '../../../shared/contract/chat-codes'
-import { IMAGE_TOOL_NAMES } from '../../../shared/step-label'
 import type { LiveTurn } from '../../state/live-words'
 import { placesOf } from './made-images'
 import { NOTICE_TEXT } from './notes'
-import { filesOfTurns, imageCallsOf } from './view'
-import type { ChatView } from './view'
+import { filesOfTurns, imageCallsOf, isImageStep } from './view'
+import type { ChatView, LiveStep } from './view'
 
 export const STARTING = 'Getting started'
 export const THINKING = 'Thinking'
@@ -63,23 +63,31 @@ export function liveBlocks(v: ChatView | undefined, live: LiveTurn | undefined):
 }
 
 /**
- * Whether the step the line would say is the image tools' and its pictures are all in: every image call of the turn that
- * wasn't refused has said its places, and each place has its picture or its reason. From the pictures' own state (the
- * tiles', `placesOf`), because nothing else ends the step: the Thinking of the model's next call is a live state, sent
- * only while a tab follows the run and never kept, so a chat opened mid-answer would say the agent still works on the
- * pictures it shows, through the whole call that writes the page, the PDF or the deck they go in.
+ * Whether the turn's pictures are all in: every image call of the turn that wasn't refused has said its places, and each
+ * place has its picture or its reason. From the pictures' own state (the tiles', `placesOf`): they are on screen before
+ * their step's end is told.
  */
-export function picturesIn(v: ChatView | undefined): boolean {
-  if (v?.live == null) return false
-  const isImages = (s: { tool?: string }) => s.tool !== undefined && IMAGE_TOOL_NAMES.has(s.tool)
-  const last = v.liveSteps.at(-1)
-  if (last === undefined || !isImages(last) || last.label !== v.thinking) return false
-  const turn = new Set([v.live])
+function picturesIn(v: ChatView): boolean {
+  const turn = new Set([v.live!])
   const calls = imageCallsOf(v, new Map(), turn)
   // A call says its places a moment after its step: until each has, one is still to come. A call that made nothing is a
   // failed step (the tool refuses), so it counts on neither side, and the call that tries again is still waited for.
-  if (calls.filter(c => c.notMade.length < c.count).length < v.liveSteps.filter(s => isImages(s) && !s.failed).length) return false
+  if (calls.filter(c => c.notMade.length < c.count).length < v.liveSteps.filter(s => isImageStep(s) && !s.failed).length) return false
   return placesOf(filesOfTurns(v, undefined, turn), calls).every(p => p.state !== 'waiting')
+}
+
+/**
+ * The live turn's steps still at work, oldest first: not one whose call was answered (`ended`). From stored events only:
+ * the Thinking of the model's next call is a live state, sent only while a tab follows the run and never kept, so a chat
+ * opened mid-answer would say a finished step's words through that whole call.
+ * None while the newest is an image step whose pictures are in and whose end isn't told yet: an older step may be over
+ * with no end told either (the demo, an answer from before ends were stored), so it doesn't get the line back.
+ */
+export function runningSteps(v: ChatView | undefined): LiveStep[] {
+  if (v?.live == null) return []
+  const open = v.liveSteps.filter(s => !s.ended)
+  const last = open.at(-1)
+  return last !== undefined && isImageStep(last) && picturesIn(v) ? [] : open
 }
 
 /**
@@ -94,9 +102,11 @@ export function statusLine(answering: boolean, v: ChatView | undefined, live: Li
   if (live === 'writing') return { kind: 'writing', text: WRITING }
   if (live === 'thinking') return { kind: 'thinking', text: THINKING }
   if (v?.writing) return card === null || card === 'answer' ? null : cardLook(card)
-  // An image step whose pictures are in is over: what holds the turn back says so, else the model is on to what's next.
-  const over = picturesIn(v)
-  if (v?.thinking && !over) return { kind: 'step', text: v.thinking }
+  // With every step over, what holds the turn back says so, else the model is on to what's next. The job's own line comes
+  // before any step.
+  const step = runningSteps(v).at(-1)
+  const over = step === undefined && v !== undefined && v.liveSteps.length > 0
+  if (v?.thinking && !over) return { kind: 'step', text: step?.label ?? v.thinking }
   if (v?.budgetWait) return { kind: 'held', text: NOTICE_TEXT[NOTICE.budgetBusy] }
   if (v?.notice?.code === NOTICE.poolBusy) return { kind: 'held', text: v.notice.text }
   if (over) return { kind: 'thinking', text: THINKING }

@@ -26,22 +26,27 @@ const SEARCH_SIZE = {
  * The one search box: a card-coloured field with an input's border, 38px like the large buttons beside it. A field,
  * never a fill, so it can't read as the selected row under it (the Settings and Library menus). `className` places it
  * in its row (`basis-55`, `flex-none`), never restyles it. `sm` is 32px, over a menu of small rows (Settings). `plugin` is
- * a Plugins page's, 40px beside its 40px buttons.
+ * a Plugins page's, 40px beside its 40px buttons. With `onClose` the box is one that opened from an icon: it takes the
+ * focus as it opens, its x always shows, and the x and Escape both clear and close it.
  */
-export function SearchBox({ value, onChange, placeholder, label, size = 'default', onKeyDown, className }: {
+export function SearchBox({ value, onChange, placeholder, label, size = 'default', onKeyDown, onClose, className }: {
   value: string; onChange: (v: string) => void; placeholder: string; label: string; size?: 'default' | 'sm' | 'plugin'; className?: string
   /** Keys the box doesn't use itself (Escape clears it): the arrow into the results, Enter on the first one. */
   onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void
+  onClose?: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const opens = onClose !== undefined
+  useEffect(() => { if (opens) input.current?.focus() }, [opens])
+  const clear = () => { onChange(''); if (onClose) onClose(); else input.current?.focus() }
   const phone = useUi(s => s.phone)
   return (
     <div className={cn('flex min-w-0 flex-1 items-center rounded-lg border border-input bg-card text-muted-foreground focus-within:border-border-strong focus-within:shadow-halo', SEARCH_SIZE[size], className)}>
       <Icon name="search" size={{ sm: 15, default: 17, plugin: 18 }[size]} />
       <Input ref={input} type="search" value={value} placeholder={placeholder} aria-label={label} autoComplete="off" spellCheck={false}
-        onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && value) { e.stopPropagation(); onChange('') } else onKeyDown?.(e) }}
+        onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && (value || onClose)) { e.stopPropagation(); onChange(''); onClose?.() } else onKeyDown?.(e) }}
         className="h-full flex-1 rounded-none border-0 bg-transparent p-0 text-parent focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none" />
-      {value && <IconButton icon="close" label="Clear search" tip={false} size={16} box="icon-sm" className={cn(phone && TAP)} onClick={() => { onChange(''); input.current?.focus() }} />}
+      {(value || onClose) && <IconButton icon="close" label="Clear search" tip={false} size={16} box="icon-sm" className={cn(phone && TAP)} onClick={clear} />}
     </div>
   )
 }

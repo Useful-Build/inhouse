@@ -5,7 +5,7 @@ import type { RoutineDef } from '../agent'
 import type { ClockTime, Instant, RoutineHistoryRun } from '../agent/types'
 import { daysBefore, fmtClock, fmtTime, fmtWeekday } from '../lib/format'
 import { display } from '../state/display'
-import { firstName, lastRunLine, morningReadTools, routineRunLines, whenOf } from '../state/derive'
+import { cap1, firstName, lastRunLine, morningReadTools, routineRunLines, whenOf } from '../state/derive'
 import type { Ctx, RoutineRunLine } from '../state/derive'
 import { RUN_OUTCOME } from './routine-run'
 
@@ -37,13 +37,13 @@ const firstDaysWord = (r: Pick<RoutineDef, 'freq' | 'day'>) =>
 
 /**
  * The schedule chip: the routine's schedule sentence ("Every day at 6:00 AM"), or, when its later times run on their own
- * days, each part with its days: "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays".
+ * days, each part with its days: "7:30 AM daily, and 11:30 AM, 2:00 PM, 6:00 PM weekdays".
  */
 export function scheduleChip(r: Pick<RoutineDef, 'freq' | 'day' | 'time' | 'times' | 'moreDaysMask'>): string {
   const later = r.times?.slice(1) ?? []
   if (r.moreDaysMask === undefined || later.length === 0) return whenOf(r)
   const clocks = (ts: readonly ClockTime[]) => ts.map(t => fmtClock(t, display())).join(', ')
-  return `${clocks([r.time])} ${firstDaysWord(r)} · ${clocks(later)} ${daysWord(r.moreDaysMask)}`
+  return `${clocks([r.time])} ${firstDaysWord(r)}, and ${clocks(later)} ${daysWord(r.moreDaysMask)}`
 }
 
 /** A routine's status word: its own switch, unless the whole agent is paused. Never "Always on". */
@@ -85,8 +85,9 @@ export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn' | 'last'>): st
           : r.last?.write === 'tools' ? 'Makes changes'
             : 'Read only'
 
+const FORMER_MEMBER = 'A former member'
 /** A person's short label: first name, keeping "a former member" whole instead of cutting it to "A". */
-export const personLabel = (name: string): string => (name === 'A former member' ? 'a former member' : firstName(name))
+export const personLabel = (name: string): string => (name === FORMER_MEMBER ? 'a former member' : firstName(name))
 
 /** "Uses Sam's own Gorgias sign-in", "Uses your own Gorgias and Slack sign-ins", or none for a routine that uses none. */
 export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
@@ -112,8 +113,9 @@ export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): 
   return `${who} Files it saves go to Library, where your team can see them.`
 }
 
-/** Why a teammate can't switch or delete it: "Only Sam or an admin can change it.", or can't bring a deleted one back ("restore"). */
-export const onlyMakerLine = (by: string | undefined, verb: 'change' | 'restore' = 'change'): string => `Only ${by ? personLabel(by) : 'its maker'} or an admin can ${verb} it.`
+/** Why a teammate can't switch or delete it: "Only Sam or an admin can change it.", or can't bring a deleted one back, its maker named in full: "Only Sam Mercer or an admin can restore it." */
+export const onlyMakerLine = (by: string | undefined, verb: 'change' | 'restore' = 'change'): string =>
+  `Only ${!by ? 'its maker' : verb === 'restore' && by !== FORMER_MEMBER ? by : personLabel(by)} or an admin can ${verb} it.`
 
 /** How long a run took: "Took under a minute", "Took 3 min", "Took 1 hr 5 min". */
 export function tookWords(ms: number): string {
@@ -169,7 +171,7 @@ const dayOf = (at: Instant, now: number) => (daysBefore(at, now, display()) === 
 /**
  * Last runs as the panel lists them, newest first. A run waiting on an answer says who it waits on (never the question);
  * a run only its maker reads says so with how it ended; a run the viewer reads shows its summary ("Sent 1 notice to
- * #support"). Two or more quiet runs in a row fold into one line ("4 quiet runs · Nothing to report"); the server marks a
+ * #support"). Two or more quiet runs in a row fold into one line ("4 quiet runs. Nothing to report"); the server marks a
  * run quiet only for a viewer who reads it, so a private run never folds.
  */
 export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow[] {
@@ -178,9 +180,9 @@ export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow
     const l = lines[i]!
     const base = { ...l, at: x.at, ...(x.durationMs !== undefined ? { durationMs: x.durationMs } : {}) }
     if (x.openQuestion) return { ...base, kind: 'waiting', text: waitingWords(x.openQuestion) }
-    if (x.privateTo) return { ...base, kind: 'private', text: `${RUN_OUTCOME[x.outcome]} · Private to ${personLabel(x.privateTo)}` }
+    if (x.privateTo) return { ...base, kind: 'private', text: `${RUN_OUTCOME[x.outcome]}. Private to ${personLabel(x.privateTo)}` }
     if (x.quiet) return { ...base, kind: 'quiet', text: 'Nothing to report' }
-    if (x.summary) return { ...base, kind: 'plain', text: x.manual ? `Run now · ${x.summary}` : x.summary }
+    if (x.summary) return { ...base, kind: 'plain', text: x.manual ? `Run now. ${cap1(x.summary)}` : x.summary }
     return { ...base, kind: 'plain' }
   })
   const out: RunRow[] = []
@@ -190,7 +192,7 @@ export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow
     if (j - i >= 2) {
       const folded = rows.slice(i, j)
       const first = dayOf(folded[0]!.at, now), last = dayOf(folded[folded.length - 1]!.at, now)
-      out.push({ key: `quiet|${folded[0]!.key}`, when: first === last ? first : `${first} to ${last}`, text: `${folded.length} quiet runs · Nothing to report`, outcome: 'done', kind: 'quiet', folded })
+      out.push({ key: `quiet|${folded[0]!.key}`, when: first === last ? first : `${first} to ${last}`, text: `${folded.length} quiet runs. Nothing to report`, outcome: 'done', kind: 'quiet', folded })
       i = j
     } else {
       out.push(rows[i]!)
@@ -200,9 +202,9 @@ export function runRows(runs: readonly RoutineHistoryRun[], now: number): RunRow
   return out.map(({ at: _at, ...r }: RunRow & { at?: Instant }) => r)
 }
 
-/** A run report's meta line: "Today, 7:30 AM · Finished · Took 3 min". */
+/** A run report's meta line: "Today at 7:30 AM. Finished. Took 3 min". */
 export const runMeta = (line: Pick<RunRow, 'when' | 'outcome' | 'durationMs'>): string =>
-  [line.when, RUN_OUTCOME[line.outcome], ...(line.durationMs !== undefined && line.outcome !== 'running' ? [tookWords(line.durationMs)] : [])].join(' · ')
+  [line.when, RUN_OUTCOME[line.outcome], ...(line.durationMs !== undefined && line.outcome !== 'running' ? [tookWords(line.durationMs)] : [])].join('. ')
 
 /** A count with its noun: "1 approval", "2 approvals". */
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`

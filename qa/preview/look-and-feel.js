@@ -9,7 +9,7 @@ const main = pg.getByRole("main");
 const RAW = /`|\*\*|^#{1,4} |^-{3,}$|<\/?[a-z_]+>|[❌✅]/m;
 // [hash, its h1 (null: Today's greeting changes)]; the demo's Shopify page and one demo chat stand
 // in for every tool page and chat. All tasks is last: Settings folds the sidebar, and the chat below is picked from it.
-const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["results", "Results"], ["library", "All files"],
+const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["results", "Results"], ["library", "Library"],
   ["routines", "Routines"], ["skills", "Skills"], ["tools", "Connectors"], ["tools/shopify", "Shopify"], ["settings/you-general", "Account"],
   ["settings/team-modes", "Models"], ["settings/team-slack", "Notifications"], ["chats/all", "All tasks"]];
 // Aside may be zoomed (110% on the house Mac), so setViewportSize sizes the window and the page's CSS viewport is the

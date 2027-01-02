@@ -39,7 +39,8 @@ test('Memory: drafts, a started chat by its link and the model pick survive a re
   await start(page)
   // Pick a model, then ask from Today: the question starts a chat of its own.
   await page.getByRole('button', { name: 'Model: Smart' }).click()
-  await page.getByRole('menuitemradio', { name: /Fast/ }).click()
+  await page.getByRole('radio', { name: 'Fast', exact: true }).click()
+  await page.keyboard.press('Escape')
   await askFromToday(page, Q)
   await expect(log(page).getByText(A)).toBeVisible({ timeout: 15_000 })
   const chatLink = await hash(page)

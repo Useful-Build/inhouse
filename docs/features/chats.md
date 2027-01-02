@@ -147,7 +147,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             answer" under it; the click on an answer shows the pick on its own frame, and the line says Getting started until
             the turn the answer resumes takes over (the demo resumes too, with a reply per option). Once the server has taken the send (its answer, never a
             timer) the line says Getting started; then the run's own states: Thinking while a model call has no words yet, a
-            step's words (below), Writing your answer as the answer's first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
+            step's words (below) until its call is answered, Writing your answer as the answer's first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
             stored answer), set as an answer but inert (no link of any kind, `#/` included, no picture loaded, and the
             block is `inert`: a code fence's scroll box and Copy take no focus and are no tab stop; a ` ```mermaid `
             fence is the diagram's box, "Drawing diagram…", never its source as code) until their stored part, checked by
@@ -160,7 +160,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. A step, a part or the
             turn's end redraws the thread, but no finished answer's words are parsed again unless its own words, links or
-            diagram numbers change. They're never stored: a reload or a second tab joining late gets the words not yet
+            diagram numbers change. A step's end is stored with the answer (`step.ended`), so a chat opened mid-answer
+            goes on to Thinking as one that watched does; with several steps at once the newest still at work names the
+            line, and a helper's steps end with the helper. Live words are never stored: a reload or a second tab joining late gets the words not yet
             stored from the server's memory, with Stop, and they carry on until the turn ends; an old server
             shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
@@ -217,7 +219,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             server/do/brand-agent/reload.property.test.ts (random tasks on the real engine: a tab that watched, one that
             reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end;
             its fixed scripts include a late question card in a turn that only left a note and its end line),
-            src/screens/chat/status.test.ts (the line's precedence, card and question waits),
+            src/screens/chat/status.test.ts (the line's precedence, card and question waits, a step's words ending with
+            the step in a chat opened mid-answer), server/do/brand-agent/step-failed.test.ts (`step.ended`: every answered
+            call, in the replay to a tab that joins mid-answer, none for a helper's own),
             src/screens/chat/task-clock.test.ts (the anchor; send, a new task beside another one's replayed frames, the next message after an ended task, reload, switching chats and back, a follow-on task, a waiting question,
             a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
@@ -651,7 +655,8 @@ Chat: pictures the agent makes
             while a picture is still to come: once every image call of the answer has shown its places and each place
             has its picture or its reason (or the call was refused), the line says "Thinking" until the answer's next
             step or words, so an answer that goes on to a page, a PDF or a deck never says it works on pictures that
-            are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
+            are on screen; the same in a chat opened or reloaded while the answer runs. A place whose picture's word was
+            lost goes once every image call so far was answered (`step.ended`), not at the answer's end. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the newest and Show all, so a picture made later shows there as it comes. On each tile: Enlarge (the whole tile),
             Edit and Download, both always showing, side by side at its foot, on a picture the agent made and on one saved
@@ -704,7 +709,7 @@ Chat: pictures the agent makes
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
             comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
             another's pictures; the not-set-up line; the empty place of a picture fetched later gone, in the same answer and an
-            earlier one, while one still missing stays), src/screens/chat/status.test.ts (the image step's line ends with its
+            earlier one, while one still missing stays; a place whose word was lost gone once its call is answered), src/screens/chat/status.test.ts (the image step's line ends with its
             pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, what the agent
@@ -743,10 +748,7 @@ Chat: pictures the agent makes
             No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, whether a live agent picks Recraft Vector for a logo (evals/images I12, paid, not run yet), how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
             are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
-            is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
-            a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
-            through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
-            answer ends, not until its call does; none was seen on house
+            is still in the tool's list, so a try with it is refused first.
 
 Chat: the results the agent chose, and its drafts
   Path:     an answer whose agent said which of its pictures are the results, and in what order (`pick` on each file; the
@@ -797,7 +799,7 @@ Chat: a file deleted from the Library
             gone the line stands alone under the words. A restore puts each picture back in its own place. Both show at
             once in every open tab, in a task that is open or was opened before, and the same after a reload, for
             everyone who can see the task, its owner too, whoever deleted it. The large viewer closes only when the picture on screen goes, and a restore never opens it. The same in a routine run's sheet: the
-            count beside Saved files leaves the deleted ones out. The files brought into the agent's folder for the
+            count beside Saved Files leaves the deleted ones out. The files brought into the agent's folder for the
             next turn leave out the deleted ones, and a restored one comes back. An answer with nothing deleted looks
             as it did. Who may open a file's address hasn't changed: a task's owner can still open a deleted one they have the
             address of, and nobody else can. A picture that exists but can't be read still has its file card
@@ -1230,6 +1232,28 @@ Chat: New Task's composer
             focus kept). An open chat keeps the chat's box (720px); the phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
             e2e/new-chat-reload-layout.spec.ts
+
+Chat: the mode picker
+  Path:     the message box on Today, a blank New Task or a task -> "Model: Smart"
+  Selector: `[data-composer-model]`; the pop-up is the dialog "Model" with `[data-mode-switch]` (a radio group "Model"),
+            `[data-mode-pill]` and `[data-mode-glass]`
+  Expected: on a computer, one small switch: Fast, Smart and Expert side by side on a 240 by 34px gray track with a 78 by
+            28px pill on the picked one, in a 256px menu, and the picked mode's line under it (`modeSub`: its cost shows
+            only on the model it ships on). The models' names and who chooses them are on Settings, Models. Drag the pill,
+            press a word, or use the arrow keys, Home and End: each picks at once, stops at the ends and leaves the menu
+            open, and the button's name follows. Enter, Escape or a press elsewhere closes it, and focus goes back to the
+            button unless the person is already in the field. It opens with focus on the picked mode, which a screen
+            reader hears with its line. At rest the pill is plain and nothing draws; while it's held or moving it
+            clears to glass that bends the words at its edge, then lands plain. With less motion on it's at the picked
+            word at once and never glass. Neither moves the message box. A mode an Admin turned off isn't there and the
+            track is narrower, with no hole; with one mode left the message box shows its name with no button or menu,
+            and "Pick another model" on a refused message puts the caret in the field. Each word takes a press 44px high.
+            A phone keeps its modes as a list in "+", strongest first, each with what it runs on
+  Covered:  src/components/ModePicker.test.ts (order, a mode off, one left, keys, drag, the glass and less motion),
+            src/components/Composer.menu-focus.test.ts (where focus goes), e2e/models-and-scroll.spec.ts (sizes, drag, keys,
+            modes off), e2e/composer-flex.spec.ts (the pill stays at rest), e2e/menu-reopen.spec.ts, e2e/menus.spec.ts,
+            the `pop-mode-picker` and `pop-mode-picker-expert` states (pictures and the accessibility scan)
+  Gaps:     how the glass looks as it moves is checked by eye
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
@@ -2102,7 +2126,7 @@ Chat: time markers
             demo's time after a reload)
 
 Chat: model switch marker
-  Path:     a chat -> Model: Smart -> Fast -> ask
+  Path:     a chat -> Model: Smart -> Fast -> ask ("Chat: the mode picker")
   Selector: `[data-thread-marker="model"]`
   Expected: "Switched to <model label>" above an answer turn whose model differs from the answer before it (answers
             without a model don't count; a change inside one card isn't marked; a model the Models list doesn't name

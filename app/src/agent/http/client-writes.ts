@@ -604,6 +604,14 @@ export class HttpAgentWrites extends HttpAgentReads {
     }
   }
 
+  /** Route 64, without its bytes. An ended sign-in is the signed-out state, as on every other call. */
+  checkLibraryFile = async (id: string): Promise<void> => {
+    try { await this.http.check(libraryDownloadPath(id)) } catch (e) {
+      if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
+      throw e
+    }
+  }
+
   // ---------- everything else: the stub ----------
 
   /** A write that isn't served yet: refused, and the person is told with an `error` notice, as `AgentClient` says of every failed write. */
