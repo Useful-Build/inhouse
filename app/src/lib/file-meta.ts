@@ -58,7 +58,8 @@ export function fileLine(name: string, contentType: string, bytes: number, deck?
   return `${kind} · ${size} · No preview for this one. Download it to open in PowerPoint.`
 }
 
-const GREY = 'bg-fill text-foreground-2'
+/** The tone of a type with no colour of its own. */
+export const GREY = 'bg-fill text-foreground-2'
 const AMBER = 'bg-warning-tint text-warning-text'
 const TONE: Readonly<Record<string, string>> = {
   PDF: 'bg-destructive-tint text-destructive-text', MD: 'bg-brand-tint text-brand-text',

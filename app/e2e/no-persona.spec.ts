@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 import { openTraceFrom } from './support/steps.js'
 import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
+import { libraryTitle } from './support/library.js'
 import { showAll } from './support/show-all.js'
 
 const SCENARIOS = [
@@ -37,7 +38,7 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   // The top bar names the chat; on the first day and while loading there are no chats, so the link opens a new chat.
   ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New Task)$/)],
   ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All tasks' })],
-  ['#/library', p => p.getByRole('heading', { level: 1, name: 'All files' })],
+  ['#/library', libraryTitle],
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
   ['#/activity', p => p.getByRole('heading', { level: 1, name: 'Activity' })],
@@ -221,7 +222,7 @@ for (const size of SIZES) {
 
       // Library: viewers for files the agent made and one a person uploaded, then the Delete confirm.
       await go(page, '#/library')
-      await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toBeVisible()
+      await expect(libraryTitle(page)).toBeVisible()
       const card = (name: string) => page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name })
       if (!noData) await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
       for (const [name, by] of noData ? [] : [

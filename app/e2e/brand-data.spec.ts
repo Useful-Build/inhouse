@@ -22,7 +22,7 @@ test('another brand without a channel: its name shows in the chrome, and no page
   // A document's first page (the thumbnail) carries the brand's name.
   await showAll(page, page.locator('[data-file-id]'))
   const card = page.locator('[data-file-id]').filter({ hasText: 'Purchase order' }).first()
-  await expect(card).toContainText(`${BRAND} · Purchase order`)
+  await expect(card).toContainText(`${BRAND}, Purchase order`)
   await page.screenshot({ path: test.info().outputPath('library-brand.png') })
 
   const tour = ['#/today', '#/approvals', '#/tools', '#/skills', '#/usage', '#/settings/you-permissions', '#/settings/team-data']

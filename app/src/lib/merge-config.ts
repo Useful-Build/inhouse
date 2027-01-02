@@ -14,12 +14,12 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile', 'approval-open', 'plugin-card', 'plugin-control', 'plugin-tile', 'plugin-small'],
       animate: ['mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark', 'plugin-rise', 'plugin-fade'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
-      container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-settings', 'page-default', 'page-wide', 'detail-rail', 'reading-measure',
+      container: ['sidebar', 'sidebar-rail', 'settings-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-settings', 'page-default', 'page-wide', 'detail-rail', 'reading-measure',
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'run-panel-wide', 'activity-panel', 'approval-panel',
-        'window-sm', 'window-md', 'window-lg', 'window-xl', 'toast', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
+        'window-sm', 'window-md', 'window-lg', 'window-file', 'window-xl', 'toast', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
       spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top',
         'viewer-image', 'card-meta', 'toast', 'toast-right', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
-        'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'list-cap',
+        'window-max', 'window-max-lg', 'window-file-height', 'window-wide', 'window-center', 'window-max-wide', 'list-cap',
         'selection-room', 'approval-card'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
       color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'mark', 'mark-house', 'plus', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall', 'answer-tint'],

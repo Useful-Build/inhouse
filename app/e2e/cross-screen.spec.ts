@@ -2,6 +2,7 @@
 // other screens, focus returns, chat URLs, and the Library's selection, Undo, Escape, counts and data check.
 import { expect, fxFor, test } from './support/fx.js'
 import { showAll } from './support/show-all.js'
+import { openSearch, pickPlace } from './support/library.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { askFromToday as askAndOpen } from './support/today-ask.js'
@@ -228,11 +229,11 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   await tabs.getByRole('radio', { name: /^All/ }).click()
   await cards.nth(0).click()
   await expect(bar).toContainText('1 selected')
-  await page.getByRole('navigation', { name: 'Library places' }).getByRole('button', { name: /^Routines/ }).click()
+  await pickPlace(page, 'Routines')
   await expect(bar).toContainText('Select files')
-  await page.getByRole('navigation', { name: 'Library places' }).getByRole('button', { name: /^All files/ }).click()
+  await pickPlace(page, 'Everywhere')
   await cards.nth(0).click()
-  await page.getByRole('searchbox', { name: 'Search library' }).fill('csv')
+  await (await openSearch(page)).fill('csv')
   await expect(bar).toContainText('Select files')
   await page.getByRole('searchbox', { name: 'Search library' }).fill('')
   await showAll(page, cards)
@@ -257,7 +258,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
     await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
   }
   await del(0)
-  await expect(page.getByText('Deleted 1 file')).toBeVisible()
+  await expect(page.getByText(/^Deleted [\w.-]+\.$/)).toBeVisible()
   await del(0)
   await expect(page.getByText('Deleted 2 files')).toBeVisible()
   await expect(cards).toHaveCount(total - 2)
@@ -265,7 +266,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   await expect(cards).toHaveCount(total)
 
   // Counts match what is shown, for every tab, while a search is on.
-  await page.getByRole('searchbox', { name: 'Search library' }).fill('morning')
+  await (await openSearch(page)).fill('morning')
   for (const name of ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']) {
     const t = tabs.getByRole('radio', { name: new RegExp(`^${name} \\d+$`) })
     const n = Number((await t.innerText()).replace(/\D/g, ''))

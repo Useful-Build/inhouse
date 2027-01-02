@@ -8,6 +8,7 @@ import type { LibraryFile } from '../../agent'
 import { agent } from '../../agent'
 import { useNear } from '@/lib/use-near'
 import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
+import { checkRead } from './check-read'
 import { filesScroller } from './files-scroller'
 import { turns } from './in-turn'
 import { BlankFace, CodeFace, CsvFace, IconFace, MarkdownFace, TextFace } from './Previews'
@@ -43,6 +44,7 @@ export function TextCard({ file, tile }: { file: LibraryFile; tile: RefObject<HT
         ctl.abort()
         console.warn("Inhouse: could not read a gallery card's text.", e)
         setGot({ key, head: null })
+        checkRead(id)
       },
     )
     return () => ctl.abort()

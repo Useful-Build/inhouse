@@ -37,16 +37,18 @@ export function Icon({ name, ...rest }: Omit<ComponentProps<typeof BaseIcon>, 'n
   return <BaseIcon name={known ? name : 'circle'} {...rest} />
 }
 
-type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'toast' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
+type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'bar' | 'toast' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
 // `null` is an app-only look: the ui-base Button adds no variant classes, and APP_BTN supplies them.
 const BTN_VARIANT = {
-  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, toast: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
+  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, bar: null, toast: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
 } as const
 const APP_BTN: Partial<Record<BtnVariant, string>> = {
   // A card-coloured button with no border, for a tinted or dark strip (a banner, the status pill).
   surface: 'bg-card text-foreground hover:bg-accent',
   // On a selection bar: a faint light fill. Disabled, the text fades (the button never dims as a whole).
   inverse: 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25 disabled:text-primary-foreground/55',
+  // On a round selection bar (`SelectionBar round`): plain words, a faint light fill on hover.
+  bar: 'rounded-full text-primary-foreground hover:bg-primary-foreground/15 disabled:text-primary-foreground/55',
   // The toast's Undo: the inverse fill, round so it sits inside the pill (its 6px inset keeps the corners concentric).
   toast: 'rounded-full bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25',
   // The app's own red, so the text on it reads in dark too (--app-destructive-solid and --app-on-destructive).
@@ -63,7 +65,7 @@ const NO_DISABLED_FADE = 'disabled:opacity-100'
  * A button. Sizes: `sm` 28px (a small action in a row), `default` 32px (actions on a card or in a list row), `lg` 38px (a page or
  * window's main actions, next to fields), `xs` 22px pill (Pause and Resume in the status pill), `icon-sm` 28px square.
  * Pick a size; don't set a height, radius or padding on the call. `surface` is a borderless card-coloured button for a
- * tinted strip; `inverse` is for a selection bar, `toast` the toast's Undo, `quiet` for a back link.
+ * tinted strip; `inverse` is for a selection bar (`bar` for a round one), `toast` the toast's Undo, `quiet` for a back link.
  */
 export function Button({ variant = 'primary', size, className, type = 'button', ...rest }: ComponentProps<'button'> & {
   variant?: BtnVariant; size?: 'default' | 'sm' | 'lg' | 'xs' | 'icon-sm'
@@ -215,6 +217,7 @@ function useFocusPick(pick: (v: string) => void) {
 }
 
 const PILL = 'h-9 rounded-lg px-3.75 py-0 text-md font-normal text-muted-foreground hover:bg-fill hover:text-foreground data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:shadow-none'
+const TAB = 'h-8 rounded-lg px-2.75 py-0 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=on]:bg-fill-hover data-[state=on]:font-strong data-[state=on]:text-foreground data-[state=on]:shadow-none'
 // Muted text in a picked segment (a count) steps up so it keeps 4.5:1 on the picked fill (--app-picked-muted).
 const PICKED = 'data-[state=on]:picked-muted'
 
@@ -224,8 +227,8 @@ const PICKED = 'data-[state=on]:picked-muted'
  */
 export function Segmented<T extends string>({ value, options, onChange, label, variant = 'track', className }: {
   value: T
-  /** `pills`: quiet pills with no track, for the switch above a page's title (Plugins). */
-  variant?: 'track' | 'pills'
+  /** `pills`: quiet pills with no track, for the switch above a page's title (Plugins). `tabs`: smaller, under a page's title, wrapping when they don't fit (the Library's file types). */
+  variant?: 'track' | 'pills' | 'tabs'
   /** `[value, label]`, where the label can hold a count or other markup; or `[value, label, icon]` for an icon-only option (the label is its accessible name). */
   options: ([T, ReactNode] | [T, string, string])[]
   onChange: (v: T) => void; label: string; className?: string
@@ -235,7 +238,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, v
   const focusPick = useFocusPick(v => pick(v as T))
   return (
     // Radix empties a single group when the picked item is clicked again; a segmented control always keeps a pick.
-    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
+    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', variant === 'tabs' && 'flex-wrap gap-0.5 rounded-none bg-transparent p-0', className)} onKeyDown={focusPick.onKeyDown}>
       {options.map(([k, t, icon]) => (
         icon ? (
           <Tooltip key={k}>
@@ -249,7 +252,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, v
             <TooltipContent>{t}</TooltipContent>
           </Tooltip>
         ) : (
-          <ToggleGroupItem key={k} value={k} className={cn(PICKED, variant === 'pills' && PILL)} onFocus={focusPick.onFocusOf(k)}>{t}</ToggleGroupItem>
+          <ToggleGroupItem key={k} value={k} className={cn(PICKED, variant === 'pills' && PILL, variant === 'tabs' && TAB)} onFocus={focusPick.onFocusOf(k)}>{t}</ToggleGroupItem>
         )
       ))}
     </ToggleGroup>
@@ -411,7 +414,8 @@ export function SkyspaceBackground({ mode = 'hero', offset = 'none' }: { mode?: 
 const windowVariants = cva('left-window-center flex max-w-none bg-window-surface -translate-x-1/2 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none', {
   variants: {
     /**
-     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), lg 960px (the file viewer), wide
+     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), lg 960px (the file viewer on a
+     * phone), file 1000 by 640px (the file viewer: one size whatever it shows, so stepping through files never moves it), wide
      * 960px set lower for a short window (the review window), xl 1120px (the trace), fill the whole screen with no frame of
      * its own (the media viewer, which draws its own ground). The Plugins pages' own look (index.css `.plugin-dialog`):
      * connect 460px, change 480px (reviewing a connector's actions), question 420px.
@@ -420,6 +424,7 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
       sm: 'top-window-sm max-h-window-max w-window-sm',
       md: 'top-window max-h-window-max w-window-md',
       lg: 'top-window-lg max-h-window-max-lg w-window-lg',
+      file: 'top-1/2 h-window-file-height w-window-file -translate-y-1/2',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
       fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',

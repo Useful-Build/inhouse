@@ -37,6 +37,8 @@ export const LibraryFileSchema = z.object({
   /** Shown on the card: "Task: Stuck orders over 3 days", "Routine: Morning check", "Uploaded by Priya Shah". */
   from: z.string(),
   link: LibraryLinkSchema.optional(),
+  /** The routine whose run made the file, by its name now. Absent: a file no routine made, or one whose routine isn't known. */
+  routineName: z.string().optional(),
   by: z.string(),
   /** True when the agent made the file, false when a person uploaded it. Decides "Made by" or "Uploaded by". */
   madeByAgent: z.boolean(),
