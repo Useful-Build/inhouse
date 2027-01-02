@@ -16,6 +16,9 @@ export const slotClientKey = async (slotKey: string): Promise<string> => `rs_${(
 /** A short id from a text (a notice id, a tool's Run now key): `prefix` + 40 characters of its SHA-256. */
 export const hashId = async (prefix: string, text: string): Promise<string> => `${prefix}${(await sha256(text)).slice(0, 40)}`
 
+/** The file a run keeps its report's `n`th chart as (from 0): one id per chart, so an end delivered twice keeps one. */
+export const chartFileId = async (slotKey: string, n: number): Promise<string> => `f_${(await sha256(`chart|${slotKey}|${n}`)).slice(0, 22)}`
+
 export const newRoutineId = (): string => `rt_${b64url(crypto.getRandomValues(new Uint8Array(16)))}`
 
 /** A Run now's slot key. */

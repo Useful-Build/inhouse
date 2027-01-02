@@ -24,7 +24,7 @@ async function failedCheck(failure: string, apiStatus: number | undefined, ownLi
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'failed', failure, structuredOutput: null, ...(apiStatus === undefined ? {} : { apiStatus }), ...(ownLimit === undefined ? {} : { ownLimit }) }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
   const connect = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
-  await routineEnd(task, { nowMs, env: { DB: db, HUB, HUB_CONNECT: connect } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
+  await routineEnd(task, { nowMs, env: { DB: db, HUB, HUB_CONNECT: connect } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {}, flushTurn: async () => true } })
   const slot = await db.prepare('SELECT failure, result_text, failed_step, read_areas_json, report_text FROM routine_slots WHERE slot_key = ?').bind(s.key).first()
   const { items } = await todayStore({ db }).read(at('2026-06-01T10:05:00Z'))
   return { slot, cards: items.map(i => [i.title, i.sub, i.next]) }
